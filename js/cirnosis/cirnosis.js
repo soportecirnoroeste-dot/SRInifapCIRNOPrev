@@ -12,9 +12,20 @@ window.manejarAccionSeccionCirnosis = function(idOpt) {
 // ==========================================
 // GOBERNANZA DE PERMISOS (COMPARTIDA / GLOBAL)
 // ==========================================
-window.AppPermisos = window.AppPermisos || (function() {
+window.AppPermisos = (function() {
     const STORAGE_KEY = 'sri_permisos_usuario';
     let mapaActual = null;
+
+    function esMapaValido(obj) {
+        return !!(
+            obj &&
+            typeof obj === 'object' &&
+            !Array.isArray(obj) &&
+            obj.success !== false &&
+            !obj.message &&
+            !obj.error
+        );
+    }
 
     function normalizar(raw) {
         if (!raw) {
@@ -45,35 +56,57 @@ window.AppPermisos = window.AppPermisos || (function() {
 
     function cargarDesdeStorage() {
         try {
-            const raw = sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY);
-            return raw ? JSON.parse(raw) : {};
+            const rawSession = sessionStorage.getItem(STORAGE_KEY);
+            if (rawSession) {
+                const parsedSession = JSON.parse(rawSession);
+                if (esMapaValido(parsedSession) && Object.keys(parsedSession).length > 0) {
+                    return parsedSession;
+                }
+            }
+            const rawLocal = localStorage.getItem(STORAGE_KEY);
+            if (rawLocal) {
+                const parsedLocal = JSON.parse(rawLocal);
+                if (esMapaValido(parsedLocal) && Object.keys(parsedLocal).length > 0) {
+                    return parsedLocal;
+                }
+            }
+            return {};
         } catch (e) {
             return {};
         }
     }
 
     function obtenerDesdeGlobals() {
-        return (
-            window.permisosUsuario ||
-            window.permisosMapUsuario ||
-            (window.sesionUsuario && window.sesionUsuario.permisos) ||
-            (window.usuarioActual && window.usuarioActual.permisos) ||
-            null
-        );
+        const candidatos = [
+            window.permisosUsuario,
+            window.permisosMapUsuario,
+            window.sesionUsuario && window.sesionUsuario.permisos,
+            window.usuarioActual && window.usuarioActual.permisos
+        ];
+        for (const cand of candidatos) {
+            if (esMapaValido(cand) && Object.keys(cand).length > 0) {
+                return cand;
+            }
+        }
+        return null;
     }
 
     return {
         guardar(mapaPermisos) {
-            mapaActual = (mapaPermisos && typeof mapaPermisos === 'object') ? mapaPermisos : {};
-            window.permisosUsuario = mapaActual;
+            const limpio = esMapaValido(mapaPermisos) ? mapaPermisos : {};
+            mapaActual = limpio;
+            window.permisosUsuario = limpio;
+            window.permisosMapUsuario = limpio;
             try {
-                sessionStorage.setItem(STORAGE_KEY, JSON.stringify(mapaActual));
+                sessionStorage.setItem(STORAGE_KEY, JSON.stringify(limpio));
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(limpio));
             } catch (e) {}
         },
 
         limpiar() {
             mapaActual = {};
             window.permisosUsuario = {};
+            window.permisosMapUsuario = {};
             try {
                 sessionStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem(STORAGE_KEY);
@@ -82,19 +115,19 @@ window.AppPermisos = window.AppPermisos || (function() {
 
         obtenerMapa() {
             const desdeGlobal = obtenerDesdeGlobals();
-            if (desdeGlobal && typeof desdeGlobal === 'object' && Object.keys(desdeGlobal).length > 0) {
+            if (desdeGlobal) {
                 mapaActual = desdeGlobal;
                 return mapaActual;
             }
-            if (mapaActual && Object.keys(mapaActual).length > 0) {
+            if (esMapaValido(mapaActual) && Object.keys(mapaActual).length > 0) {
                 return mapaActual;
             }
             const desdeStorage = cargarDesdeStorage();
-            if (desdeStorage && Object.keys(desdeStorage).length > 0) {
+            if (esMapaValido(desdeStorage) && Object.keys(desdeStorage).length > 0) {
                 mapaActual = desdeStorage;
                 return mapaActual;
             }
-            return mapaActual || {};
+            return {};
         },
 
         obtenerPermiso(claveDep, claveSubMod) {
@@ -127,6 +160,44 @@ window.AppPermisos = window.AppPermisos || (function() {
         }
     };
 })();
+
+// ==========================================
+// RESPALDO DE PERMISOS SI LA SESIÓN LLEGÓ VACÍA
+// ==========================================
+async function asegurarPermisosUsuarioSis() {
+    if (!window.AppPermisos) return {};
+    const actual = window.AppPermisos.obtenerMapa();
+    if (actual && Object.keys(actual).length > 0) {
+        return actual;
+    }
+
+    const noEmp = String(localStorage.getItem('session_noEmp') || '').trim();
+    if (!noEmp) return {};
+
+    try {
+        let resp = null;
+        if (typeof window.callAppsScript === 'function') {
+            resp = await window.callAppsScript('obtenerMatrizSisPermisos', { numEmp: noEmp });
+        } else {
+            const response = await fetch("https://script.google.com/macros/s/AKfycbylGqLUoXKuvvECfXPMxR4kszlDSsB2m65sQQRIaypnm-0C4CSBdQHT207vNQJtAzUj0Q/exec", {
+                method: "POST",
+                redirect: "follow",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "obtenerMatrizSisPermisos", numEmp: noEmp })
+            });
+            resp = await response.json();
+        }
+
+        if (resp && resp.success && resp.permisos && typeof resp.permisos === 'object') {
+            window.AppPermisos.guardar(resp.permisos);
+            return resp.permisos;
+        }
+    } catch (e) {
+        console.warn("No se pudieron recuperar los permisos de respaldo:", e);
+    }
+
+    return {};
+}
 
 // ==========================================
 // CARGA INSTÁNTANEA CON CACHÉ Y RED EN SEGUNDO PLANO
@@ -178,6 +249,8 @@ function cargarDatosDelSistema() {
 
                     if (typeof window.cargarMenuDepartamento === 'function') {
                         window.cargarMenuDepartamento();
+                    } else if (typeof window.restaurarMenuDepto === 'function' && !new URLSearchParams(window.location.search).get('seccion')) {
+                        window.restaurarMenuDepto('cirnosis');
                     }
                 }
             } catch (e) {
@@ -207,7 +280,7 @@ window.cirnosisConfig = {
         return permitidos.map(sub => {
             const idSheet = String(sub.SModClave ?? sub.sModClave ?? sub.SRISubMId ?? '');
             const nombreSheet = String(sub.SModNom ?? sub.sModNom ?? sub.SRISubMDes ?? '');
-            const iconoSheet = sub.SModIcon ?? sub.sModIcon ?? sub.icono ?? '';
+            const iconoSheet = sub.SModIcon ?? sub.sModIcon ?? sub.SRISubMIco ?? sub.icono ?? '';
             const iconoPorDefecto = "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='18' height='18' x='3' y='3' rx='2'/></svg>";
             const perm = window.AppPermisos ? window.AppPermisos.obtenerPermiso(this.claveDep, idSheet) : { ver: 1 };
 
@@ -270,7 +343,7 @@ function ejecutarCargaSeccionSis(idOpt) {
     const tituloOpt = optEncontrada ? optEncontrada.title.toLowerCase() : '';
 
     // Si es permisos, ejecutamos directamente su función exclusiva y detenemos el flujo genérico
-    if (idOpt === 'permisos' || idOpt === '6' || tituloOpt.includes('permiso')) {
+    if (idOpt === 'permisos' || idOpt === '1' || tituloOpt.includes('permiso')) {
         if (typeof window.renderizarListadoPermisosSis === 'function') {
             window.renderizarListadoPermisosSis();
         } else if (typeof cargarPermisosSis === 'function') {
@@ -305,9 +378,13 @@ function procesarCargaInicialSeccionSis(event) {
         if (typeof window.actualizarBotonRegresar === 'function') {
             window.actualizarBotonRegresar('principal', depto);
         }
-        if (contenedor) contenedor.innerHTML = '';
-        if (typeof window.cargarMenuDepartamento === 'function') {
-            window.cargarMenuDepartamento();
+        if (typeof window.restaurarMenuDepto === 'function') {
+            window.restaurarMenuDepto(depto);
+        } else {
+            if (contenedor) contenedor.innerHTML = '';
+            if (typeof window.cargarMenuDepartamento === 'function') {
+                window.cargarMenuDepartamento();
+            }
         }
     }
 }
@@ -316,22 +393,17 @@ window.addEventListener('popstate', (event) => {
     procesarCargaInicialSeccionSis(event);
 });
 
-document.addEventListener('DOMContentLoaded', () => {
-    cargarDatosDelSistema().then(() => {
-        const urlParams = new URLSearchParams(window.location.search);
-        const seccion = urlParams.get('seccion');
+// Inicialización segura sin sobreescribir el menú principal del departamento
+(async function inicializarModuloCirnosis() {
+    await asegurarPermisosUsuarioSis();
+    await cargarDatosDelSistema();
 
-        if (!seccion) {
-            const opcionesPermitidas = window.cirnosisConfig?.options || [];
-            const primeraPermitida = opcionesPermitidas[0];
-            if (primeraPermitida) {
-                ejecutarCargaSeccionSis(primeraPermitida.id);
-            } else {
-                mostrarAccesoRestringidoSis();
-            }
-            return;
-        }
+    const urlParams = new URLSearchParams(window.location.search);
+    const seccion = urlParams.get('seccion');
 
+    if (seccion) {
         procesarCargaInicialSeccionSis();
-    });
-});
+    } else if (typeof window.restaurarMenuDepto === 'function') {
+        window.restaurarMenuDepto('cirnosis');
+    }
+})();
