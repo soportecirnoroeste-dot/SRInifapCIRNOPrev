@@ -153,9 +153,15 @@ const SistemaGlobal = {
 
         if (datosEnCache && tiempoCache && (ahora - tiempoCache < 30 * 60 * 1000)) {
             try {
-                datosReales = JSON.parse(datosEnCache);
-                window.allSubModulosData = datosReales.submodulos || [];
-                window.allModulosData = datosReales.departamentos || datosReales.modulos || [];
+                const parseado = JSON.parse(datosEnCache);
+                const depsCache = parseado?.departamentos || parseado?.modulos || [];
+                const subsCache = parseado?.submodulos || [];
+
+                if (depsCache.length > 0 && subsCache.length > 0) {
+                    datosReales = parseado;
+                    window.allSubModulosData = subsCache;
+                    window.allModulosData = depsCache;
+                }
             } catch (e) {
                 // Error silencioso de caché
             }
@@ -163,18 +169,24 @@ const SistemaGlobal = {
 
         if (!datosReales) {
             try {
-                datosReales = await callAppsScript("obtenerDatosSistema");
-                this.guardarEnCache(datosReales);
+                const respuestaRed = await callAppsScript("obtenerDatosSistema");
+                if (respuestaRed) {
+                    datosReales = respuestaRed;
+                    const depsRed = respuestaRed.departamentos || respuestaRed.modulos || [];
+                    const subsRed = respuestaRed.submodulos || [];
+                    window.allSubModulosData = subsRed;
+                    window.allModulosData = depsRed;
+                    if (depsRed.length > 0 || subsRed.length > 0) {
+                        this.guardarEnCache(respuestaRed);
+                    }
+                }
             } catch (err) {
                 ocultarCarga();
                 return;
             }
-        } else {
-            window.allSubModulosData = datosReales.submodulos || [];
-            window.allModulosData = datosReales.departamentos || datosReales.modulos || [];
         }
 
-        this.datos = datosReales;
+        this.datos = datosReales || { departamentos: [], submodulos: [] };
 
         let usuarioActivoObjTemp = {};
         try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
@@ -195,7 +207,7 @@ const SistemaGlobal = {
         window.userPermisosCache = permisosUsuario;
         window.userNoEmpCache = noEmp;
 
-        const respuestaProcesada = this.procesarRespuestaServidor(datosReales);
+        const respuestaProcesada = this.procesarRespuestaServidor(this.datos);
 
         if (respuestaProcesada) {
             let claveRegUser = String(
@@ -231,17 +243,20 @@ const SistemaGlobal = {
     },
 
     guardarEnCache(respuestaServidor) {
+        const deps = respuestaServidor.departamentos || respuestaServidor.modulos || [];
+        const subs = respuestaServidor.submodulos || [];
         const datosReales = {
             success: respuestaServidor.success !== undefined ? respuestaServidor.success : true,
-            departamentos: respuestaServidor.departamentos || [],
+            departamentos: deps,
             regionales: respuestaServidor.regionales || [],
             campos: respuestaServidor.campos || [],
-            submodulos: respuestaServidor.submodulos || []
+            submodulos: subs
         };
 
         localStorage.setItem('sistema_cache_datos', JSON.stringify(datosReales));
         localStorage.setItem('sistema_cache_tiempo', new Date().getTime());
-        window.allSubModulosData = datosReales.submodulos;
+        window.allSubModulosData = subs;
+        window.allModulosData = deps;
     },
 
     procesarRespuestaServidor(respuesta) {
