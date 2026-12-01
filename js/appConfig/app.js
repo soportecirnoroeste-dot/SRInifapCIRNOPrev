@@ -118,7 +118,7 @@ const SistemaGlobal = {
                     return parsedLocal;
                 }
             }
-        } catch (e) {}
+        } catch (e) { }
 
         if (noEmp && typeof window.callAppsScript === 'function') {
             try {
@@ -133,10 +133,10 @@ const SistemaGlobal = {
                     try {
                         sessionStorage.setItem('sri_permisos_usuario', JSON.stringify(mapa));
                         localStorage.setItem('sri_permisos_usuario', JSON.stringify(mapa));
-                    } catch (e) {}
+                    } catch (e) { }
                     return mapa;
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
 
         return {};
@@ -683,7 +683,6 @@ function validarReglasPassword(pass) {
     return {
         longitud: valor.length >= 8,
         mayus: /[A-ZÁÉÍÓÚÑ]/.test(valor),
-        minus: /[a-záéíóúñ]/.test(valor),
         numero: /[0-9]/.test(valor),
         signo: /[^A-Za-z0-9ÁÉÍÓÚáéíóúÑñ\s]/.test(valor)
     };
@@ -691,7 +690,7 @@ function validarReglasPassword(pass) {
 
 function esPasswordSegura(pass) {
     const r = validarReglasPassword(pass);
-    return r.longitud && r.mayus && r.minus && r.numero && r.signo;
+    return r.longitud && r.mayus && r.numero && r.signo;
 }
 
 function actualizarEstiloRequisito(elementoId, cumplido, tieneTexto) {
@@ -720,7 +719,6 @@ function evaluarSeguridadPassword() {
 
     actualizarEstiloRequisito('req-longitud', reglas.longitud, tieneTexto);
     actualizarEstiloRequisito('req-mayus', reglas.mayus, tieneTexto);
-    actualizarEstiloRequisito('req-minus', reglas.minus, tieneTexto);
     actualizarEstiloRequisito('req-numero', reglas.numero, tieneTexto);
     actualizarEstiloRequisito('req-signo', reglas.signo, tieneTexto);
 }
