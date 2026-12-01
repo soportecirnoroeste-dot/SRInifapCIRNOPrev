@@ -374,7 +374,7 @@ window.RhAsisCasc = {
             }
 
             if (filasValidas.length === 0) {
-                alert("El archivo se leyó pero no se encontraron filas con número de empleado válido.");
+                mostrarAlertaSistema("El archivo se leyó pero no se encontraron filas con número de empleado válido.");
                 return;
             }
 
@@ -403,7 +403,7 @@ window.RhAsisCasc = {
                     }
 
                     if (!coincideCentro) {
-                        alert(`❌ Error de validación: El archivo que intentas subir no corresponde al centro seleccionado ("${selectCentro.options[selectCentro.selectedIndex].text}"). Verifica el centro de trabajo.`);
+                        mostrarAlertaSistema(`❌ Error de validación: El archivo que intentas subir no corresponde al centro seleccionado ("${selectCentro.options[selectCentro.selectedIndex].text}"). Verifica el centro de trabajo.`);
                         return;
                     }
                 }
@@ -431,7 +431,7 @@ window.RhAsisCasc = {
                 const yaExiste = verificacion && (verificacion.existe === true || verificacion.existe === "true");
 
                 if (yaExiste) {
-                    alert(`🛑 Los datos para este periodo ya fueron cargados anteriormente.`);
+                    mostrarAlertaSistema(`🛑 Los datos para este periodo ya fueron cargados anteriormente.`);
                     return;
                 } else {
                     if (textCarga) textCarga.innerText = "Guardando...";
@@ -494,17 +494,17 @@ window.RhAsisCasc = {
                     });
 
                     if (resultado && resultado.success) {
-                        alert(`✅ ¡Se guardaron ${rowsParaSql.length} registros exitosamente para el centro ${claveCentroSeleccionado}!`);
+                        mostrarAlertaSistema(`✅ ¡Se guardaron ${rowsParaSql.length} registros exitosamente para el centro ${claveCentroSeleccionado}!`);
                         await RhAsisCasc.cargarDatosDesdeSheets();
                     } else {
-                        alert("⚠️ Aviso al guardar: " + (resultado ? resultado.message : "Desconocido"));
+                        mostrarAlertaSistema("⚠️ Aviso al guardar: " + (resultado ? resultado.message : "Desconocido"));
                     }
                 }
             }
 
         } catch (error) {
             console.error("❌ Error en el proceso:", error);
-            alert("❌ Ocurrió un error al procesar la carga.");
+            mostrarAlertaSistema("❌ Ocurrió un error al procesar la carga.");
         } finally {
             if (labelCarga) {
                 labelCarga.classList.remove('bg-stone-400', 'cursor-wait');
@@ -709,7 +709,7 @@ window.RhAsisCasc = {
             // 🟢 REGLA ESTRICUTA: Si no hay selección en el combo ni en el filtro de la tabla, NO EXPORTA NADA
             if ((!valSelectCarga || valSelectCarga === "" || valSelectCarga === "0" || valSelectCarga.includes("SELECCIONA")) && 
                 (!valFiltroTabla || valFiltroTabla === "")) {
-                alert("⚠️ Debe seleccionar obligatoriamente un Centro de trabajo para poder exportar la información.");
+                mostrarAlertaSistema("⚠️ Debe seleccionar obligatoriamente un Centro de trabajo para poder exportar la información.");
                 return;
             }
 
@@ -717,7 +717,7 @@ window.RhAsisCasc = {
             const numEmpFiltro = document.getElementById('filtroNumEmpBio')?.value.trim() || "";
 
             if (!registrosAExportar || registrosAExportar.length === 0) {
-                alert("⚠️ No hay información disponible en el grid para exportar.");
+                mostrarAlertaSistema("⚠️ No hay información disponible en el grid para exportar.");
                 return;
             }
 
@@ -734,7 +734,7 @@ window.RhAsisCasc = {
             const centroFinalArchivo = centroRealDelGrid || valSelectCarga || valFiltroTabla;
 
             if (typeof ExcelJS === 'undefined') {
-                alert("❌ Error: La librería ExcelJS no está cargada en el HTML.");
+                mostrarAlertaSistema("❌ Error: La librería ExcelJS no está cargada en el HTML.");
                 return;
             }
 
@@ -788,7 +788,7 @@ window.RhAsisCasc = {
 
             const chavesGrupos = Object.keys(gruposAProcesar);
             if (chavesGrupos.length === 0) {
-                alert("No hay registros para exportar con los filtros actuales.");
+                mostrarAlertaSistema("No hay registros para exportar con los filtros actuales.");
                 return;
             }
 
@@ -924,7 +924,7 @@ window.RhAsisCasc = {
 
             window.URL.revokeObjectURL(url);
         } catch (err) {
-            alert("Ocurrió un error al compilar el archivo .xlsx: " + err.message);
+            mostrarAlertaSistema("Ocurrió un error al compilar el archivo .xlsx: " + err.message);
         } finally {
             if (exportBtn) {
                 exportBtn.disabled = false;

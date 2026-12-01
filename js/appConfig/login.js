@@ -55,7 +55,7 @@ function limpiarPermisosEnSesion() {
     try {
         sessionStorage.removeItem(CLAVE_PERMISOS_SESION);
         localStorage.removeItem(CLAVE_PERMISOS_SESION);
-    } catch (e) {}
+    } catch (e) { }
 
     if (window.AppPermisos && typeof window.AppPermisos.limpiar === 'function') {
         window.AppPermisos.limpiar();
@@ -130,7 +130,7 @@ var AuthModule = {
         var passwordInput = String(document.getElementById('login-pass')?.value ?? '');
 
         if (!usuarioInput || !passwordInput) {
-            alert("Por favor llena todos los campos.");
+            mostrarAlertaSistema("Por favor llena todos los campos.");
             window._loginEnProceso = false;
             return;
         }
@@ -183,19 +183,19 @@ var AuthModule = {
                 }, 400);
             } else {
                 var msg = res && res.message ? res.message : "Número de empleado o contraseña incorrectos.";
-                alert(msg);
+                mostrarAlertaSistema(msg);
                 AuthModule.restaurarBoton(btnIngresar, textoOriginal);
                 window._loginEnProceso = false;
             }
         } catch (err) {
             console.error("Error atrapado en el login:", err);
-            alert("Error al conectar con el servidor.");
+            mostrarAlertaSistema("Error al conectar con el servidor.");
             AuthModule.restaurarBoton(btnIngresar, textoOriginal);
             window._loginEnProceso = false;
         }
     },
 
-    restaurarBoton: function(boton, textoOriginal) {
+    restaurarBoton: function (boton, textoOriginal) {
         if (!boton) return;
         boton.disabled = false;
         boton.style.opacity = "1";
@@ -203,6 +203,34 @@ var AuthModule = {
         boton.innerHTML = textoOriginal;
     }
 };
+
+function mostrarmostrarAlertaSistemaaSistema(mensaje, titulo = 'SISTEMA REGIONAL INTERNO', onAceptar = null) {
+    const modal = document.getElementById('modal-aviso-sistema');
+    const elTitulo = document.getElementById('aviso-sistema-titulo');
+    const elMensaje = document.getElementById('aviso-sistema-mensaje');
+    const btnAceptar = document.getElementById('btn-aviso-sistema-aceptar');
+
+    if (!modal || !elMensaje || !btnAceptar) {
+        mostrarAlertaSistema(mensaje);
+        if (typeof onAceptar === 'function') onAceptar();
+        return;
+    }
+
+    if (elTitulo) elTitulo.textContent = titulo;
+    elMensaje.textContent = String(mensaje || '');
+
+    btnAceptar.onclick = () => {
+        cerrarAvisoSistema();
+        if (typeof onAceptar === 'function') onAceptar();
+    };
+
+    modal.style.display = 'flex';
+}
+
+function cerrarAvisoSistema() {
+    const modal = document.getElementById('modal-aviso-sistema');
+    if (modal) modal.style.display = 'none';
+}
 
 window.AuthModule = AuthModule;
 

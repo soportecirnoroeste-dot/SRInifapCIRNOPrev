@@ -111,16 +111,16 @@ window.RhAsisForm = {
 
     guardarDatosProcesados: function() {
         if (Object.keys(RhAsisForm.groupedData).length === 0) {
-            alert("No hay datos cargados para guardar.");
+            mostrarAlertaSistema("No hay datos cargados para guardar.");
             return;
         }
 
         try {
             localStorage.setItem('cirnorh_asistencia_biometrico', JSON.stringify(RhAsisForm.groupedData));
-            alert("✅ ¡Datos del biométrico guardados y sincronizados correctamente!");
+            mostrarAlertaSistema("✅ ¡Datos del biométrico guardados y sincronizados correctamente!");
         } catch (e) {
             console.error(e);
-            alert("Error al guardar localmente los datos.");
+            mostrarAlertaSistema("Error al guardar localmente los datos.");
         }
     },
 
@@ -190,6 +190,6 @@ window.RhAsisForm = {
     },
 
     mostrarModalJustificante: function() {
-        alert("Formulario para cargar justificantes médicos.");
+        mostrarAlertaSistema("Formulario para cargar justificantes médicos.");
     }
 };

@@ -166,7 +166,7 @@ const SistemaGlobal = {
                     return parsedLocal;
                 }
             }
-        } catch (e) {}
+        } catch (e) { }
 
         if (noEmp && typeof window.callAppsScript === 'function') {
             try {
@@ -181,10 +181,10 @@ const SistemaGlobal = {
                     try {
                         sessionStorage.setItem('sri_permisos_usuario', JSON.stringify(mapa));
                         localStorage.setItem('sri_permisos_usuario', JSON.stringify(mapa));
-                    } catch (e) {}
+                    } catch (e) { }
                     return mapa;
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
 
         return {};
@@ -898,4 +898,31 @@ async function guardarNuevaPassword(event) {
             btnGuardar.textContent = 'Guardar contraseña';
         }
     }
+}
+function mostrarmostrarAlertaSistemaaSistema(mensaje, titulo = 'SISTEMA REGIONAL INTERNO', onAceptar = null) {
+    const modal = document.getElementById('modal-aviso-sistema');
+    const elTitulo = document.getElementById('aviso-sistema-titulo');
+    const elMensaje = document.getElementById('aviso-sistema-mensaje');
+    const btnAceptar = document.getElementById('btn-aviso-sistema-aceptar');
+
+    if (!modal || !elMensaje || !btnAceptar) {
+        mostrarAlertaSistema(mensaje);
+        if (typeof onAceptar === 'function') onAceptar();
+        return;
+    }
+
+    if (elTitulo) elTitulo.textContent = titulo;
+    elMensaje.textContent = String(mensaje || '');
+
+    btnAceptar.onclick = () => {
+        cerrarAvisoSistema();
+        if (typeof onAceptar === 'function') onAceptar();
+    };
+
+    modal.style.display = 'flex';
+}
+
+function cerrarAvisoSistema() {
+    const modal = document.getElementById('modal-aviso-sistema');
+    if (modal) modal.style.display = 'none';
 }

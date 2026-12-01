@@ -185,11 +185,11 @@ async function guardarMatrizPermisosSis(noEmp) {
             throw new Error(respuesta?.message || "El servidor no pudo completar la actualización.");
         }
 
-        alert("¡Permisos actualizados correctamente!");
+        mostrarAlertaSistema("¡Permisos actualizados correctamente!");
         if (typeof cargarPermisosSis === 'function') cargarPermisosSis();
     } catch (err) {
         console.error("❌ Error al guardar permisos:", err);
-        alert("Error al guardar los permisos: " + (err.message || err));
+        mostrarAlertaSistema("Error al guardar los permisos: " + (err.message || err));
         if (btnGuardar) {
             btnGuardar.disabled = false;
             btnGuardar.className = "bg-[#249444] hover:bg-[#1e7a37] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-sm flex items-center gap-2";

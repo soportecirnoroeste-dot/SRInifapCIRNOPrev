@@ -81,7 +81,7 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
     let emp = window._empleadosCache.find(e => String(e.SRIPerNumE || '').trim() === busqueda);
 
     if (!emp) {
-        alert("No se pudieron cargar los datos del empleado.");
+        mostrarAlertaSistema("No se pudieron cargar los datos del empleado.");
         return;
     }
 
@@ -189,12 +189,12 @@ async function guardarOActualizarPersonal(event) {
 
     try {
         const res = await callAppsScript(actionName, datosEmpleado);
-        alert(res.message || "Guardado exitoso");
+        mostrarAlertaSistema(res.message || "Guardado exitoso");
         cancelarEdicionPersonal();
         cargarDatosGenerales(true);
     } catch (e) {
         console.error("Error al guardar:", e);
-        alert("Error de conexión al guardar.");
+        mostrarAlertaSistema("Error de conexión al guardar.");
     } finally {
         if (btnSubmit) btnSubmit.disabled = false;
     }
