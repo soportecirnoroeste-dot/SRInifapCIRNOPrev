@@ -1,5 +1,57 @@
 // js/router.js
 (function () {
+    function pintarRegionalEnHeaderMain() {
+        const labelRegional = document.getElementById('user-regional-display');
+        if (!labelRegional) return;
+
+        let usuarioActivoObjTemp = {};
+        try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
+
+        let claveRegUser = String(
+            usuarioActivoObjTemp.SRIRegId ||
+            usuarioActivoObjTemp.sriregid ||
+            usuarioActivoObjTemp.claveReg ||
+            usuarioActivoObjTemp.regId ||
+            localStorage.getItem('session_regId') ||
+            ''
+        ).trim();
+
+        let regionales = [];
+        try {
+            const cacheRaw = localStorage.getItem('sistema_cache_datos');
+            if (cacheRaw) {
+                const cacheParsed = JSON.parse(cacheRaw);
+                regionales = cacheParsed?.regionales || [];
+            }
+        } catch (e) { }
+
+        if (!claveRegUser && regionales.length > 0) {
+            claveRegUser = String(
+                regionales[0].SRIRegId ||
+                regionales[0].sriregid ||
+                regionales[0].claveReg ||
+                regionales[0].regId || ''
+            ).trim();
+        }
+
+        const infoRegional = regionales.find(r => {
+            const rId = String(r.SRIRegId ?? r.sriregid ?? r.claveReg ?? r.regId ?? '').trim();
+            return claveRegUser && rId.toLowerCase() === claveRegUser.toLowerCase();
+        }) || regionales[0] || null;
+
+        const nombreRegionalOficial = infoRegional
+            ? String(infoRegional.SRIRegNom || infoRegional.sriregnom || infoRegional.regional || infoRegional.nombre || infoRegional.NomReg || '').trim()
+            : '';
+
+        if (claveRegUser && nombreRegionalOficial) {
+            labelRegional.textContent = `${claveRegUser} - ${nombreRegionalOficial}`;
+        } else if (claveRegUser || nombreRegionalOficial) {
+            labelRegional.textContent = claveRegUser || nombreRegionalOficial;
+        }
+    }
+
+    pintarRegionalEnHeaderMain();
+
     const params = new URLSearchParams(window.location.search);
     let nombreCortoUrl = (params.get('depto') || '').toLowerCase().trim();
     let seccionUrl = (params.get('seccion') || '').toLowerCase().trim();
@@ -63,6 +115,11 @@
         console.warn("No se pudo leer la caché local.");
     }
 
+    const headerDeptoTitleInicial = document.getElementById('header-depto-title');
+    if (headerDeptoTitleInicial) {
+        headerDeptoTitleInicial.textContent = `SISTEMA REGIONAL INTERNO / ${nombreOficialDep.toUpperCase()}`;
+    }
+
     function validarPermisoSeccionRouter(deptoCfg, seccionId, tituloSeccion) {
         if (!window.AppPermisos || typeof window.AppPermisos.puedeVerSubmodulo !== 'function') {
             return true;
@@ -92,6 +149,7 @@
     const script = document.createElement('script');
     script.src = `js/${nombreCortoUrl}/${nombreCortoUrl}.js`;
     script.onload = () => {
+        pintarRegionalEnHeaderMain();
         let deptoData = null;
 
         const posiblesNombres = [
