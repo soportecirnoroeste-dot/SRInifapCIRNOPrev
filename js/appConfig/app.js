@@ -66,6 +66,8 @@ const AuthGuard = {
 
                 if (paginaActual.includes('index.html') || paginaActual.endsWith('/')) {
                     SistemaGlobal.init();
+                } else if (paginaActual.includes('main.html')) {
+                    SistemaGlobal.actualizarEncabezadoRegional();
                 }
             }
         }
@@ -87,6 +89,52 @@ const SistemaGlobal = {
             !obj.message &&
             !obj.error
         );
+    },
+
+    async actualizarEncabezadoRegional() {
+        const labelRegional = document.getElementById('user-regional-display');
+        if (!labelRegional) return;
+
+        let usuarioActivoObjTemp = {};
+        try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
+
+        let claveRegUser = String(
+            usuarioActivoObjTemp.SRIRegId ||
+            usuarioActivoObjTemp.sriregid ||
+            usuarioActivoObjTemp.claveReg ||
+            usuarioActivoObjTemp.regId ||
+            localStorage.getItem('session_regId') ||
+            ''
+        ).trim();
+
+        let regionales = [];
+        try {
+            const cacheRaw = localStorage.getItem('sistema_cache_datos');
+            if (cacheRaw) {
+                const cacheParsed = JSON.parse(cacheRaw);
+                regionales = cacheParsed?.regionales || [];
+            }
+        } catch (e) { }
+
+        if ((!regionales || regionales.length === 0) && typeof window.callAppsScript === 'function') {
+            try {
+                const resp = await window.callAppsScript('obtenerDatosSistema');
+                if (resp && Array.isArray(resp.regionales)) {
+                    regionales = resp.regionales;
+                }
+            } catch (e) { }
+        }
+
+        if (!claveRegUser && regionales.length > 0) {
+            claveRegUser = String(
+                regionales[0].SRIRegId ||
+                regionales[0].sriregid ||
+                regionales[0].claveReg ||
+                regionales[0].regId || ''
+            ).trim();
+        }
+
+        this.renderizarRegional(claveRegUser, regionales);
     },
 
     async resolverPermisosUsuario(noEmp) {
@@ -118,7 +166,7 @@ const SistemaGlobal = {
                     return parsedLocal;
                 }
             }
-        } catch (e) { }
+        } catch (e) {}
 
         if (noEmp && typeof window.callAppsScript === 'function') {
             try {
@@ -133,10 +181,10 @@ const SistemaGlobal = {
                     try {
                         sessionStorage.setItem('sri_permisos_usuario', JSON.stringify(mapa));
                         localStorage.setItem('sri_permisos_usuario', JSON.stringify(mapa));
-                    } catch (e) { }
+                    } catch (e) {}
                     return mapa;
                 }
-            } catch (e) { }
+            } catch (e) {}
         }
 
         return {};
@@ -781,7 +829,7 @@ async function guardarNuevaPassword(event) {
 
     if (!esPasswordSegura(passNueva)) {
         mostrarMensajePassword(
-            'La nueva contraseña no es segura: debe tener al menos 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 signo.',
+            'La nueva contraseña debe tener al menos 8 caracteres, incluir mayúsculas, 1 número y 1 signo especial.',
             false
         );
         return;
