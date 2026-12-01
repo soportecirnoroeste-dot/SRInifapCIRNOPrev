@@ -78,6 +78,70 @@ const AuthGuard = {
 const SistemaGlobal = {
     datos: null,
 
+    esMapaPermisosValido(obj) {
+        return !!(
+            obj &&
+            typeof obj === 'object' &&
+            !Array.isArray(obj) &&
+            obj.success !== false &&
+            !obj.message &&
+            !obj.error
+        );
+    },
+
+    async resolverPermisosUsuario(noEmp) {
+        if (window.AppPermisos && typeof window.AppPermisos.obtenerMapa === 'function') {
+            const mapaApp = window.AppPermisos.obtenerMapa();
+            if (this.esMapaPermisosValido(mapaApp) && Object.keys(mapaApp).length > 0) {
+                return mapaApp;
+            }
+        }
+
+        try {
+            const rawSession = sessionStorage.getItem('sri_permisos_usuario');
+            if (rawSession) {
+                const parsedSession = JSON.parse(rawSession);
+                if (this.esMapaPermisosValido(parsedSession) && Object.keys(parsedSession).length > 0) {
+                    if (window.AppPermisos && typeof window.AppPermisos.guardar === 'function') {
+                        window.AppPermisos.guardar(parsedSession);
+                    }
+                    return parsedSession;
+                }
+            }
+            const rawLocal = localStorage.getItem('sri_permisos_usuario');
+            if (rawLocal) {
+                const parsedLocal = JSON.parse(rawLocal);
+                if (this.esMapaPermisosValido(parsedLocal) && Object.keys(parsedLocal).length > 0) {
+                    if (window.AppPermisos && typeof window.AppPermisos.guardar === 'function') {
+                        window.AppPermisos.guardar(parsedLocal);
+                    }
+                    return parsedLocal;
+                }
+            }
+        } catch (e) {}
+
+        if (noEmp && typeof window.callAppsScript === 'function') {
+            try {
+                const respMatriz = await window.callAppsScript('obtenerMatrizSisPermisos', { numEmp: String(noEmp).trim() });
+                const mapa = (respMatriz && respMatriz.success && respMatriz.permisos && typeof respMatriz.permisos === 'object')
+                    ? respMatriz.permisos
+                    : (this.esMapaPermisosValido(respMatriz) ? respMatriz : {});
+                if (Object.keys(mapa).length > 0) {
+                    if (window.AppPermisos && typeof window.AppPermisos.guardar === 'function') {
+                        window.AppPermisos.guardar(mapa);
+                    }
+                    try {
+                        sessionStorage.setItem('sri_permisos_usuario', JSON.stringify(mapa));
+                        localStorage.setItem('sri_permisos_usuario', JSON.stringify(mapa));
+                    } catch (e) {}
+                    return mapa;
+                }
+            } catch (e) {}
+        }
+
+        return {};
+    },
+
     async init() {
         mostrarCarga();
 
@@ -90,8 +154,6 @@ const SistemaGlobal = {
         if (datosEnCache && tiempoCache && (ahora - tiempoCache < 30 * 60 * 1000)) {
             try {
                 datosReales = JSON.parse(datosEnCache);
-                
-                // 🟢 CORRECCIÓN: Si cargamos de caché, asignamos las variables globales de inmediato
                 window.allSubModulosData = datosReales.submodulos || [];
                 window.allModulosData = datosReales.departamentos || datosReales.modulos || [];
             } catch (e) {
@@ -108,7 +170,6 @@ const SistemaGlobal = {
                 return;
             }
         } else {
-            // Aseguramos respaldo por si acaso
             window.allSubModulosData = datosReales.submodulos || [];
             window.allModulosData = datosReales.departamentos || datosReales.modulos || [];
         }
@@ -120,24 +181,16 @@ const SistemaGlobal = {
 
         const noEmp = String(
             localStorage.getItem('session_noEmp') ||
+            usuarioActivoObjTemp.noEmp ||
             usuarioActivoObjTemp.noEmpleado ||
+            usuarioActivoObjTemp.SRIEmpNum ||
             usuarioActivoObjTemp.SRIPerNumE ||
             usuarioActivoObjTemp.numEmp ||
             localStorage.getItem('usuario_sesion') ||
             ''
         ).trim();
 
-        let permisosUsuario = {};
-        if (noEmp) {
-            try {
-                permisosUsuario = await callAppsScript('obtenerPermisosColaborador', { numEmp: noEmp }) || {};
-            } catch (e) {
-                // Error silencioso de permisos
-            }
-        }
-
-        // 🟢 FORZAMOS ACCESO TOTAL TEMPORALMENTE PARA QUE PINTE LAS TARJETAS
-        permisosUsuario.accesoTotalPermitido = true;
+        const permisosUsuario = await this.resolverPermisosUsuario(noEmp);
 
         window.userPermisosCache = permisosUsuario;
         window.userNoEmpCache = noEmp;
@@ -168,14 +221,10 @@ const SistemaGlobal = {
                 this.renderizarFiltroCampos(respuestaProcesada.campos || [], claveRegUser);
             }
 
-            // --- PROTECCIÓN Y COMPATIBILIDAD DE DATOS ---
             const fuenteModulos = respuestaProcesada.departamentos || respuestaProcesada.modulos || [];
-            window.allModulosData = fuenteModulos; // Guardamos respaldo global
+            window.allModulosData = fuenteModulos;
 
-            // Si deseas mostrar todos los módulos disponibles sin importar la restricción estricta de regional en pantalla:
-            const listaA_Pintar = fuenteModulos;
-
-            this.pintarTarjetasDepartamentos(listaA_Pintar);
+            this.pintarTarjetasDepartamentos(fuenteModulos);
         }
 
         ocultarCarga();
@@ -207,6 +256,16 @@ const SistemaGlobal = {
         return respuesta;
     },
 
+    puedeVerEntradaPermiso(entrada) {
+        if (entrada === undefined || entrada === null) return false;
+        if (typeof entrada === 'object') {
+            if (entrada.ver !== undefined) return Number(entrada.ver) === 1;
+            const niv = Number(entrada.nivper ?? entrada.nivPer ?? entrada.SRIPermEm ?? entrada.nivel ?? 0) || 0;
+            return niv >= 1;
+        }
+        return Number(entrada) >= 1;
+    },
+
     pintarTarjetasDepartamentos(listaDepartamentos) {
         const contenedorMenu = document.getElementById('menu-dinamico-departamentos');
         if (!contenedorMenu) return;
@@ -216,39 +275,16 @@ const SistemaGlobal = {
             usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}');
         } catch (e) { }
 
-        const permisosUsuario = window.userPermisosCache || {};
-
-        const verificarNivelAdministrativo = (obj) => {
-            if (!obj) return false;
-            if (typeof obj === 'number' || typeof obj === 'string') return Number(obj) >= 5;
-            if (typeof obj === 'object') {
-                for (let k in obj) {
-                    if (k.toLowerCase().includes('niv') && Number(obj[k]) >= 5) return true;
-                    if (typeof obj[k] === 'object' && obj[k] !== null) {
-                        const val = Number(obj[k].SRIPermEm || obj[k].ver || obj[k].nivel || 0);
-                        if (val >= 5) return true;
-                    }
-                    if (verificarNivelAdministrativo(obj[k])) return true;
-                }
-            }
-            return false;
-        };
-
-        const esAdminGeneral = Boolean(
-            usuarioActivoObjTemp.esAdmin ||
-            usuarioActivoObjTemp.isAdmin ||
-            permisosUsuario.accesoTotalPermitido ||
-            String(usuarioActivoObjTemp.rol || '').toLowerCase().includes('admin') ||
-            String(usuarioActivoObjTemp.tipo || '').toLowerCase().includes('admin') ||
-            verificarNivelAdministrativo(permisosUsuario)
-        );
+        const permisosUsuario = this.esMapaPermisosValido(window.userPermisosCache)
+            ? window.userPermisosCache
+            : ((window.AppPermisos && typeof window.AppPermisos.obtenerMapa === 'function') ? window.AppPermisos.obtenerMapa() : {});
 
         const submodulosCrudos = window.allSubModulosData || (this.datos && this.datos.submodulos) || [];
         const submodulosTotales = submodulosCrudos.map(sub => ({
-            SRIModId: String(sub.SRIModId || sub.srimodid || '').trim(),
-            SRISubMId: String(sub.SRISubMId || sub.srisubmid || '').trim(),
-            SRISubMDes: String(sub.SRIModNom || sub.SRISubMDes || sub.srimodmdes || 'Submódulo').trim(),
-            SRISubMIco: sub.SRISubMIco || sub.srisubmico || ''
+            SRIModId: String(sub.SRIModId ?? sub.srimodid ?? sub.ClaveDep ?? sub.claveDep ?? '').trim(),
+            SRISubMId: String(sub.SRISubMId ?? sub.srisubmid ?? sub.SModClave ?? sub.sModClave ?? sub.id ?? '').trim(),
+            SRISubMDes: String(sub.SRISubMDes ?? sub.srimodmdes ?? sub.SRIModNom ?? sub.SModNom ?? 'Submódulo').trim(),
+            SRISubMIco: sub.SRISubMIco ?? sub.srisubmico ?? sub.SModIcon ?? sub.icono ?? ''
         }));
 
         let modulosFuente = listaDepartamentos;
@@ -259,9 +295,8 @@ const SistemaGlobal = {
         let htmlAcumulado = '';
 
         modulosFuente.forEach((dep) => {
-            // Tomamos primero las propiedades reales que arroja tu consulta SQL
-            const modId = String(dep.claveDep || dep.SRIModId || dep.srimodid || dep.id || '').trim();
-            const claveDep = String(dep.claveDep || dep.SRIModNomC || dep.srimodnomc || dep.nomCorDep || '').toUpperCase();
+            const modId = String(dep.SRIModId ?? dep.srimodid ?? dep.claveDep ?? dep.id ?? '').trim();
+            const claveDep = String(dep.SRIModNomC ?? dep.srimodnomc ?? dep.nomCorDep ?? dep.claveDep ?? '').toUpperCase().trim();
             const nombreDepReal = String(
                 dep.nomDep ||
                 dep.SRIModNom ||
@@ -274,7 +309,7 @@ const SistemaGlobal = {
                 dep.Nombre ||
                 'Módulo'
             );
-            
+
             let iconoSvgCrudo = dep.SRIModIcon || dep.srimodicon || dep.icono || '';
             let iconoSvgHtml = '';
 
@@ -290,37 +325,35 @@ const SistemaGlobal = {
                 return sub.SRIModId === modId || (claveDep && sub.SRIModId.toUpperCase() === claveDep);
             });
 
-            let tieneAccesoModulo = esAdminGeneral;
+            const permisosMod =
+                permisosUsuario[modId] ||
+                permisosUsuario[Number(modId)] ||
+                (claveDep && permisosUsuario[claveDep]) ||
+                permisosUsuario[String(modId).toLowerCase()] ||
+                null;
 
-            if (!tieneAccesoModulo) {
-                const permisosMod = permisosUsuario[modId] || permisosUsuario[Number(modId)] || permisosUsuario[claveDep] || permisosUsuario[String(modId).toLowerCase()];
-                if (permisosMod) {
-                    if (typeof permisosMod === 'object') {
-                        tieneAccesoModulo = submodulosDelModulo.some(sub => {
-                            const permisoSub = permisosMod[sub.SRISubMId] || permisosMod[Number(sub.SRISubMId)] || permisosMod[String(sub.SRISubMId)];
-                            if (permisoSub !== undefined && permisoSub !== null) {
-                                const nivelPermiso = typeof permisoSub === 'object' ? Number(permisoSub.SRIPermEm || permisoSub.ver || 0) : Number(permisoSub);
-                                return nivelPermiso >= 1;
-                            }
-                            return false;
-                        });
-                    } else {
-                        tieneAccesoModulo = Number(permisosMod) >= 1;
-                    }
+            const submodulosPermitidos = submodulosDelModulo.filter(sub => {
+                if (window.AppPermisos && typeof window.AppPermisos.puedeVerSubmodulo === 'function') {
+                    return window.AppPermisos.puedeVerSubmodulo(modId, sub.SRISubMId);
                 }
-            } else {
-                tieneAccesoModulo = (submodulosDelModulo.length > 0);
-            }
+                if (!permisosMod) return false;
+                if (typeof permisosMod === 'object') {
+                    const entradaSub = permisosMod[sub.SRISubMId] ?? permisosMod[Number(sub.SRISubMId)] ?? permisosMod[String(sub.SRISubMId)];
+                    return this.puedeVerEntradaPermiso(entradaSub);
+                }
+                return this.puedeVerEntradaPermiso(permisosMod);
+            });
 
-            if (tieneAccesoModulo) {
+            if (submodulosPermitidos.length > 0) {
+                const destinoSlug = (claveDep || modId).toLowerCase();
                 htmlAcumulado += `
-                <button onclick="seleccionarModulo('${claveDep || modId}', '${modId}', this)" 
+                <button onclick="seleccionarModulo('${destinoSlug}', '${modId}', this)" 
                     class="area-btn border-stone-200 flex flex-col items-center justify-center p-6 rounded-xl border hover:border-[#249444] hover:bg-emerald-50/50 transition-all text-center cursor-pointer group shadow-sm bg-white">
                     <div class="w-12 h-12 rounded-xl bg-emerald-50 text-[#249444] flex items-center justify-center group-hover:bg-[#249444] group-hover:text-white transition-all mb-3 shadow-inner [&>svg]:w-6 [&>svg]:h-6">
                         ${iconoSvgHtml}
                     </div>
                     <span class="uppercase text-xs font-bold text-stone-700 group-hover:text-[#249444] tracking-wide">${nombreDepReal}</span>
-                    <span class="text-[10px] text-stone-400 mt-1">${submodulosDelModulo.length} submódulos disponibles</span>
+                    <span class="text-[10px] text-stone-400 mt-1">${submodulosPermitidos.length} submódulos disponibles</span>
                 </button>`;
             }
         });
@@ -371,9 +404,6 @@ const SistemaGlobal = {
                 selectFiltro.innerHTML += `<option value="${cId}">${cId}${cNom ? ' - ' + cNom : ''}</option>`;
             });
 
-            // ==========================================
-            // AUTO-SELECCIÓN DEL CAMPO DEL USUARIO
-            // ==========================================
             let usuarioActivoObjTemp = {};
             try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
 
@@ -389,25 +419,20 @@ const SistemaGlobal = {
                 selectFiltro.value = claveCentroUser;
             }
 
-            // ==========================================
-            // 🟢 VALIDACIÓN DE ADMIN (SRIPermEm === 5)
-            // ==========================================
             const permisosCache = window.userPermisosCache || {};
             const nivelPermisoEm = Number(
-                usuarioActivoObjTemp.SRIPermEm || 
-                usuarioActivoObjTemp.permisoEm || 
-                permisosCache.SRIPermEm || 
-                permisosCache.nivel || 
+                usuarioActivoObjTemp.SRIPermEm ||
+                usuarioActivoObjTemp.permisoEm ||
+                permisosCache.SRIPermEm ||
+                permisosCache.nivel ||
                 0
             );
 
             if (nivelPermisoEm === 5) {
-                // Administrador: Campo editable
                 selectFiltro.removeAttribute('disabled');
                 selectFiltro.classList.remove('opacity-50', 'cursor-not-allowed', 'bg-stone-100');
                 selectFiltro.classList.add('bg-stone-50');
             } else {
-                // Menor a 5: Campo bloqueado / No editable
                 selectFiltro.setAttribute('disabled', 'true');
                 selectFiltro.classList.add('opacity-50', 'cursor-not-allowed', 'bg-stone-100');
             }
@@ -468,7 +493,7 @@ const SistemaGlobal = {
             window.location.href = `main.html?depto=${deptoKey}`;
         }, 150);
     }
-} // <--- Asegúrate de que esta llave cierre correctamente el objeto "SistemaGlobal" (o elimínala si ya hay otra cerrándolo más abajo)
+};
 
 // ==========================================
 // 3. PUENTES GLOBALES PARA EL HTML
@@ -486,10 +511,10 @@ function seleccionarDepartamento(NomCorDep, elementoBtn) {
     SistemaGlobal.seleccionarDepartamento(NomCorDep, elementoBtn);
 }
 
-// 🟢 Puente global obligatorio para que los botones de los módulos respondan al clic
 function seleccionarModulo(claveDep, modId, elementoBtn) {
     SistemaGlobal.seleccionarDepartamento(claveDep, elementoBtn);
 }
+
 // ==========================================
 // 4. DISPARADOR ÚNICO DE INICIO
 // ==========================================
@@ -514,7 +539,6 @@ window.AppConfigUtils = {
             return [];
         }
 
-        // Filtro flexible adaptado para cualquier módulo (ID numérico, clave corta o texto)
         const submodulosFiltrados = fuenteDatos.filter(item => {
             const depModId = String(item.SRIModId || item.srimodid || '').trim();
             const depClaveDep = String(item.ClaveDep || item.sModClave || item.claveDep || item.SRIDepId || '').trim();
@@ -522,10 +546,19 @@ window.AppConfigUtils = {
 
             const busqueda = String(claveDepDepto).trim().toUpperCase();
 
-            return depModId.toUpperCase() === busqueda ||
-                   depClaveDep.toUpperCase() === busqueda ||
-                   depNomC.toUpperCase() === busqueda ||
-                   depModId.toLowerCase() === String(deptoKey).toLowerCase();
+            const coincideDepto =
+                depModId.toUpperCase() === busqueda ||
+                depClaveDep.toUpperCase() === busqueda ||
+                depNomC.toUpperCase() === busqueda ||
+                depModId.toLowerCase() === String(deptoKey).toLowerCase();
+
+            if (!coincideDepto) return false;
+
+            const idSub = String(item.SRISubMId || item.srisubmid || item.SModClave || item.sModClave || item.id || '').trim();
+            if (window.AppPermisos && typeof window.AppPermisos.puedeVerSubmodulo === 'function') {
+                return window.AppPermisos.puedeVerSubmodulo(depModId || claveDepDepto, idSub);
+            }
+            return true;
         });
 
         return submodulosFiltrados.map(sub => {
