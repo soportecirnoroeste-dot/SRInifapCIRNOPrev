@@ -642,3 +642,127 @@ window.AppConfigUtils = {
         });
     }
 };
+
+// ==========================================
+// MENÚ DESPLEGABLE DE SALIR Y CAMBIO DE CONTRASEÑA
+// ==========================================
+function toggleMenuSalir(event) {
+    if (event) event.stopPropagation();
+    const dropdown = document.getElementById('dropdown-salir');
+    if (!dropdown) return;
+    dropdown.classList.toggle('hidden');
+}
+
+document.addEventListener('click', (event) => {
+    const dropdown = document.getElementById('dropdown-salir');
+    const btn = document.getElementById('btn-menu-salir');
+    if (!dropdown || dropdown.classList.contains('hidden')) return;
+    if (btn && btn.contains(event.target)) return;
+    if (!dropdown.contains(event.target)) {
+        dropdown.classList.add('hidden');
+    }
+});
+
+function abrirModalCambiarPassword() {
+    const dropdown = document.getElementById('dropdown-salir');
+    if (dropdown) dropdown.classList.add('hidden');
+
+    const modal = document.getElementById('modal-cambiar-password');
+    const form = document.getElementById('form-cambiar-password');
+    const msg = document.getElementById('mensaje-cambio-password');
+
+    if (form) form.reset();
+    if (msg) {
+        msg.textContent = '';
+        msg.className = 'hidden text-xs font-semibold rounded-lg px-3 py-2';
+    }
+    if (modal) modal.style.display = 'flex';
+}
+
+function cerrarModalCambiarPassword() {
+    const modal = document.getElementById('modal-cambiar-password');
+    if (modal) modal.style.display = 'none';
+}
+
+function mostrarMensajePassword(texto, esExito) {
+    const msg = document.getElementById('mensaje-cambio-password');
+    if (!msg) return;
+    msg.textContent = texto;
+    msg.classList.remove('hidden');
+    msg.className = esExito
+        ? 'text-xs font-semibold rounded-lg px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200'
+        : 'text-xs font-semibold rounded-lg px-3 py-2 bg-red-50 text-red-600 border border-red-200';
+}
+
+async function guardarNuevaPassword(event) {
+    event.preventDefault();
+
+    const passActual = document.getElementById('pass-actual')?.value || '';
+    const passNueva = document.getElementById('pass-nueva')?.value || '';
+    const passConfirmar = document.getElementById('pass-confirmar')?.value || '';
+    const btnGuardar = document.getElementById('btn-guardar-password');
+
+    if (passNueva !== passConfirmar) {
+        mostrarMensajePassword('La nueva contraseña y su confirmación no coinciden.', false);
+        return;
+    }
+
+    if (passActual === passNueva) {
+        mostrarMensajePassword('La nueva contraseña debe ser distinta a la actual.', false);
+        return;
+    }
+
+    let usuarioActivoObj = {};
+    try { usuarioActivoObj = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
+
+    const noEmp = String(
+        localStorage.getItem('session_noEmp') ||
+        usuarioActivoObj.noEmp ||
+        usuarioActivoObj.noEmpleado ||
+        usuarioActivoObj.SRIEmpNum ||
+        localStorage.getItem('usuario_sesion') ||
+        ''
+    ).trim();
+
+    if (!noEmp) {
+        mostrarMensajePassword('No se pudo identificar el número de empleado de la sesión.', false);
+        return;
+    }
+
+    if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.textContent = 'Guardando...';
+    }
+
+    try {
+        if (typeof window.callAppsScript !== 'function') {
+            mostrarMensajePassword('No está disponible el servicio de conexión.', false);
+            return;
+        }
+
+        const resp = await window.callAppsScript('cambiarPasswordUsuario', {
+            numEmp: noEmp,
+            noEmp: noEmp,
+            passActual: passActual,
+            passwordActual: passActual,
+            passNueva: passNueva,
+            nuevaPassword: passNueva
+        });
+
+        if (resp && resp.success) {
+            mostrarMensajePassword(resp.message || 'Contraseña actualizada correctamente.', true);
+            setTimeout(() => {
+                cerrarModalCambiarPassword();
+            }, 1200);
+        } else {
+            mostrarMensajePassword((resp && resp.message) || 'No se pudo actualizar la contraseña.', false);
+        }
+    } catch (err) {
+        mostrarMensajePassword('Error de comunicación al intentar cambiar la contraseña.', false);
+    } finally {
+        if (btnGuardar) {
+            btnGuardar.disabled = false;
+            btnGuardar.textContent = 'Guardar contraseña';
+        }
+    }
+}

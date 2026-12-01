@@ -4,62 +4,39 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sistema INIFAP - Panel de Departamento</title>
+    <title>Sistema INIFAP - Panel Principal</title>
     <link rel="icon" href="./favicon.ico" type="image/x-icon">
-    <!-- Tailwind CSS -->
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-
-    <!-- ELIMINADA la librería xlsx estándar para evitar conflictos de sobreescritura -->
-
-    <!-- Google Fonts: Plus Jakarta Sans -->
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="./css/styles.css">
-
-    <!-- ÚNICA librería XLSX: xlsx-js-style (Incluye soporte completo para estilos, celdas y semáforos) -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
-
 </head>
 
 <body class="min-h-screen flex flex-col bg-[#F2F2F2] text-[#1A1A1B] font-['Plus_Jakarta_Sans',sans-serif]">
-    <!-- Overlay de Carga General -->
     <div id="loading-overlay" style="display: none;"
         class="fixed inset-0 z-[100] flex-col items-center justify-center bg-stone-900/60 backdrop-blur-sm">
         <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-white mb-4"></div>
         <p class="text-xs font-bold uppercase tracking-widest text-white">Procesando información...</p>
     </div>
 
-    <!-- Barra de Navegación / Cabecera Principal -->
     <header class="bg-white shadow-md sticky top-0 z-50 border-b-4 border-[#249444]">
-        <div class="container mx-auto px-6 py-3 flex items-center justify-between">
+        <div class="container mx-auto px-6 py-3 flex items-center justify-between relative">
 
-            <div class="flex items-center gap-3">
-                <a id="btn-regresar" href="index.html"
-                    class="flex items-center justify-center p-2.5 rounded-xl bg-stone-100 text-stone-600 hover:bg-[#249444] hover:text-white transition-all shadow-xs shrink-0"
-                    title="Regresar">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2.5">
-                        <path d="M19 12H5M12 19l-7-7 7-7" />
-                    </svg>
-                </a>
-
-                <div class="inifap-logo-wrapperIndex flex flex-col justify-center">
-                    <div class="logo-mainIndex flex items-baseline">
-                        <span class="letterIndex">i</span>
-                        <span class="letterIndex kern-inIndex">n</span>
-                        <span class="letterIndex">i</span>
-                        <div class="f-containerIndex relative inline-flex items-baseline">
-                            <div class="seedIndex absolute"></div>
-                            <span class="letterIndex">f</span>
-                        </div>
-                        <span class="Index">a</span>
-                        <span class="letterIndex kern-ap">p</span>
+            <div class="inifap-logo-wrapperIndex">
+                <div class="logo-mainIndex">
+                    <span class="letteIndexr">i</span>
+                    <span class="letterIndex kern-inIndex">n</span>
+                    <span class="letterIndex">i</span>
+                    <div class="f-containerIndex">
+                        <div class="seedIndex"></div>
+                        <span class="letterIndex">f</span>
                     </div>
-                    <div class="logo-legendIndex">
-                        Instituto Nacional de Investigaciones<br>
-                        Forestales, Agrícolas y Pecuarias
-                    </div>
+                    <span class="Index">a</span>
+                    <span class="letterIndex kern-ap">p</span>
+                </div>
+                <div class="logo-legendIndex">
+                    Instituto Nacional de Investigaciones<br>
+                    Forestales, Agrícolas y Pecuarias
                 </div>
             </div>
 
@@ -73,27 +50,51 @@
                 </span>
             </div>
 
-            <nav id="dept-options-nav" class="class=hidden lg:flex items-center gap-1 mt-15 p-1.5">
-            </nav>
-
-            <!-- Usuario y Salida -->
             <div class="flex items-center gap-4 mt-15">
-                <!-- Contenedor alineado estrictamente a la izquierda -->
                 <div class="flex items-center gap-1.5 hidden sm:flex whitespace-nowrap">
                     <p class="text-[10px] text-stone-400 font-semibold tracking-wider">Sesión Activa:</p>
                     <p id="user-display-name" class="text-xs font-bold text-stone-700 uppercase">Cargando usuario...</p>
                 </div>
-                <button onclick="logout()"
-                    class="nav-btn px-3 py-2 rounded-lg flex flex-col md:flex-row items-center gap-1 text-[10px] font-bold opacity-50 hover:opacity-100 uppercase tracking-tighter transition-all text-red-500 cursor-pointer">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                        <polyline points="16 17 21 12 16 7"></polyline>
-                        <line x1="21" y1="12" x2="9" y2="12"></line>
-                    </svg>
-                    <span>Salir</span>
-                </button>
-            </div>
 
+                <div class="relative">
+                    <button id="btn-menu-salir" type="button" onclick="toggleMenuSalir(event)"
+                        class="nav-btn px-3 py-2 rounded-lg flex flex-col md:flex-row items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100 uppercase tracking-tighter transition-all text-red-500 cursor-pointer">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                            <polyline points="16 17 21 12 16 7"></polyline>
+                            <line x1="21" y1="12" x2="9" y2="12"></line>
+                        </svg>
+                        <span>Salir</span>
+                        <svg class="w-3 h-3 ml-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+
+                    <div id="dropdown-salir"
+                        class="hidden absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-xl border border-stone-200 py-1.5 z-[80] text-left">
+                        <button type="button" onclick="abrirModalCambiarPassword()"
+                            class="w-full px-4 py-2.5 text-xs font-bold text-stone-700 hover:bg-emerald-50 hover:text-[#249444] flex items-center gap-2.5 transition-colors cursor-pointer">
+                            <svg class="w-4 h-4 text-[#249444] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                            <span>Contraseña</span>
+                        </button>
+
+                        <div class="my-1 border-t border-stone-100"></div>
+
+                        <button type="button" onclick="logout()"
+                            class="w-full px-4 py-2.5 text-xs font-bold text-red-500 hover:bg-red-50 flex items-center gap-2.5 transition-colors cursor-pointer">
+                            <svg class="w-4 h-4 text-red-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                                <polyline points="16 17 21 12 16 7"></polyline>
+                                <line x1="21" y1="12" x2="9" y2="12"></line>
+                            </svg>
+                            <span>Salir</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
         </div>
     </header>
 
@@ -118,6 +119,54 @@
             <div id="menu-dinamico-departamentos" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4"></div>
         </section>
     </main>
+
+    <!-- Modal Cambiar Contraseña -->
+    <div id="modal-cambiar-password" style="display: none;"
+        class="fixed inset-0 z-[110] flex items-center justify-center bg-stone-900/60 backdrop-blur-sm px-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-stone-200 w-full max-w-md p-6">
+            <div class="flex items-center justify-between pb-3 mb-4 border-b border-stone-100">
+                <div>
+                    <h3 class="text-base font-black text-[#249444] uppercase tracking-wide">Cambiar Contraseña</h3>
+                    <p class="text-[11px] text-stone-500">Actualiza tu contraseña de acceso al sistema</p>
+                </div>
+                <button type="button" onclick="cerrarModalCambiarPassword()"
+                    class="text-stone-400 hover:text-stone-700 text-lg font-bold px-2 py-1 cursor-pointer">&times;</button>
+            </div>
+
+            <form id="form-cambiar-password" onsubmit="guardarNuevaPassword(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 mb-1">Contraseña actual</label>
+                    <input id="pass-actual" type="password" required
+                        class="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg focus:outline-none focus:border-[#249444]">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 mb-1">Nueva contraseña</label>
+                    <input id="pass-nueva" type="password" required minlength="4"
+                        class="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg focus:outline-none focus:border-[#249444]">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 mb-1">Confirmar nueva contraseña</label>
+                    <input id="pass-confirmar" type="password" required minlength="4"
+                        class="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg focus:outline-none focus:border-[#249444]">
+                </div>
+
+                <p id="mensaje-cambio-password" class="hidden text-xs font-semibold rounded-lg px-3 py-2"></p>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="cerrarModalCambiarPassword()"
+                        class="px-4 py-2 text-xs font-bold text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button id="btn-guardar-password" type="submit"
+                        class="px-4 py-2 text-xs font-bold text-white bg-[#249444] hover:bg-emerald-700 rounded-lg cursor-pointer">
+                        Guardar contraseña
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <footer class="bg-white border-t border-stone-200 py-4 text-center text-xs text-stone-400">
         <p>INIFAP &copy; 2026 - Todos los derechos reservados.</p>
