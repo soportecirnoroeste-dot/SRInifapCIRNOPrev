@@ -186,7 +186,7 @@ const SistemaGlobal = {
             }
         }
 
-        this.datos = datosReales || { departamentos: [], submodulos: [] };
+        this.datos = datosReales || { departamentos: [], submodulos: [], regionales: [], campos: [] };
 
         let usuarioActivoObjTemp = {};
         try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
@@ -207,37 +207,38 @@ const SistemaGlobal = {
         window.userPermisosCache = permisosUsuario;
         window.userNoEmpCache = noEmp;
 
-        const respuestaProcesada = this.procesarRespuestaServidor(this.datos);
+        const respuestaProcesada = this.procesarRespuestaServidor(this.datos) || {};
 
-        if (respuestaProcesada) {
-            let claveRegUser = String(
-                usuarioActivoObjTemp.SRIRegId ||
-                usuarioActivoObjTemp.claveReg ||
-                usuarioActivoObjTemp.regId ||
-                ''
+        let claveRegUser = String(
+            usuarioActivoObjTemp.SRIRegId ||
+            usuarioActivoObjTemp.sriregid ||
+            usuarioActivoObjTemp.claveReg ||
+            usuarioActivoObjTemp.regId ||
+            localStorage.getItem('session_regId') ||
+            ''
+        ).trim();
+
+        if (!claveRegUser && Array.isArray(respuestaProcesada.regionales) && respuestaProcesada.regionales.length > 0) {
+            claveRegUser = String(
+                respuestaProcesada.regionales[0].SRIRegId ||
+                respuestaProcesada.regionales[0].sriregid ||
+                respuestaProcesada.regionales[0].claveReg ||
+                respuestaProcesada.regionales[0].regId || ''
             ).trim();
-
-            if (!claveRegUser && respuestaProcesada.regionales && respuestaProcesada.regionales.length > 0) {
-                claveRegUser = String(
-                    respuestaProcesada.regionales[0].SRIRegId ||
-                    respuestaProcesada.regionales[0].claveReg ||
-                    respuestaProcesada.regionales[0].regId || ''
-                ).trim();
-            }
-
-            if (claveRegUser && typeof this.renderizarRegional === 'function') {
-                this.renderizarRegional(claveRegUser, respuestaProcesada.regionales || []);
-            }
-
-            if (claveRegUser && typeof this.renderizarFiltroCampos === 'function') {
-                this.renderizarFiltroCampos(respuestaProcesada.campos || [], claveRegUser);
-            }
-
-            const fuenteModulos = respuestaProcesada.departamentos || respuestaProcesada.modulos || [];
-            window.allModulosData = fuenteModulos;
-
-            this.pintarTarjetasDepartamentos(fuenteModulos);
         }
+
+        if (typeof this.renderizarRegional === 'function') {
+            this.renderizarRegional(claveRegUser, respuestaProcesada.regionales || []);
+        }
+
+        if (typeof this.renderizarFiltroCampos === 'function') {
+            this.renderizarFiltroCampos(respuestaProcesada.campos || [], claveRegUser);
+        }
+
+        const fuenteModulos = respuestaProcesada.departamentos || respuestaProcesada.modulos || [];
+        window.allModulosData = fuenteModulos;
+
+        this.pintarTarjetasDepartamentos(fuenteModulos);
 
         ocultarCarga();
     },
@@ -284,11 +285,6 @@ const SistemaGlobal = {
     pintarTarjetasDepartamentos(listaDepartamentos) {
         const contenedorMenu = document.getElementById('menu-dinamico-departamentos');
         if (!contenedorMenu) return;
-
-        let usuarioActivoObjTemp = {};
-        try {
-            usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}');
-        } catch (e) { }
 
         const permisosUsuario = this.esMapaPermisosValido(window.userPermisosCache)
             ? window.userPermisosCache
@@ -382,53 +378,107 @@ const SistemaGlobal = {
     },
 
     renderizarRegional(claveReg, regionales) {
-        const infoRegional = regionales.find(r => {
-            const rId = String(r.SRIRegId || r.claveReg || r.regId || '').trim();
-            return rId.toLowerCase() === String(claveReg).toLowerCase();
-        });
+        const listaReg = Array.isArray(regionales) ? regionales : [];
+        const infoRegional = listaReg.find(r => {
+            const rId = String(r.SRIRegId ?? r.sriregid ?? r.claveReg ?? r.regId ?? '').trim();
+            return claveReg && rId.toLowerCase() === String(claveReg).toLowerCase();
+        }) || listaReg[0] || null;
 
-        const nombreRegionalOficial = infoRegional ?
-            (infoRegional.SRIRegNom || infoRegional.regional || infoRegional.nombre || infoRegional.NomReg || "REGIONAL") :
-            (claveReg || "REGIONAL NO ENCONTRADA");
+        const idFinal = String(
+            claveReg ||
+            (infoRegional && (infoRegional.SRIRegId ?? infoRegional.sriregid ?? infoRegional.claveReg ?? infoRegional.regId)) ||
+            ''
+        ).trim();
+
+        const nombreRegionalOficial = infoRegional
+            ? String(infoRegional.SRIRegNom || infoRegional.sriregnom || infoRegional.regional || infoRegional.nombre || infoRegional.NomReg || '').trim()
+            : '';
 
         const labelRegional = document.getElementById('user-regional-display');
         if (labelRegional) {
-            labelRegional.textContent = `${claveReg} - ${nombreRegionalOficial}`;
+            if (idFinal && nombreRegionalOficial) {
+                labelRegional.textContent = `${idFinal} - ${nombreRegionalOficial}`;
+            } else {
+                labelRegional.textContent = idFinal || nombreRegionalOficial || 'REGIONAL NO ASIGNADA';
+            }
         }
     },
 
     renderizarFiltroCampos(campos, claveReg) {
-        const camposDeLaRegional = campos.filter(c => {
-            const regC = String(c.SRIRegId || c.claveReg || '').trim();
-            return regC.toLowerCase() === String(claveReg).toLowerCase();
-        });
+        const listaCampos = Array.isArray(campos) ? campos : [];
+        const camposFiltradosPorReg = claveReg
+            ? listaCampos.filter(c => {
+                const regC = String(c.SRIRegId ?? c.sriregid ?? c.claveReg ?? c.regId ?? '').trim();
+                return regC.toLowerCase() === String(claveReg).toLowerCase();
+            })
+            : listaCampos;
+
+        const camposDeLaRegional = camposFiltradosPorReg.length > 0 ? camposFiltradosPorReg : listaCampos;
+
         const selectFiltro = document.getElementById('filtro-campos-regional');
+        const labelCampo = document.getElementById('user-campo-display');
+
+        let usuarioActivoObjTemp = {};
+        try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
+
+        const claveCentroUser = String(
+            localStorage.getItem('centro_activo_actual') ||
+            usuarioActivoObjTemp.SRICenId ||
+            usuarioActivoObjTemp.sricenid ||
+            usuarioActivoObjTemp.claveCentro ||
+            usuarioActivoObjTemp.cenId ||
+            usuarioActivoObjTemp.centroId ||
+            usuarioActivoObjTemp.campoId ||
+            ''
+        ).trim();
+
+        const campoEncontrado = camposDeLaRegional.find(campo => {
+            const cId = String(campo.SRICenId ?? campo.sricenid ?? campo.claveCentro ?? campo.cenId ?? campo.centroId ?? '').trim();
+            return claveCentroUser && cId.toLowerCase() === claveCentroUser.toLowerCase();
+        });
+
+        let textoCampoActivo = 'NO ASIGNADO';
+        if (campoEncontrado) {
+            const cIdFinal = String(campoEncontrado.SRICenId ?? campoEncontrado.sricenid ?? campoEncontrado.claveCentro ?? campoEncontrado.cenId ?? '').trim();
+            const cNomFinal = String(
+                campoEncontrado.SRICenNom ||
+                campoEncontrado.sricennom ||
+                campoEncontrado.centro ||
+                campoEncontrado.nombreCentro ||
+                campoEncontrado.NomCentro ||
+                campoEncontrado.nombre ||
+                ''
+            ).trim();
+            textoCampoActivo = cNomFinal ? `${cIdFinal} - ${cNomFinal}` : cIdFinal;
+        } else if (claveCentroUser) {
+            textoCampoActivo = claveCentroUser;
+        } else if (camposDeLaRegional.length === 1) {
+            const unico = camposDeLaRegional[0];
+            const uId = String(unico.SRICenId ?? unico.sricenid ?? unico.claveCentro ?? unico.cenId ?? '').trim();
+            const uNom = String(unico.SRICenNom || unico.sricennom || unico.centro || unico.nombreCentro || unico.NomCentro || '').trim();
+            textoCampoActivo = (uId && uNom) ? `${uId} - ${uNom}` : (uId || uNom || 'NO ASIGNADO');
+        }
+
+        if (labelCampo) {
+            labelCampo.textContent = textoCampoActivo;
+        }
 
         if (selectFiltro) {
             selectFiltro.innerHTML = '<option value="">Seleccionar campo</option>';
             camposDeLaRegional.forEach(campo => {
-                const cId = String(campo.SRICenId || campo.claveCentro || campo.cenId || '').trim();
+                const cId = String(campo.SRICenId ?? campo.sricenid ?? campo.claveCentro ?? campo.cenId ?? campo.centroId ?? '').trim();
                 const cNom = String(
                     campo.SRICenNom ||
+                    campo.sricennom ||
                     campo.centro ||
                     campo.nombreCentro ||
                     campo.NomCentro ||
+                    campo.nombre ||
                     ''
                 ).trim();
 
                 selectFiltro.innerHTML += `<option value="${cId}">${cId}${cNom ? ' - ' + cNom : ''}</option>`;
             });
-
-            let usuarioActivoObjTemp = {};
-            try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
-
-            const claveCentroUser = String(
-                localStorage.getItem('centro_activo_actual') ||
-                usuarioActivoObjTemp.SRICenId ||
-                usuarioActivoObjTemp.claveCentro ||
-                usuarioActivoObjTemp.cenId ||
-                ''
-            ).trim();
 
             if (claveCentroUser) {
                 selectFiltro.value = claveCentroUser;
@@ -444,12 +494,12 @@ const SistemaGlobal = {
             );
 
             if (nivelPermisoEm === 5) {
+                if (labelCampo) labelCampo.classList.add('hidden');
+                selectFiltro.classList.remove('hidden', 'opacity-50', 'cursor-not-allowed', 'bg-stone-100');
                 selectFiltro.removeAttribute('disabled');
-                selectFiltro.classList.remove('opacity-50', 'cursor-not-allowed', 'bg-stone-100');
-                selectFiltro.classList.add('bg-stone-50');
             } else {
-                selectFiltro.setAttribute('disabled', 'true');
-                selectFiltro.classList.add('opacity-50', 'cursor-not-allowed', 'bg-stone-100');
+                if (labelCampo) labelCampo.classList.remove('hidden');
+                selectFiltro.classList.add('hidden');
             }
         }
     },
@@ -468,7 +518,7 @@ const SistemaGlobal = {
 
         const departamentosDeLaRegional = this.datos.departamentos.filter(dep => {
             const regDep = String(dep.SRIRegId || dep.claveReg || '').trim();
-            return regDep.toLowerCase() === claveRegUsuario.toLowerCase();
+            return !claveRegUsuario || regDep.toLowerCase() === claveRegUsuario.toLowerCase();
         });
 
         if (!claveCentroSeleccionado) {
