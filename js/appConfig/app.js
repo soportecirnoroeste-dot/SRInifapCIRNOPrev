@@ -663,6 +663,68 @@ document.addEventListener('click', (event) => {
     }
 });
 
+function toggleVisibilidadPassword(inputId, iconoId) {
+    const input = document.getElementById(inputId);
+    const icono = document.getElementById(iconoId);
+    if (!input) return;
+
+    const mostrar = input.type === 'password';
+    input.type = mostrar ? 'text' : 'password';
+
+    if (icono) {
+        icono.innerHTML = mostrar
+            ? `<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line>`
+            : `<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>`;
+    }
+}
+
+function validarReglasPassword(pass) {
+    const valor = String(pass || '');
+    return {
+        longitud: valor.length >= 8,
+        mayus: /[A-ZÁÉÍÓÚÑ]/.test(valor),
+        minus: /[a-záéíóúñ]/.test(valor),
+        numero: /[0-9]/.test(valor),
+        signo: /[^A-Za-z0-9ÁÉÍÓÚáéíóúÑñ\s]/.test(valor)
+    };
+}
+
+function esPasswordSegura(pass) {
+    const r = validarReglasPassword(pass);
+    return r.longitud && r.mayus && r.minus && r.numero && r.signo;
+}
+
+function actualizarEstiloRequisito(elementoId, cumplido, tieneTexto) {
+    const el = document.getElementById(elementoId);
+    if (!el) return;
+
+    const bullet = el.querySelector('span:first-child');
+    el.classList.remove('text-stone-500', 'text-emerald-700', 'text-red-500');
+
+    if (cumplido) {
+        el.classList.add('text-emerald-700');
+        if (bullet) bullet.textContent = '✓';
+    } else if (tieneTexto) {
+        el.classList.add('text-red-500');
+        if (bullet) bullet.textContent = '✕';
+    } else {
+        el.classList.add('text-stone-500');
+        if (bullet) bullet.textContent = '•';
+    }
+}
+
+function evaluarSeguridadPassword() {
+    const passNueva = document.getElementById('pass-nueva')?.value || '';
+    const tieneTexto = passNueva.length > 0;
+    const reglas = validarReglasPassword(passNueva);
+
+    actualizarEstiloRequisito('req-longitud', reglas.longitud, tieneTexto);
+    actualizarEstiloRequisito('req-mayus', reglas.mayus, tieneTexto);
+    actualizarEstiloRequisito('req-minus', reglas.minus, tieneTexto);
+    actualizarEstiloRequisito('req-numero', reglas.numero, tieneTexto);
+    actualizarEstiloRequisito('req-signo', reglas.signo, tieneTexto);
+}
+
 function abrirModalCambiarPassword() {
     const dropdown = document.getElementById('dropdown-salir');
     if (dropdown) dropdown.classList.add('hidden');
@@ -672,6 +734,21 @@ function abrirModalCambiarPassword() {
     const msg = document.getElementById('mensaje-cambio-password');
 
     if (form) form.reset();
+
+    ['pass-actual', 'pass-nueva', 'pass-confirmar'].forEach((id) => {
+        const inp = document.getElementById(id);
+        if (inp) inp.type = 'password';
+    });
+
+    ['ojo-pass-actual', 'ojo-pass-nueva', 'ojo-pass-confirmar'].forEach((ojoId) => {
+        const ojo = document.getElementById(ojoId);
+        if (ojo) {
+            ojo.innerHTML = `<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>`;
+        }
+    });
+
+    evaluarSeguridadPassword();
+
     if (msg) {
         msg.textContent = '';
         msg.className = 'hidden text-xs font-semibold rounded-lg px-3 py-2';
@@ -701,6 +778,16 @@ async function guardarNuevaPassword(event) {
     const passNueva = document.getElementById('pass-nueva')?.value || '';
     const passConfirmar = document.getElementById('pass-confirmar')?.value || '';
     const btnGuardar = document.getElementById('btn-guardar-password');
+
+    evaluarSeguridadPassword();
+
+    if (!esPasswordSegura(passNueva)) {
+        mostrarMensajePassword(
+            'La nueva contraseña no es segura: debe tener al menos 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 signo.',
+            false
+        );
+        return;
+    }
 
     if (passNueva !== passConfirmar) {
         mostrarMensajePassword('La nueva contraseña y su confirmación no coinciden.', false);
