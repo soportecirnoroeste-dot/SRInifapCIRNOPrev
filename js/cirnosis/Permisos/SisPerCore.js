@@ -1,7 +1,6 @@
 // ==========================================
 // MÓDULO DE PERMISOS - SISPER CORE
 // ==========================================
-
 async function invocarBackendSis(action, payload = {}) {
     try {
         if (typeof window.callAppsScript === 'function') {

@@ -1,6 +1,34 @@
 // ==========================================
 // CONTROL DE SPINNER / OVERLAY DE CARGA
 // ==========================================
+window.mostrarAlertaSistema = function(mensaje, titulo = 'SISTEMA REGIONAL INTERNO', onAceptar = null) {
+    const modal = document.getElementById('modal-aviso-sistema');
+    const elTitulo = document.getElementById('aviso-sistema-titulo');
+    const elMensaje = document.getElementById('aviso-sistema-mensaje');
+    const btnAceptar = document.getElementById('btn-aviso-sistema-aceptar');
+
+    if (!modal || !elMensaje || !btnAceptar) {
+        alert(mensaje);
+        if (typeof onAceptar === 'function') onAceptar();
+        return;
+    }
+
+    if (elTitulo) elTitulo.textContent = titulo;
+    elMensaje.textContent = String(mensaje || '');
+
+    btnAceptar.onclick = () => {
+        window.cerrarAvisoSistema();
+        if (typeof onAceptar === 'function') onAceptar();
+    };
+
+    modal.style.display = 'flex';
+};
+
+window.cerrarAvisoSistema = function() {
+    const modal = document.getElementById('modal-aviso-sistema');
+    if (modal) modal.style.display = 'none';
+};
+
 function mostrarCarga() {
     const overlay = document.getElementById('loading-overlay');
     if (overlay) overlay.style.display = 'flex';
