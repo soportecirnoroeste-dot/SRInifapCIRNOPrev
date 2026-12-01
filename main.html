@@ -32,7 +32,7 @@
 
     <!-- Barra de Navegación / Cabecera Principal -->
     <header class="bg-white shadow-md sticky top-0 z-50 border-b-4 border-[#249444]">
-        <div class="container mx-auto px-6 py-3 flex items-center justify-between">
+        <div class="container mx-auto px-6 py-3 flex items-center justify-between relative">
 
             <div class="flex items-center gap-3">
                 <a id="btn-regresar" href="index.html"
@@ -73,7 +73,7 @@
                 </span>
             </div>
 
-            <nav id="dept-options-nav" class="class=hidden lg:flex items-center gap-1 mt-15 p-1.5">
+            <nav id="dept-options-nav" class="hidden lg:flex items-center gap-1 mt-15 p-1.5">
             </nav>
 
             <!-- Usuario y Salida -->
@@ -115,7 +115,7 @@
     <script src="js/cirnorh/Personal/RhPerCore.js" defer></script>
     <script src="js/cirnorh/Personal/RhPerCasc.js" defer></script>
     <script src="js/cirnorh/Personal/RhPerForm.js" defer></script>
- 
+
     <script src="js/cirnorh/CtrlAsist/RhAsisCore.js" defer></script>
     <script src="js/cirnorh/CtrlAsist/RhAsisCasc.js" defer></script>
 
@@ -131,3 +131,6 @@
 </body>
 
 </html>
+```[cite: 15]
+
+Si al recargar `main.html` sigue en `"Cargando regional..."`, revisemos qué tiene guardado `sistema_cache_datos` o `usuarioActivo` en la consola para ver por qué no llegó ahí. ¿Ya te aparece bien la regional en `main.html`?
