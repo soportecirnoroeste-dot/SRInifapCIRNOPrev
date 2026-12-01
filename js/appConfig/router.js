@@ -20,32 +20,72 @@
     if (seccionUrl) {
         sessionStorage.setItem('seccion_activa_actual', seccionUrl);
     } else {
-        seccionUrl = sessionStorage.getItem('seccion_activa_actual') || '';
+        seccionUrl = (sessionStorage.getItem('seccion_activa_actual') || '').toLowerCase().trim();
     }
 
-    // 1. Obtener el nombre oficial de la caché buscando por las columnas reales de SQL
+    // 1. Obtener el nombre oficial y clave del departamento desde caché o mapa conocido
     let nombreOficialDep = nombreCortoUrl;
+    let claveDepResuelta = '';
+
+    const mapaClavesConocidas = {
+        cirnodirad: '1',
+        cirnoof: '2',
+        cirnorh: '5',
+        cirnosis: '7'
+    };
+    if (mapaClavesConocidas[nombreCortoUrl]) {
+        claveDepResuelta = mapaClavesConocidas[nombreCortoUrl];
+    }
+
     try {
         const cacheBruto = localStorage.getItem('sistema_cache_datos');
         if (cacheBruto) {
             const cacheObj = JSON.parse(cacheBruto);
-            // Soportamos tanto los nombres estándar como los campos exactos de SQL (SRIModNom / SRIModNomC)
             const departamentos = cacheObj.departamentos || cacheObj.submodulos || [];
-            
+
             const deptoEncontrado = departamentos.find(row => {
                 const cor = (row.nomCorDep || row.SRIModNomC || '').toLowerCase().trim();
                 if (cor) return cor === nombreCortoUrl;
-                
+
                 const nom = (row.nomDep || row.SRIModNom || '').toLowerCase().trim();
                 return nom.includes(nombreCortoUrl);
             });
 
             if (deptoEncontrado) {
                 nombreOficialDep = deptoEncontrado.nomDep || deptoEncontrado.SRIModNom || nombreCortoUrl;
+                const cDep = deptoEncontrado.SRIModId ?? deptoEncontrado.ClaveDep ?? deptoEncontrado.claveDep;
+                if (cDep !== undefined && cDep !== null && String(cDep).trim() !== '') {
+                    claveDepResuelta = String(cDep).trim();
+                }
             }
         }
     } catch (e) {
         console.warn("No se pudo leer la caché local.");
+    }
+
+    function validarPermisoSeccionRouter(deptoCfg, seccionId, tituloSeccion) {
+        if (!window.AppPermisos || typeof window.AppPermisos.puedeVerSubmodulo !== 'function') {
+            return true;
+        }
+        const depClave = String(deptoCfg?.claveDep || claveDepResuelta || '').trim();
+        if (!depClave) return true;
+
+        const mapa = typeof window.AppPermisos.obtenerMapa === 'function' ? window.AppPermisos.obtenerMapa() : {};
+        if (!mapa || Object.keys(mapa).length === 0) {
+            return false;
+        }
+
+        if (window.AppPermisos.puedeVerSubmodulo(depClave, seccionId)) {
+            return true;
+        }
+
+        // Si se pasó el título o alias de la sección y coincide con alguna opción ya permitida en deptoCfg.options
+        const opcionesPermitidas = Array.isArray(deptoCfg?.options) ? deptoCfg.options : [];
+        return opcionesPermitidas.some(opt =>
+            String(opt.id).toLowerCase().trim() === seccionId ||
+            String(opt.title).toLowerCase().trim() === seccionId ||
+            (tituloSeccion && String(opt.title).toLowerCase().trim() === tituloSeccion)
+        );
     }
 
     // 2. Cargar dinámicamente el script del departamento
@@ -77,16 +117,26 @@
             if (!contenedorApp) return;
 
             if (seccionUrl) {
-                // 1. Buscamos la sección de forma dinámica comparando contra los IDs o títulos devueltos por SQL
-                const opcionEncontrada = deptoData.options.find(opt => 
+                // Buscamos la sección comparando contra las opciones ya filtradas por permisos
+                const opcionEncontrada = deptoData.options.find(opt =>
                     String(opt.id).toLowerCase().trim() === seccionUrl ||
                     String(opt.title).toLowerCase().trim() === seccionUrl ||
                     seccionUrl.includes(String(opt.id).toLowerCase().trim())
                 );
 
+                const tituloSeccion = opcionEncontrada ? String(opcionEncontrada.title).toLowerCase().trim() : '';
+
+                if (!validarPermisoSeccionRouter(deptoData, seccionUrl, tituloSeccion)) {
+                    sessionStorage.removeItem('seccion_activa_actual');
+                    contenedorApp.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
+                    if (typeof window.actualizarBotonRegresar === 'function') {
+                        window.actualizarBotonRegresar('principal', nombreCortoUrl);
+                    }
+                    return;
+                }
+
                 let ejecutado = false;
 
-                // 2. Si la opción existe en el catálogo de SQL, ejecutamos su acción configurada
                 if (opcionEncontrada && opcionEncontrada.action && typeof opcionEncontrada.action === 'string') {
                     try {
                         new Function(opcionEncontrada.action)();
@@ -96,7 +146,6 @@
                     }
                 }
 
-                // 3. Respaldo dinámico genérico para funciones expuestas globalmente sin quemar nombres específicos
                 if (!ejecutado) {
                     const nombrePascalCase = seccionUrl.charAt(0).toUpperCase() + seccionUrl.slice(1);
 
@@ -115,7 +164,6 @@
                     }
                 }
 
-                // 4. Si se ejecutó con éxito, actualizamos el botón de regresar; si no, volvemos al menú
                 if (ejecutado) {
                     setTimeout(() => {
                         if (typeof window.actualizarBotonRegresar === 'function') {
@@ -125,12 +173,10 @@
                 } else {
                     window.restaurarMenuDepto(nombreCortoUrl);
                 }
-
             } else {
-                // Si no hay sección activa, mostramos el menú principal de tarjetas de forma limpia
+                // Sin sección activa, mostramos el menú de tarjetas filtrado por permisos
                 window.restaurarMenuDepto(nombreCortoUrl);
             }
-
         } else {
             console.error("No se encontró una estructura de opciones válida para el depto: " + nombreCortoUrl);
             mostrarErrorConfig(nombreCortoUrl, "El script cargó pero falta el objeto de configuración de opciones.");
@@ -181,6 +227,19 @@ window.restaurarMenuDepto = function (nombreCortoUrl) {
         </div>
     `;
     wrapper.appendChild(headerDiv);
+
+    if (!deptoData.options.length) {
+        const emptyDiv = document.createElement('div');
+        emptyDiv.style.cssText = "padding: 24px; text-align: center; color: #6b7280; font-size: 13px; font-weight: 600;";
+        emptyDiv.textContent = "No tienes submódulos asignados con permiso de visualización en este departamento.";
+        wrapper.appendChild(emptyDiv);
+        contenedorApp.appendChild(wrapper);
+
+        if (typeof window.actualizarBotonRegresar === 'function') {
+            window.actualizarBotonRegresar('principal', nombreCortoUrl);
+        }
+        return;
+    }
 
     const gridDiv = document.createElement('div');
     gridDiv.style.cssText = "display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch;";
@@ -240,8 +299,7 @@ window.actualizarBotonRegresar = function (modo, deptoKey = '', extraData = null
                 window.location.href = `main.html?depto=${deptoKey}`;
             }
         };
-    } 
-    else if (modo === 'vista-interna') {
+    } else if (modo === 'vista-interna') {
         nuevoBtn.href = "#";
         nuevoBtn.title = "Regresar al submódulo de asistencia";
         nuevoBtn.onclick = (e) => {
@@ -254,8 +312,7 @@ window.actualizarBotonRegresar = function (modo, deptoKey = '', extraData = null
                 window.location.href = `main.html?depto=${deptoKey}&seccion=asistencia`;
             }
         };
-    } 
-    else {
+    } else {
         nuevoBtn.href = `${basePath}/index.html`;
         nuevoBtn.title = "Regresar al panel principal";
         nuevoBtn.onclick = null;
