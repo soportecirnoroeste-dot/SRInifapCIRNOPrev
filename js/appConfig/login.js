@@ -18,7 +18,6 @@ function extraerMapaPermisos(fuente) {
         if (fuente.usuario.permisosMap && typeof fuente.usuario.permisosMap === 'object') return fuente.usuario.permisosMap;
     }
 
-    // Si es un mapa directo por clave de departamento (ej. { "5": {...}, "7": {...} })
     const claves = Object.keys(fuente).filter(k => k !== 'success' && k !== 'message' && k !== 'error');
     if (claves.length > 0 && claves.every(k => typeof fuente[k] === 'object' && fuente[k] !== null)) {
         const soloDeptos = {};
@@ -74,7 +73,6 @@ async function obtenerPermisosPostLogin(respuestaLogin, identificadorUsuario, no
         return {};
     }
 
-    // 1. Usar la acción oficial que ya existe en Apps Script: obtenerMatrizSisPermisos
     try {
         const respMatriz = await window.callAppsScript('obtenerMatrizSisPermisos', {
             numEmp: numEmpLimpio
@@ -87,7 +85,6 @@ async function obtenerPermisosPostLogin(respuestaLogin, identificadorUsuario, no
         console.warn("No se pudieron cargar permisos con obtenerMatrizSisPermisos:", err);
     }
 
-    // 2. Respaldo por si en otra versión del backend se registró obtenerPermisosColaboradorSQL
     try {
         const respColab = await window.callAppsScript('obtenerPermisosColaboradorSQL', {
             usuario: numEmpLimpio,
@@ -129,8 +126,8 @@ var AuthModule = {
         if (window._loginEnProceso) return;
         window._loginEnProceso = true;
 
-        var usuarioInput = document.getElementById('login-user').value.trim();
-        var passwordInput = document.getElementById('login-pass').value.trim();
+        var usuarioInput = (document.getElementById('login-user')?.value || '').trim();
+        var passwordInput = String(document.getElementById('login-pass')?.value ?? '');
 
         if (!usuarioInput || !passwordInput) {
             alert("Por favor llena todos los campos.");
@@ -210,6 +207,15 @@ var AuthModule = {
 window.AuthModule = AuthModule;
 
 document.addEventListener("DOMContentLoaded", () => {
+    var passInput = document.getElementById('login-pass');
+    if (passInput) {
+        passInput.classList.remove('uppercase');
+        passInput.setAttribute('autocapitalize', 'none');
+        passInput.setAttribute('autocorrect', 'off');
+        passInput.setAttribute('spellcheck', 'false');
+        passInput.style.textTransform = 'none';
+    }
+
     var btnToggle = document.getElementById('btn-toggle-pass');
     if (btnToggle) {
         btnToggle.addEventListener('click', AuthModule.togglePasswordVisibility);
