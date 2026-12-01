@@ -4,7 +4,9 @@
 const CLAVE_PERMISOS_SESION = 'sri_permisos_usuario';
 
 function extraerMapaPermisos(fuente) {
-    if (!fuente) return null;
+    if (!fuente || typeof fuente !== 'object' || Array.isArray(fuente)) return null;
+    if (fuente.success === false) return null;
+
     if (fuente.permisos && typeof fuente.permisos === 'object' && !Array.isArray(fuente.permisos)) {
         return fuente.permisos;
     }
@@ -15,11 +17,20 @@ function extraerMapaPermisos(fuente) {
         if (fuente.usuario.permisos && typeof fuente.usuario.permisos === 'object') return fuente.usuario.permisos;
         if (fuente.usuario.permisosMap && typeof fuente.usuario.permisosMap === 'object') return fuente.usuario.permisosMap;
     }
+
+    // Si es un mapa directo por clave de departamento (ej. { "5": {...}, "7": {...} })
+    const claves = Object.keys(fuente).filter(k => k !== 'success' && k !== 'message' && k !== 'error');
+    if (claves.length > 0 && claves.every(k => typeof fuente[k] === 'object' && fuente[k] !== null)) {
+        const soloDeptos = {};
+        claves.forEach(k => { soloDeptos[k] = fuente[k]; });
+        return soloDeptos;
+    }
+
     return null;
 }
 
 function guardarPermisosEnSesion(mapaPermisos) {
-    const mapaLimpio = (mapaPermisos && typeof mapaPermisos === 'object' && !Array.isArray(mapaPermisos))
+    const mapaLimpio = (mapaPermisos && typeof mapaPermisos === 'object' && !Array.isArray(mapaPermisos) && mapaPermisos.success !== false)
         ? mapaPermisos
         : {};
 
@@ -58,40 +69,40 @@ async function obtenerPermisosPostLogin(respuestaLogin, identificadorUsuario, no
         return directo;
     }
 
-    const paramUsuario = String(noEmp || identificadorUsuario || '').trim();
-    if (!paramUsuario) return {};
+    const numEmpLimpio = String(noEmp || identificadorUsuario || '').trim();
+    if (!numEmpLimpio || typeof window.callAppsScript !== 'function') {
+        return {};
+    }
 
+    // 1. Usar la acción oficial que ya existe en Apps Script: obtenerMatrizSisPermisos
     try {
-        if (typeof window.callAppsScript === 'function') {
-            const resp = await window.callAppsScript('obtenerPermisosColaboradorSQL', {
-                usuario: paramUsuario,
-                numEmp: paramUsuario,
-                SRIEmpNum: paramUsuario
-            });
-            const mapa = extraerMapaPermisos(resp) || ((resp && typeof resp === 'object' && !Array.isArray(resp) && !resp.success) ? resp : null);
-            if (mapa && Object.keys(mapa).length > 0) {
-                return mapa;
-            }
+        const respMatriz = await window.callAppsScript('obtenerMatrizSisPermisos', {
+            numEmp: numEmpLimpio
+        });
+        const mapaMatriz = extraerMapaPermisos(respMatriz);
+        if (mapaMatriz && Object.keys(mapaMatriz).length > 0) {
+            return mapaMatriz;
         }
     } catch (err) {
-        console.warn("No se pudieron cargar permisos con obtenerPermisosColaboradorSQL:", err);
+        console.warn("No se pudieron cargar permisos con obtenerMatrizSisPermisos:", err);
     }
 
+    // 2. Respaldo por si en otra versión del backend se registró obtenerPermisosColaboradorSQL
     try {
-        if (noEmp && typeof window.callAppsScript === 'function') {
-            const respMatriz = await window.callAppsScript('obtenerMatrizSisPermisos', {
-                numEmp: String(noEmp).trim()
-            });
-            const mapaMatriz = extraerMapaPermisos(respMatriz);
-            if (mapaMatriz && Object.keys(mapaMatriz).length > 0) {
-                return mapaMatriz;
-            }
+        const respColab = await window.callAppsScript('obtenerPermisosColaboradorSQL', {
+            usuario: numEmpLimpio,
+            numEmp: numEmpLimpio,
+            SRIEmpNum: numEmpLimpio
+        });
+        const mapaColab = extraerMapaPermisos(respColab);
+        if (mapaColab && Object.keys(mapaColab).length > 0) {
+            return mapaColab;
         }
     } catch (err2) {
-        console.warn("No se pudieron cargar permisos con obtenerMatrizSisPermisos:", err2);
+        console.warn("Respaldo obtenerPermisosColaboradorSQL omitido:", err2);
     }
 
-    return directo || {};
+    return {};
 }
 
 var AuthModule = {
@@ -127,7 +138,6 @@ var AuthModule = {
             return;
         }
 
-        // Buscamos el botón directamente en el DOM ya que el HTML no pasa el evento
         const btnIngresar = document.querySelector('button[type="submit"]') || document.getElementById('btn-ingresar');
         const textoOriginal = btnIngresar ? btnIngresar.innerHTML : "Ingresar al Sistema";
 
@@ -152,7 +162,6 @@ var AuthModule = {
                 `;
             }
 
-            // Petición al backend utilizando el objeto global API definido en api.js
             var res = await API.login(usuarioInput, passwordInput);
 
             if (res && res.success) {
@@ -218,7 +227,6 @@ function logout() {
     window.location.href = 'login.html';
 }
 
-// Función para procesar acceso exitoso y precargar datos + permisos
 async function procesarAccesoExitoso(respuestaServidor) {
     const usuarioObj = (respuestaServidor && respuestaServidor.usuario && typeof respuestaServidor.usuario === 'object')
         ? respuestaServidor.usuario
