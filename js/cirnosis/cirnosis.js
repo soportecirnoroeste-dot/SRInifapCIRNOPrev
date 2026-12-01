@@ -9,10 +9,20 @@ window.manejarAccionSeccionCirnosis = function(idOpt) {
     manejarAccionSeccionSis(idOpt);
 };
 
+function esDepartamentoCirnosisActivo() {
+    const params = new URLSearchParams(window.location.search);
+    const deptoUrl = (params.get('depto') || '').toLowerCase().trim();
+    if (deptoUrl) {
+        return deptoUrl === 'cirnosis';
+    }
+    const deptoStorage = (localStorage.getItem('depto_activo_actual') || sessionStorage.getItem('depto_activo') || '').toLowerCase().trim();
+    return deptoStorage === 'cirnosis';
+}
+
 // ==========================================
 // GOBERNANZA DE PERMISOS (COMPARTIDA / GLOBAL)
 // ==========================================
-window.AppPermisos = (function() {
+window.AppPermisos = window.AppPermisos || (function() {
     const STORAGE_KEY = 'sri_permisos_usuario';
     let mapaActual = null;
 
@@ -217,13 +227,15 @@ function cargarDatosDelSistema() {
         window.allSubModulosData = datosCacheados?.submodulos || [];
         window.datosSistema = datosCacheados;
 
-        if (typeof window.cargarMenuDepartamento === 'function') {
+        if (esDepartamentoCirnosisActivo() && typeof window.cargarMenuDepartamento === 'function') {
             window.cargarMenuDepartamento();
         }
 
         resolve(datosCacheados);
 
         setTimeout(async () => {
+            if (!esDepartamentoCirnosisActivo()) return;
+
             try {
                 let respuesta = null;
                 if (typeof window.FetchAPI === 'function') {
@@ -240,7 +252,7 @@ function cargarDatosDelSistema() {
                     respuesta = await response.json();
                 }
 
-                if (respuesta && respuesta.success && respuesta.submodulos) {
+                if (respuesta && respuesta.success && respuesta.submodulos && esDepartamentoCirnosisActivo()) {
                     window.allSubModulosData = respuesta.submodulos;
                     window.datosSistema = respuesta;
                     try {
@@ -305,6 +317,7 @@ function obtenerContenedor() {
 }
 
 function mostrarAccesoRestringidoSis() {
+    if (!esDepartamentoCirnosisActivo()) return;
     const contenedor = obtenerContenedor();
     if (contenedor) {
         contenedor.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
@@ -312,6 +325,8 @@ function mostrarAccesoRestringidoSis() {
 }
 
 function manejarAccionSeccionSis(idOpt) {
+    if (!esDepartamentoCirnosisActivo()) return;
+
     if (window.AppPermisos && !window.AppPermisos.puedeVerSubmodulo(window.cirnosisConfig.claveDep, idOpt)) {
         mostrarAccesoRestringidoSis();
         return;
@@ -331,6 +346,8 @@ function manejarAccionSeccionSis(idOpt) {
 }
 
 function ejecutarCargaSeccionSis(idOpt) {
+    if (!esDepartamentoCirnosisActivo()) return;
+
     const configDepto = window.cirnosisConfig;
 
     if (window.AppPermisos && !window.AppPermisos.puedeVerSubmodulo(configDepto.claveDep, idOpt)) {
@@ -342,7 +359,6 @@ function ejecutarCargaSeccionSis(idOpt) {
     const optEncontrada = opciones.find(o => o.id === String(idOpt));
     const tituloOpt = optEncontrada ? optEncontrada.title.toLowerCase() : '';
 
-    // Si es permisos, ejecutamos directamente su función exclusiva y detenemos el flujo genérico
     if (idOpt === 'permisos' || idOpt === '1' || tituloOpt.includes('permiso')) {
         if (typeof window.renderizarListadoPermisosSis === 'function') {
             window.renderizarListadoPermisosSis();
@@ -358,6 +374,8 @@ function ejecutarCargaSeccionSis(idOpt) {
 }
 
 function procesarCargaInicialSeccionSis(event) {
+    if (!esDepartamentoCirnosisActivo()) return;
+
     const urlParams = new URLSearchParams(window.location.search);
     const seccion = event?.state?.seccion ?? urlParams.get('seccion');
     const depto = urlParams.get('depto') || 'cirnosis';
@@ -393,10 +411,13 @@ window.addEventListener('popstate', (event) => {
     procesarCargaInicialSeccionSis(event);
 });
 
-// Inicialización segura sin sobreescribir el menú principal del departamento
 (async function inicializarModuloCirnosis() {
+    if (!esDepartamentoCirnosisActivo()) return;
+
     await asegurarPermisosUsuarioSis();
     await cargarDatosDelSistema();
+
+    if (!esDepartamentoCirnosisActivo()) return;
 
     const urlParams = new URLSearchParams(window.location.search);
     const seccion = urlParams.get('seccion');
