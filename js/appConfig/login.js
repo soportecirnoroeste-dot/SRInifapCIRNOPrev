@@ -1,6 +1,99 @@
 // ========================================================
 // MÓDULO DE AUTENTICACIÓN - SISTEMA INIFAP
 // ========================================================
+const CLAVE_PERMISOS_SESION = 'sri_permisos_usuario';
+
+function extraerMapaPermisos(fuente) {
+    if (!fuente) return null;
+    if (fuente.permisos && typeof fuente.permisos === 'object' && !Array.isArray(fuente.permisos)) {
+        return fuente.permisos;
+    }
+    if (fuente.permisosMap && typeof fuente.permisosMap === 'object' && !Array.isArray(fuente.permisosMap)) {
+        return fuente.permisosMap;
+    }
+    if (fuente.usuario && typeof fuente.usuario === 'object') {
+        if (fuente.usuario.permisos && typeof fuente.usuario.permisos === 'object') return fuente.usuario.permisos;
+        if (fuente.usuario.permisosMap && typeof fuente.usuario.permisosMap === 'object') return fuente.usuario.permisosMap;
+    }
+    return null;
+}
+
+function guardarPermisosEnSesion(mapaPermisos) {
+    const mapaLimpio = (mapaPermisos && typeof mapaPermisos === 'object' && !Array.isArray(mapaPermisos))
+        ? mapaPermisos
+        : {};
+
+    window.permisosUsuario = mapaLimpio;
+    window.permisosMapUsuario = mapaLimpio;
+
+    try {
+        sessionStorage.setItem(CLAVE_PERMISOS_SESION, JSON.stringify(mapaLimpio));
+        localStorage.setItem(CLAVE_PERMISOS_SESION, JSON.stringify(mapaLimpio));
+    } catch (e) {
+        console.warn("No se pudieron persistir los permisos en storage:", e);
+    }
+
+    if (window.AppPermisos && typeof window.AppPermisos.guardar === 'function') {
+        window.AppPermisos.guardar(mapaLimpio);
+    }
+}
+
+function limpiarPermisosEnSesion() {
+    window.permisosUsuario = {};
+    window.permisosMapUsuario = {};
+
+    try {
+        sessionStorage.removeItem(CLAVE_PERMISOS_SESION);
+        localStorage.removeItem(CLAVE_PERMISOS_SESION);
+    } catch (e) {}
+
+    if (window.AppPermisos && typeof window.AppPermisos.limpiar === 'function') {
+        window.AppPermisos.limpiar();
+    }
+}
+
+async function obtenerPermisosPostLogin(respuestaLogin, identificadorUsuario, noEmp) {
+    const directo = extraerMapaPermisos(respuestaLogin);
+    if (directo && Object.keys(directo).length > 0) {
+        return directo;
+    }
+
+    const paramUsuario = String(noEmp || identificadorUsuario || '').trim();
+    if (!paramUsuario) return {};
+
+    try {
+        if (typeof window.callAppsScript === 'function') {
+            const resp = await window.callAppsScript('obtenerPermisosColaboradorSQL', {
+                usuario: paramUsuario,
+                numEmp: paramUsuario,
+                SRIEmpNum: paramUsuario
+            });
+            const mapa = extraerMapaPermisos(resp) || ((resp && typeof resp === 'object' && !Array.isArray(resp) && !resp.success) ? resp : null);
+            if (mapa && Object.keys(mapa).length > 0) {
+                return mapa;
+            }
+        }
+    } catch (err) {
+        console.warn("No se pudieron cargar permisos con obtenerPermisosColaboradorSQL:", err);
+    }
+
+    try {
+        if (noEmp && typeof window.callAppsScript === 'function') {
+            const respMatriz = await window.callAppsScript('obtenerMatrizSisPermisos', {
+                numEmp: String(noEmp).trim()
+            });
+            const mapaMatriz = extraerMapaPermisos(respMatriz);
+            if (mapaMatriz && Object.keys(mapaMatriz).length > 0) {
+                return mapaMatriz;
+            }
+        }
+    } catch (err2) {
+        console.warn("No se pudieron cargar permisos con obtenerMatrizSisPermisos:", err2);
+    }
+
+    return directo || {};
+}
+
 var AuthModule = {
 
     togglePasswordVisibility: function () {
@@ -63,16 +156,21 @@ var AuthModule = {
             var res = await API.login(usuarioInput, passwordInput);
 
             if (res && res.success) {
-                // Mapeo inteligente y seguro para capturar el nombre y número de empleado de cualquier variante del backend
-                const nombreReal = res.userName || res.nombre || res.usuario || usuarioInput;
+                const usuarioObj = (res.usuario && typeof res.usuario === 'object') ? res.usuario : res;
+                const nombreReal = usuarioObj.userName || usuarioObj.nombre || usuarioObj.SRIEmpNom || res.userName || res.nombre || res.usuario || usuarioInput;
+                const noEmp = usuarioObj.noEmp || usuarioObj.numEmpleado || usuarioObj.SRIEmpNum || res.noEmp || res.numEmpleado || res.id || '';
+                const usuarioId = usuarioObj.usuario || res.usuario || noEmp || usuarioInput;
 
-                localStorage.setItem('usuario_sesion', res.usuario || usuarioInput);
+                localStorage.setItem('usuario_sesion', usuarioId);
                 localStorage.setItem('session_userName', nombreReal);
-                localStorage.setItem('session_noEmp', res.noEmp || res.numEmpleado || res.id || '');
-                localStorage.setItem('session_area', res.area || "CIRNODIR");
+                localStorage.setItem('session_noEmp', String(noEmp));
+                localStorage.setItem('session_area', usuarioObj.area || res.area || "CIRNODIR");
                 localStorage.setItem('isLoggedIn', 'true');
-                localStorage.setItem('usuarioActivo', JSON.stringify(res));
+                localStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
                 localStorage.setItem('ultima_seccion', 'home');
+
+                const mapaPermisos = await obtenerPermisosPostLogin(res, usuarioId, noEmp);
+                guardarPermisosEnSesion(mapaPermisos);
 
                 setTimeout(() => {
                     window.location.href = "./index.html";
@@ -116,25 +214,36 @@ function logout() {
     localStorage.removeItem('session_area');
     localStorage.removeItem('isLoggedIn');
     localStorage.removeItem('usuarioActivo');
+    limpiarPermisosEnSesion();
     window.location.href = 'login.html';
 }
 
-// Ejemplo de la función que manejas al validar el acceso correctamente:
+// Función para procesar acceso exitoso y precargar datos + permisos
 async function procesarAccesoExitoso(respuestaServidor) {
-    // 1. Guardamos los datos del usuario activo en el almacenamiento local
-    localStorage.setItem('usuarioActivo', JSON.stringify(respuestaServidor.usuario));
+    const usuarioObj = (respuestaServidor && respuestaServidor.usuario && typeof respuestaServidor.usuario === 'object')
+        ? respuestaServidor.usuario
+        : (respuestaServidor || {});
+    const noEmp = usuarioObj.noEmp || usuarioObj.numEmpleado || usuarioObj.SRIEmpNum || '';
+    const usuarioId = usuarioObj.usuario || noEmp || '';
 
-    // 2. Precargamos los módulos y submódulos en segundo plano antes de cambiar de página
+    localStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
+
     try {
-        const datosSistema = await callAppsScript("obtenerDatosSistema");
-        
-        // Guardamos en la misma caché que lee app_2.js
-        localStorage.setItem('sistema_cache_datos', JSON.stringify(datosSistema));
-        localStorage.setItem('sistema_cache_tiempo', new Date().getTime());
+        const mapaPermisos = await obtenerPermisosPostLogin(respuestaServidor, usuarioId, noEmp);
+        guardarPermisosEnSesion(mapaPermisos);
+    } catch (errPerm) {
+        console.warn("No se pudieron cargar permisos en procesarAccesoExitoso:", errPerm);
+    }
+
+    try {
+        if (typeof window.callAppsScript === 'function') {
+            const datosSistema = await callAppsScript("obtenerDatosSistema");
+            localStorage.setItem('sistema_cache_datos', JSON.stringify(datosSistema));
+            localStorage.setItem('sistema_cache_tiempo', new Date().getTime());
+        }
     } catch (error) {
         console.error("No se pudo precargar la caché en el login, se intentará en main:", error);
     }
 
-    // 3. Redirigimos al menú principal con todo cargado
     window.location.href = "main.html";
 }
