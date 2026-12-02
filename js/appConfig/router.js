@@ -1,5 +1,13 @@
 // js/router.js
 (function () {
+    function normalizarTexto(txt) {
+        return String(txt || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .trim();
+    }
+
     function pintarRegionalEnHeaderMain() {
         const labelRegional = document.getElementById('user-regional-display');
         if (!labelRegional) return;
@@ -53,8 +61,9 @@
     pintarRegionalEnHeaderMain();
 
     const params = new URLSearchParams(window.location.search);
+    const tieneSeccionEnUrl = params.has('seccion') && String(params.get('seccion') || '').trim() !== '';
     let nombreCortoUrl = (params.get('depto') || '').toLowerCase().trim();
-    let seccionUrl = (params.get('seccion') || '').toLowerCase().trim();
+    let seccionUrl = tieneSeccionEnUrl ? normalizarTexto(params.get('seccion')) : '';
 
     if (!nombreCortoUrl) {
         nombreCortoUrl = (localStorage.getItem('depto_activo_actual') || '').toLowerCase().trim();
@@ -68,10 +77,10 @@
 
     localStorage.setItem('depto_activo_actual', nombreCortoUrl);
 
-    if (seccionUrl) {
+    if (tieneSeccionEnUrl) {
         sessionStorage.setItem('seccion_activa_actual', seccionUrl);
     } else {
-        seccionUrl = (sessionStorage.getItem('seccion_activa_actual') || '').toLowerCase().trim();
+        sessionStorage.removeItem('seccion_activa_actual');
     }
 
     let nombreOficialDep = nombreCortoUrl;
@@ -155,11 +164,13 @@
         }
 
         const opcionesPermitidas = Array.isArray(deptoCfg?.options) ? deptoCfg.options : [];
-        return opcionesPermitidas.some(opt =>
-            String(opt.id).toLowerCase().trim() === seccionId ||
-            String(opt.title).toLowerCase().trim() === seccionId ||
-            (tituloSeccion && String(opt.title).toLowerCase().trim() === tituloSeccion)
-        );
+        return opcionesPermitidas.some(opt => {
+            const idNorm = normalizarTexto(opt.id);
+            const titleNorm = normalizarTexto(opt.title);
+            return idNorm === seccionId ||
+                titleNorm === seccionId ||
+                (tituloSeccion && titleNorm === tituloSeccion);
+        });
     }
 
     const script = document.createElement('script');
@@ -192,13 +203,16 @@
             if (!contenedorApp) return;
 
             if (seccionUrl) {
-                const opcionEncontrada = deptoData.options.find(opt =>
-                    String(opt.id).toLowerCase().trim() === seccionUrl ||
-                    String(opt.title).toLowerCase().trim() === seccionUrl ||
-                    seccionUrl.includes(String(opt.id).toLowerCase().trim())
-                );
+                const opcionEncontrada = deptoData.options.find(opt => {
+                    const idNorm = normalizarTexto(opt.id);
+                    const titleNorm = normalizarTexto(opt.title);
+                    return idNorm === seccionUrl ||
+                        titleNorm === seccionUrl ||
+                        (idNorm && seccionUrl.includes(idNorm)) ||
+                        (titleNorm && titleNorm.includes(seccionUrl));
+                });
 
-                const tituloSeccion = opcionEncontrada ? String(opcionEncontrada.title).toLowerCase().trim() : '';
+                const tituloSeccion = opcionEncontrada ? normalizarTexto(opcionEncontrada.title) : '';
 
                 if (!validarPermisoSeccionRouter(deptoData, seccionUrl, tituloSeccion, mapaResuelto)) {
                     sessionStorage.removeItem('seccion_activa_actual');
