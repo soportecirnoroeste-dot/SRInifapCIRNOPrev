@@ -193,14 +193,13 @@
             const nombreCortoActual = localStorage.getItem('depto_activo_actual') || 'cirnorh';
             if (typeof window.actualizarBotonRegresar === 'function') {
                 window.actualizarBotonRegresar('vista-interna', nombreCortoActual, () => {
-                    if (typeof cargarAsistenciaRh === 'function') {
-                        cargarAsistenciaRh();
+                    if (typeof window.restaurarMenuDepto === 'function') {
+                        window.restaurarMenuDepto(nombreCortoActual);
                     } else {
-                        window.location.href = `main.html?depto=${nombreCortoActual}&seccion=asistencia`;
+                        window.location.href = `main.html?depto=${nombreCortoActual}`;
                     }
                 });
             }
-
             const datosPermiso = await RhAsisCasc.obtenerPermisoUsuarioDinamico();
             const permisoUsuario = datosPermiso.permiso;
             const esAdminGlobal = (permisoUsuario === 4 || permisoUsuario === 5);
