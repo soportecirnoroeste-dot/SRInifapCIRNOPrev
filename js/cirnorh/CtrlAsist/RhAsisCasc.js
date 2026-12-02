@@ -86,15 +86,22 @@
         obtenerCentroUsuarioLogueado: function () {
             let usuarioActivo = {};
             try {
-                usuarioActivo = JSON.parse(localStorage.getItem('usuarioActivo') || sessionStorage.getItem('usuarioActivo') || '{}');
+                usuarioActivo = JSON.parse(
+                    localStorage.getItem('usuarioActivo') ||
+                    sessionStorage.getItem('usuarioActivo') ||
+                    localStorage.getItem('sesionActiva') ||
+                    '{}'
+                );
             } catch (e) { }
 
             const candidatos = [
                 usuarioActivo.SRICenId,
+                usuarioActivo.sricenid,
                 usuarioActivo.centroId,
                 usuarioActivo.CenId,
                 localStorage.getItem('centro_activo_actual'),
                 localStorage.getItem('usuario_centro'),
+                localStorage.getItem('session_cenId'),
                 usuarioActivo.centro,
                 usuarioActivo.SRICenNom
             ];
@@ -104,16 +111,17 @@
                 if (idNorm) return idNorm;
             }
 
-            // Respaldo: buscar al empleado logueado en la caché del sistema si existe
             try {
                 const numEmp = RhAsisCasc.obtenerNumEmpleadoLogueado();
                 const cacheRaw = localStorage.getItem('sistema_cache_datos');
                 if (numEmp && cacheRaw) {
                     const cache = JSON.parse(cacheRaw);
                     const listaPersonal = cache.personal || (cache.datos && cache.datos.personal) || [];
-                    const emp = listaPersonal.find(p => String(p.SRIEmpNum || p.noEmpleado || '').trim() === numEmp);
-                    if (emp && emp.SRICenId) {
-                        return RhAsisCasc.normalizarIdCentro(emp.SRICenId);
+                    const emp = listaPersonal.find(p =>
+                        String(p.SRIEmpNum || p.noEmpleado || '').trim() === numEmp
+                    );
+                    if (emp && (emp.SRICenId || emp.centro)) {
+                        return RhAsisCasc.normalizarIdCentro(emp.SRICenId || emp.centro);
                     }
                 }
             } catch (e) { }
@@ -285,6 +293,10 @@
             const centroUsuario = RhAsisCasc.obtenerCentroUsuarioLogueado();
             _centroRestringidoActual = !puedeElegirCentro ? centroUsuario : "";
 
+            const etiquetaCentroListado = (!puedeElegirCentro && centroUsuario)
+                ? ` <span class="text-[#249444]">— CENTRO ${centroUsuario}</span>`
+                : "";
+
             const filtroCentroHtml = puedeElegirCentro ? `
                 <div class="flex flex-col gap-1">
                     <label for="filtroCentroBio" class="text-[10px] font-bold text-stone-500 uppercase tracking-wider">Centro</label>
@@ -362,7 +374,7 @@
                         <div class="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-xs">
                             <div class="px-6 py-4 border-b border-stone-100 flex justify-between items-center bg-white flex-wrap gap-3">
                                 <h4 class="font-bold text-stone-800 text-xs uppercase tracking-wider">
-                                    LISTADO DE <span id="contadorRegistrosBio">0</span> REGISTROS DE BIOMÉTRICO
+                                    LISTADO DE <span id="contadorRegistrosBio">0</span> REGISTROS DE BIOMÉTRICO${etiquetaCentroListado}
                                 </h4>
 
                                 <div class="flex flex-wrap items-end gap-3">
@@ -764,11 +776,19 @@
                 : "";
 
             const filtrados = RhAsisCasc.registrosBiometrico.filter(row => {
-                if (!Array.isArray(row)) return false;
-                const centroRaw = String(row[0] || "").trim();
+                const esArray = Array.isArray(row);
+                const centroRaw = esArray
+                    ? String(row[0] || "").trim()
+                    : String((row && (row.Centro ?? row.SRICenId)) || "").trim();
                 const centroIdNorm = RhAsisCasc.normalizarIdCentro(centroRaw);
-                const numEmp = String(row[1] || "").toLowerCase();
-                const fechaRegRaw = String(row[6] || "").trim();
+
+                const numEmp = esArray
+                    ? String(row[1] || "").toLowerCase()
+                    : String((row && (row.NumEmp ?? row.SRIPerNumE)) || "").toLowerCase();
+
+                const fechaRegRaw = esArray
+                    ? String(row[6] || "").trim()
+                    : String((row && (row.SRICtrlAFeRg ?? row.fechaReg)) || "").trim();
                 const fechaRegNorm = RhAsisCasc.normalizarFechaFiltro(fechaRegRaw);
 
                 if (centroRestringido && centroIdNorm !== centroRestringido) return false;
