@@ -1,4 +1,4 @@
-// js/cirnorh/RhPersonal.js
+// js/cirnorh/RhPerCore.js
 
 // Variables globales de caché y mapas
 window._catRegsCache = null;
@@ -30,31 +30,53 @@ function extraerClave(val) {
 function obtenerUsuarioSesion() {
     const posibleSesionGlobal = window.usuarioLogueado || window.usuarioActivo || window.sesion || window.currentUser || window.user;
     if (posibleSesionGlobal && typeof posibleSesionGlobal === 'object') {
-        const numE = posibleSesionGlobal.SRIPerNumE || posibleSesionGlobal.numEmp || posibleSesionGlobal.usuario || posibleSesionGlobal.id || '';
+        const numE = posibleSesionGlobal.SRIEmpNum || posibleSesionGlobal.noEmpleado || posibleSesionGlobal.SRIPerNumE || posibleSesionGlobal.numEmp || posibleSesionGlobal.usuario || posibleSesionGlobal.id || '';
         const regId = posibleSesionGlobal.SRIRegId || posibleSesionGlobal.regId || posibleSesionGlobal.reg || '';
         const cenId = posibleSesionGlobal.SRICenId || posibleSesionGlobal.cenId || posibleSesionGlobal.centro || '';
 
         if (numE || regId || cenId) {
-            return { SRIPerNumE: numE, SRIRegId: regId, SRICenId: cenId, ...posibleSesionGlobal };
+            return { SRIEmpNum: numE, SRIPerNumE: numE, SRIRegId: regId, SRICenId: cenId, ...posibleSesionGlobal };
         }
     }
 
     try {
-        const keysPossibles = ['usuario', 'usuarioLogueado', 'usuarioActivo', 'user', 'sesion', 'datosUsuario', 'currentUser'];
-        for (let key of keysPossibles) {
-            const dataStr = localStorage.getItem(key);
-            if (dataStr) {
-                let parsed;
-                try { parsed = JSON.parse(dataStr); } catch (e) { parsed = dataStr; }
+        const storages = [sessionStorage, localStorage];
+        const keysPossibles = ['usuarioActivo', 'usuario', 'usuarioLogueado', 'user', 'sesion', 'datosUsuario', 'currentUser'];
 
-                if (parsed && typeof parsed === 'object') {
-                    const numE = parsed.SRIPerNumE || parsed.numEmp || parsed.usuario || parsed.id || '';
-                    const regId = parsed.SRIRegId || parsed.regId || parsed.reg || '';
-                    const cenId = parsed.SRICenId || parsed.cenId || parsed.centro || '';
+        for (let st of storages) {
+            if (!st) continue;
 
-                    if (numE || regId || cenId) {
-                        window.usuarioLogueado = parsed;
-                        return { SRIPerNumE: numE, SRIRegId: regId, SRICenId: cenId, ...parsed };
+            const directNoEmp = st.getItem('session_noEmp');
+            if (directNoEmp && /^\d+$/.test(String(directNoEmp).trim())) {
+                const rawActivo = st.getItem('usuarioActivo');
+                let parsedActivo = {};
+                if (rawActivo) {
+                    try { parsedActivo = JSON.parse(rawActivo); } catch (e) {}
+                }
+                return {
+                    SRIEmpNum: String(directNoEmp).trim(),
+                    SRIPerNumE: String(directNoEmp).trim(),
+                    SRIRegId: parsedActivo.SRIRegId || '',
+                    SRICenId: parsedActivo.SRICenId || '',
+                    ...parsedActivo
+                };
+            }
+
+            for (let key of keysPossibles) {
+                const dataStr = st.getItem(key);
+                if (dataStr) {
+                    let parsed;
+                    try { parsed = JSON.parse(dataStr); } catch (e) { parsed = dataStr; }
+
+                    if (parsed && typeof parsed === 'object') {
+                        const numE = parsed.SRIEmpNum || parsed.noEmpleado || parsed.SRIPerNumE || parsed.numEmp || parsed.usuario || parsed.id || '';
+                        const regId = parsed.SRIRegId || parsed.regId || parsed.reg || '';
+                        const cenId = parsed.SRICenId || parsed.cenId || parsed.centro || '';
+
+                        if (numE || regId || cenId) {
+                            window.usuarioLogueado = parsed;
+                            return { SRIEmpNum: numE, SRIPerNumE: numE, SRIRegId: regId, SRICenId: cenId, ...parsed };
+                        }
                     }
                 }
             }
@@ -62,7 +84,8 @@ function obtenerUsuarioSesion() {
     } catch (e) { }
 
     return {
-        SRIPerNumE: window.SRIPerNumE || '',
+        SRIEmpNum: window.SRIEmpNum || window.SRIPerNumE || '',
+        SRIPerNumE: window.SRIPerNumE || window.SRIEmpNum || '',
         SRIRegId: window.SRIRegId || '',
         SRICenId: window.SRICenId || ''
     };
@@ -249,13 +272,13 @@ async function cargarDatosPersonalSheets(forzar = false) {
     try {
         const usuarioActivo = obtenerUsuarioSesion();
         const params = {
-            usuario: usuarioActivo.SRIPerNumE || '',
+            usuario: usuarioActivo.SRIEmpNum || usuarioActivo.SRIPerNumE || '',
             SRIRegId: usuarioActivo.SRIRegId || '',
             SRICenId: usuarioActivo.SRICenId || ''
         };
 
         const data = await callAppsScript('obtenerPersonalSQL', params);
-        window._empleadosCache = data || [];
+        window._empleadosCache = Array.isArray(data) ? data : (data?.data || []);
         aplicarFiltroYRenderizar(window._empleadosCache);
     } catch (error) {
         tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-red-500 italic">Error al conectar con la Base de Datos.</td></tr>`;
@@ -270,7 +293,7 @@ function pintarSelectsCatalogos() {
                 let numPto = String(p.SRIPrtoId || p.SRIPtoId || p.SRIPuestoId || '').trim();
                 let nomPto = String(p.SRIPtoDesc || p.SRIPuestoDesc || '').trim();
                 if (!nomPto || nomPto === numPto) nomPto = '';
-                return `<option value="${numPto}">${nomPto ? `${numPto} -${nomPto}` : numPto}</option>`;
+                return `<option value="${numPto}">${nomPto ? `${numPto} - ${nomPto}` : numPto}</option>`;
             }).join('');
     }
 
@@ -278,13 +301,8 @@ function pintarSelectsCatalogos() {
     if (selDepto && window._catDepartamentos) {
         selDepto.innerHTML = '<option value="" disabled selected>Seleccione un departamento...</option>' +
             window._catDepartamentos.map(d => {
-                // Nombre Corto / Clave oficial para guardar en SQL (ej: CIRNORF, CIRNORH)
                 const claveCorta = String(d.SRIModNomC || d.claveDep || d.id || '').trim();
-                
-                // Nombre largo para mostrar al usuario en la pantalla
                 const nombreLargo = String(d.SRIModNom || d.SRIDepDesc || d.nombre || claveCorta).trim();
-
-                // 🟢 IMPORTANTE: El value lleva la clave corta (CIRNORF), el texto visible muestra el nombre largo
                 return `<option value="${claveCorta}">${nombreLargo}</option>`;
             }).join('');
     }
@@ -320,7 +338,7 @@ window.filtrarCentrosPorRegion = function (centroActual = '', sitActual = '') {
             return `<option value="${claveC}" ${matchClave(claveC, centroActual) ? 'selected' : ''}>${claveC} - ${nombreC}</option>`;
         }).join('');
     }
-    if (centroActual) selCentro.value = centroActual;
+    if (centroActual) selCentro.value = String(centroActual).trim();
     if (selCentro.value) filtrarSitiosPorCentro(selCentro.value, sitActual);
 };
 
@@ -349,7 +367,7 @@ function filtrarSitiosPorCentro(claveCentro = '', sitActual = '') {
         }).join('');
     }
     selSit.innerHTML = opcionesHTML;
-    selSit.value = sitActual && sitActual !== '0' ? sitActual : "N/A";
+    selSit.value = sitActual && String(sitActual) !== '0' ? String(sitActual).trim() : "N/A";
 }
 
 function aplicarFiltroYRenderizar(empleados) {
@@ -357,8 +375,6 @@ function aplicarFiltroYRenderizar(empleados) {
     const centroUsuario = String(usuarioActivo.SRICenId || '').trim();
     let empleadosFiltrados = empleados;
 
-    // 🟢 Si el arreglo contiene múltiples centros (ej. 102, 106, 108), 
-    // significa que el usuario es Administrador global y NO debemos aplicar el filtro local por centro.
     const centrosUnicos = [...new Set(empleados.map(e => String(e.SRICenId || '').trim()))];
     const esAdminGlobal = centrosUnicos.length > 1;
 
@@ -436,8 +452,8 @@ function renderizarTablaPersonal(registros) {
         const puesto = (descPuesto && descPuesto !== '' && descPuesto !== 'undefined') ? descPuesto : cNumPto;
 
         const depto = window._mapDeptosCache?.[cDepto] || cDepto;
-        const noEmp = String(row.SRIPerNumE || '').trim();
-        const nombre = row.SRIPerNomE || '';
+        const noEmp = String(row.SRIEmpNum || row.SRIPerNumE || '').trim();
+        const nombre = row.SRIEmpNom || row.SRIPerNomE || '';
         const valNa = (v) => (!v || v === '0' || String(v).trim() === '') ? 'N/A' : v;
 
         return `
@@ -456,14 +472,116 @@ function renderizarTablaPersonal(registros) {
         `;
     }).join('');
 }
+
+window.mostrarFormularioNuevoPersonal = function () {
+    const formContainer = document.getElementById('contenedor-formulario-personal');
+    const gestionContainer = document.getElementById('contenedor-gestion-personal');
+    const listadoContainer = document.getElementById('contenedor-listado-personal');
+    const form = document.getElementById('form-nuevo-personal');
+    const titulo = document.getElementById('titulo-formulario');
+    const inputNumEmp = document.getElementById('input-SRIPerNumE');
+
+    if (form) {
+        form.reset();
+        delete form.dataset.modoEdicion;
+    }
+    if (inputNumEmp) inputNumEmp.readOnly = false;
+    if (titulo) titulo.textContent = "Capturar Nuevo Empleado";
+
+    pintarSelectsCatalogos();
+    if (typeof poblarSelectoresCascada === 'function') {
+        poblarSelectoresCascada('', '', '', '');
+    }
+
+    if (formContainer) formContainer.classList.remove('hidden');
+    if (gestionContainer) gestionContainer.classList.add('hidden');
+    if (listadoContainer) listadoContainer.classList.add('hidden');
+};
+
+window.seleccionarEmpleadoParaEditar = function (noEmp) {
+    const idBuscado = String(noEmp || '').trim();
+    if (!idBuscado || !Array.isArray(window._empleadosCache)) return;
+
+    const emp = window._empleadosCache.find(r =>
+        matchClave(r.SRIEmpNum || r.SRIPerNumE, idBuscado)
+    );
+    if (!emp) return;
+
+    const formContainer = document.getElementById('contenedor-formulario-personal');
+    const gestionContainer = document.getElementById('contenedor-gestion-personal');
+    const listadoContainer = document.getElementById('contenedor-listado-personal');
+    const form = document.getElementById('form-nuevo-personal');
+    const titulo = document.getElementById('titulo-formulario');
+    const inputNumEmp = document.getElementById('input-SRIPerNumE');
+
+    pintarSelectsCatalogos();
+
+    if (form) {
+        form.reset();
+        form.dataset.modoEdicion = "true";
+
+        const setVal = (name, val) => {
+            const el = form.querySelector(`[name="${name}"]`);
+            if (el) el.value = val !== undefined && val !== null ? String(val).trim() : '';
+        };
+
+        const empNumReal = emp.SRIEmpNum || emp.SRIPerNumE || idBuscado;
+        setVal('SRIPerNumE', empNumReal);
+        setVal('SRIPerNomE', emp.SRIEmpNom || emp.SRIPerNomE || '');
+        setVal('SRIPerNExt', emp.SRIEmpNExt || emp.SRIPerNExt || '');
+        setVal('SRIPerNCel', emp.SRIEmpNCel || emp.SRIPerNCel || '');
+        setVal('SRIPerEsco', emp.SRIEmpEsco || emp.SRIPerEsco || '');
+        setVal('SRIPerDir', emp.SRIEmpDir || emp.SRIPerDir || '');
+        setVal('SRIPerCP', emp.SRIEmpCP || emp.SRIPerCP || '');
+        setVal('SRIPerEml', emp.SRIEmpEml || emp.SRIPerEml || '');
+        setVal('SRIPerRFC', emp.SRIEmpRFC || emp.SRIPerRFC || '');
+        setVal('SRIPerCd', emp.SRIEmpCd || emp.SRIPerCd || '');
+        setVal('SRIPerEdo', emp.SRIEmpEdo || emp.SRIPerEdo || '');
+
+        if (typeof poblarSelectoresCascada === 'function') {
+            poblarSelectoresCascada(
+                emp.SRIRegId || '',
+                emp.SRICenId || '',
+                emp.SRISitId || '',
+                emp.SRIModNomC || ''
+            );
+        }
+
+        const selPuesto = document.getElementById('select-SRIPtoId');
+        if (selPuesto && emp.SRIPtoId) {
+            selPuesto.value = String(emp.SRIPtoId).trim();
+        }
+    }
+
+    if (inputNumEmp) inputNumEmp.readOnly = true;
+    if (titulo) {
+        const nomDisplay = emp.SRIEmpNom || emp.SRIPerNomE || '';
+        titulo.textContent = `Editando Empleado: ${emp.SRIEmpNum || idBuscado} - ${nomDisplay}`;
+    }
+
+    if (formContainer) formContainer.classList.remove('hidden');
+    if (gestionContainer) gestionContainer.classList.add('hidden');
+    if (listadoContainer) listadoContainer.classList.add('hidden');
+};
+
 function cancelarEdicionPersonal() {
     const formContainer = document.getElementById('contenedor-formulario-personal');
     const gestionContainer = document.getElementById('contenedor-gestion-personal');
     const listadoContainer = document.getElementById('contenedor-listado-personal');
+    const form = document.getElementById('form-nuevo-personal');
 
+    if (form) {
+        form.reset();
+        delete form.dataset.modoEdicion;
+    }
     if (formContainer) formContainer.classList.add('hidden');
     if (gestionContainer) gestionContainer.classList.remove('hidden');
     if (listadoContainer) listadoContainer.classList.remove('hidden');
 
-    if (window._empleadosCache?.length > 0) aplicarFiltroYRenderizar(window._empleadosCache);
+    const buscador = document.getElementById('buscador-personal-input');
+    if (buscador && buscador.value.trim() !== '') {
+        filtrarTablaPersonal(buscador.value);
+    } else if (window._empleadosCache?.length > 0) {
+        aplicarFiltroYRenderizar(window._empleadosCache);
+    }
 }
