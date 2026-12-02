@@ -35,6 +35,7 @@ function guardarPermisosEnSesion(mapaPermisos) {
 
     window.permisosUsuario = mapaLimpio;
     window.permisosMapUsuario = mapaLimpio;
+    window.userPermisosCache = mapaLimpio;
 
     try {
         sessionStorage.setItem(CLAVE_PERMISOS_SESION, JSON.stringify(mapaLimpio));
@@ -51,6 +52,7 @@ function guardarPermisosEnSesion(mapaPermisos) {
 function limpiarPermisosEnSesion() {
     window.permisosUsuario = {};
     window.permisosMapUsuario = {};
+    window.userPermisosCache = {};
 
     try {
         sessionStorage.removeItem(CLAVE_PERMISOS_SESION);
@@ -59,6 +61,39 @@ function limpiarPermisosEnSesion() {
 
     if (window.AppPermisos && typeof window.AppPermisos.limpiar === 'function') {
         window.AppPermisos.limpiar();
+    }
+}
+
+function limpiarCacheSistemaAnterior() {
+    try {
+        localStorage.removeItem('sistema_cache_datos');
+        localStorage.removeItem('sistema_cache_tiempo');
+        localStorage.removeItem('centro_activo_actual');
+        sessionStorage.removeItem('depto_activo');
+    } catch (e) { }
+}
+
+async function precargarDatosSistemaEnLogin() {
+    if (typeof window.callAppsScript !== 'function') return;
+    try {
+        const respuestaRed = await window.callAppsScript("obtenerDatosSistema");
+        if (respuestaRed && respuestaRed.success !== false) {
+            const deps = respuestaRed.departamentos || respuestaRed.modulos || [];
+            const subs = respuestaRed.submodulos || [];
+            if (deps.length > 0 || subs.length > 0) {
+                const datosReales = {
+                    success: true,
+                    departamentos: deps,
+                    regionales: respuestaRed.regionales || [],
+                    campos: respuestaRed.campos || [],
+                    submodulos: subs
+                };
+                localStorage.setItem('sistema_cache_datos', JSON.stringify(datosReales));
+                localStorage.setItem('sistema_cache_tiempo', String(new Date().getTime()));
+            }
+        }
+    } catch (err) {
+        console.warn("No se pudo precargar catálogo en login, se cargará en index:", err);
     }
 }
 
@@ -162,25 +197,40 @@ var AuthModule = {
             var res = await API.login(usuarioInput, passwordInput);
 
             if (res && res.success) {
+                limpiarPermisosEnSesion();
+                limpiarCacheSistemaAnterior();
+
                 const usuarioObj = (res.usuario && typeof res.usuario === 'object') ? res.usuario : res;
                 const nombreReal = usuarioObj.userName || usuarioObj.nombre || usuarioObj.SRIEmpNom || res.userName || res.nombre || res.usuario || usuarioInput;
-                const noEmp = usuarioObj.noEmp || usuarioObj.numEmpleado || usuarioObj.SRIEmpNum || res.noEmp || res.numEmpleado || res.id || '';
-                const usuarioId = usuarioObj.usuario || res.usuario || noEmp || usuarioInput;
+                const noEmp = String(usuarioObj.noEmp || usuarioObj.numEmpleado || usuarioObj.SRIEmpNum || res.noEmp || res.numEmpleado || res.id || usuarioInput).trim();
+                const usuarioId = String(usuarioObj.usuario || res.usuario || noEmp || usuarioInput).trim();
+                const regId = usuarioObj.SRIRegId !== undefined ? String(usuarioObj.SRIRegId) : '';
+                const cenId = usuarioObj.SRICenId !== undefined ? String(usuarioObj.SRICenId) : '';
 
                 localStorage.setItem('usuario_sesion', usuarioId);
                 localStorage.setItem('session_userName', nombreReal);
-                localStorage.setItem('session_noEmp', String(noEmp));
+                localStorage.setItem('session_noEmp', noEmp);
                 localStorage.setItem('session_area', usuarioObj.area || res.area || "CIRNODIR");
+                if (regId) localStorage.setItem('session_regId', regId);
+                if (cenId) localStorage.setItem('centro_activo_actual', cenId);
                 localStorage.setItem('isLoggedIn', 'true');
                 localStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
                 localStorage.setItem('ultima_seccion', 'home');
 
-                const mapaPermisos = await obtenerPermisosPostLogin(res, usuarioId, noEmp);
+                try {
+                    sessionStorage.setItem('session_noEmp', noEmp);
+                    sessionStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
+                } catch (e) { }
+
+                // Esperar permisos y catálogos en paralelo antes de cambiar de página
+                const [mapaPermisos] = await Promise.all([
+                    obtenerPermisosPostLogin(res, usuarioId, noEmp),
+                    precargarDatosSistemaEnLogin()
+                ]);
+
                 guardarPermisosEnSesion(mapaPermisos);
 
-                setTimeout(() => {
-                    window.location.href = "./index.html";
-                }, 400);
+                window.location.href = "./index.html";
             } else {
                 var msg = res && res.message ? res.message : "Número de empleado o contraseña incorrectos.";
                 mostrarAlertaSistema(msg);
@@ -203,29 +253,6 @@ var AuthModule = {
         boton.innerHTML = textoOriginal;
     }
 };
-
-function mostrarmostrarAlertaSistemaaSistema(mensaje, titulo = 'SISTEMA REGIONAL INTERNO', onAceptar = null) {
-    const modal = document.getElementById('modal-aviso-sistema');
-    const elTitulo = document.getElementById('aviso-sistema-titulo');
-    const elMensaje = document.getElementById('aviso-sistema-mensaje');
-    const btnAceptar = document.getElementById('btn-aviso-sistema-aceptar');
-
-    if (!modal || !elMensaje || !btnAceptar) {
-        mostrarAlertaSistema(mensaje);
-        if (typeof onAceptar === 'function') onAceptar();
-        return;
-    }
-
-    if (elTitulo) elTitulo.textContent = titulo;
-    elMensaje.textContent = String(mensaje || '');
-
-    btnAceptar.onclick = () => {
-        cerrarAvisoSistema();
-        if (typeof onAceptar === 'function') onAceptar();
-    };
-
-    modal.style.display = 'flex';
-}
 
 function cerrarAvisoSistema() {
     const modal = document.getElementById('modal-aviso-sistema');
@@ -254,38 +281,42 @@ function logout() {
     localStorage.removeItem('usuario_sesion');
     localStorage.removeItem('session_userName');
     localStorage.removeItem('session_noEmp');
+    localStorage.removeItem('session_regId');
     localStorage.removeItem('session_area');
     localStorage.removeItem('isLoggedIn');
     localStorage.removeItem('usuarioActivo');
+    sessionStorage.removeItem('session_noEmp');
+    sessionStorage.removeItem('usuarioActivo');
     limpiarPermisosEnSesion();
+    limpiarCacheSistemaAnterior();
     window.location.href = 'login.html';
 }
 
 async function procesarAccesoExitoso(respuestaServidor) {
+    limpiarPermisosEnSesion();
+    limpiarCacheSistemaAnterior();
+
     const usuarioObj = (respuestaServidor && respuestaServidor.usuario && typeof respuestaServidor.usuario === 'object')
         ? respuestaServidor.usuario
         : (respuestaServidor || {});
-    const noEmp = usuarioObj.noEmp || usuarioObj.numEmpleado || usuarioObj.SRIEmpNum || '';
-    const usuarioId = usuarioObj.usuario || noEmp || '';
+    const noEmp = String(usuarioObj.noEmp || usuarioObj.numEmpleado || usuarioObj.SRIEmpNum || '').trim();
+    const usuarioId = String(usuarioObj.usuario || noEmp || '').trim();
 
+    localStorage.setItem('usuario_sesion', usuarioId);
+    localStorage.setItem('session_noEmp', noEmp);
+    localStorage.setItem('isLoggedIn', 'true');
     localStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
 
     try {
-        const mapaPermisos = await obtenerPermisosPostLogin(respuestaServidor, usuarioId, noEmp);
-        guardarPermisosEnSesion(mapaPermisos);
-    } catch (errPerm) {
-        console.warn("No se pudieron cargar permisos en procesarAccesoExitoso:", errPerm);
-    }
+        sessionStorage.setItem('session_noEmp', noEmp);
+        sessionStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
+    } catch (e) { }
 
-    try {
-        if (typeof window.callAppsScript === 'function') {
-            const datosSistema = await callAppsScript("obtenerDatosSistema");
-            localStorage.setItem('sistema_cache_datos', JSON.stringify(datosSistema));
-            localStorage.setItem('sistema_cache_tiempo', new Date().getTime());
-        }
-    } catch (error) {
-        console.error("No se pudo precargar la caché en el login, se intentará en main:", error);
-    }
+    const [mapaPermisos] = await Promise.all([
+        obtenerPermisosPostLogin(respuestaServidor, usuarioId, noEmp),
+        precargarDatosSistemaEnLogin()
+    ]);
 
+    guardarPermisosEnSesion(mapaPermisos);
     window.location.href = "main.html";
 }
