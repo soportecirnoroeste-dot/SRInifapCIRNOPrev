@@ -133,24 +133,34 @@
             if (!selectElement || !apiCall) return;
             if (!forzarRecarga && _camposCargadosEnSesion && selectElement.options.length > 1) return;
 
-            const usuarioActivo = JSON.parse(localStorage.getItem('usuarioActivo') || '{}');
+            let usuarioActivo = {};
+            try {
+                usuarioActivo = JSON.parse(localStorage.getItem('usuarioActivo') || '{}');
+            } catch (e) { }
+
             const regId = usuarioActivo.SRIRegId || 100;
 
             try {
                 const res = await apiCall("obtenerCamposPorRegionalSQL", { regId: regId });
 
                 if (res && res.success && Array.isArray(res.data)) {
+                    const camposOrdenados = [...res.data].sort((a, b) => {
+                        const idA = parseInt(a.CenId ?? a.SRICenId, 10) || 0;
+                        const idB = parseInt(b.CenId ?? b.SRICenId, 10) || 0;
+                        return idA - idB;
+                    });
+
                     const fragment = document.createDocumentFragment();
                     const optDefault = document.createElement('option');
                     optDefault.value = "";
                     optDefault.textContent = "SELECCIONE UN CENTRO DE TRABAJO...";
                     fragment.appendChild(optDefault);
 
-                    res.data.forEach(campo => {
+                    camposOrdenados.forEach(campo => {
+                        const idCentro = campo.CenId ?? campo.SRICenId ?? '';
+                        const nombre = campo.CenNom ?? campo.SRICenNom ?? '';
                         const option = document.createElement('option');
-                        option.value = campo.CenId;
-                        const idCentro = campo.CenId || '';
-                        const nombre = campo.CenNom || '';
+                        option.value = idCentro;
                         option.textContent = `${idCentro} - ${nombre}`;
                         fragment.appendChild(option);
                     });
@@ -163,7 +173,7 @@
                 console.error("❌ Error en petición SQL de campos:", e);
             }
         },
-
+        
         mostrarControlRetardos: function () {
             if (typeof mostrarAlertaSistema === "function") {
                 mostrarAlertaSistema("Módulo de Control de Retardos en preparación.");
