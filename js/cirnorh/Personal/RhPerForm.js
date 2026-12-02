@@ -10,12 +10,13 @@ async function mostrarFormularioNuevoPersonal() {
 
     if (formContainer && form) {
         form.reset();
+        delete form.dataset.modoEdicion;
         if (!window._catRegs || window._catRegs.length === 0) {
             await cargarCatalogosSheets(true);
         }
 
         if (typeof poblarSelectoresCascada === 'function') {
-            poblarSelectoresCascada('', '', '');
+            poblarSelectoresCascada('', '', '', '');
         }
 
         if (inputNumEmp) inputNumEmp.removeAttribute('readonly');
@@ -34,12 +35,10 @@ function seleccionarOpcionFlexible(selectElement, valorBuscado) {
 
     let encontrado = false;
 
-    // Recorremos todas las opciones del select buscando coincidencias por value o por texto visible
     for (let option of selectElement.options) {
         const valOpt = String(option.value || '').trim().toLowerCase();
         const txtOpt = String(option.text || '').trim().toLowerCase();
 
-        // Comparamos si el valor buscado coincide con el value, o si el texto incluye el valor buscado (o al revés)
         if (valOpt === valorBuscadoStr || txtOpt === valorBuscadoStr || txtOpt.includes(valorBuscadoStr) || valorBuscadoStr.includes(valOpt)) {
             selectElement.value = option.value;
             selectElement.dispatchEvent(new Event('change'));
@@ -48,9 +47,8 @@ function seleccionarOpcionFlexible(selectElement, valorBuscado) {
         }
     }
 
-    // PLAN DE RESPALDO PARA DEPARTAMENTOS: Si viene el nombre largo y no hizo match, buscamos en el catálogo global
     if (!encontrado && selectElement.id === 'select-SRIModNomC' && window._catDepartamentos) {
-        const depMatch = window._catDepartamentos.find(d => 
+        const depMatch = window._catDepartamentos.find(d =>
             String(d.SRIModNom || '').trim().toLowerCase() === valorBuscadoStr ||
             String(d.SRIModNomC || '').trim().toLowerCase() === valorBuscadoStr
         );
@@ -66,26 +64,27 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
         try {
             const usuarioActivo = obtenerUsuarioSesion();
             const params = {
-                usuario: usuarioActivo.SRIPerNumE || '',
+                usuario: usuarioActivo.SRIEmpNum || usuarioActivo.SRIPerNumE || '',
                 SRIRegId: usuarioActivo.SRIRegId || '',
                 SRICenId: usuarioActivo.SRICenId || ''
             };
             const data = await callAppsScript('obtenerPersonalSQL', params);
-            window._empleadosCache = data || [];
+            window._empleadosCache = Array.isArray(data) ? data : (data?.data || []);
         } catch (error) {
             console.error("❌ Error al recuperar empleados:", error);
         }
     }
 
     const busqueda = String(numEmpParam || '').trim();
-    let emp = window._empleadosCache.find(e => String(e.SRIPerNumE || '').trim() === busqueda);
+    const emp = (window._empleadosCache || []).find(e =>
+        String(e.SRIEmpNum || e.SRIPerNumE || '').trim() === busqueda
+    );
 
     if (!emp) {
         mostrarAlertaSistema("No se pudieron cargar los datos del empleado.");
         return;
     }
 
-    // 1. Forzar la carga y renderizado de catálogos para asegurar que existan opciones en los selects
     await cargarCatalogosSheets(true);
 
     const form = document.getElementById('form-nuevo-personal');
@@ -96,33 +95,37 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
     const inputNumEmp = document.getElementById('input-SRIPerNumE');
 
     if (formContainer && form) {
+        form.reset();
+        form.dataset.modoEdicion = "true";
+
         const regVal = extraerClave(emp.SRIRegId);
         const centroVal = extraerClave(emp.SRICenId);
         let rawSit = extraerClave(emp.SRISitId);
         const sitVal = (!rawSit || rawSit === '0' || String(rawSit).trim().toUpperCase() === 'N/A') ? 'N/A' : rawSit;
-        
+
         const depVal = String(emp.SRIModNomC || '').trim();
         const ptoVal = String(emp.SRIPtoId || '').trim();
+        const empNumReal = emp.SRIEmpNum || emp.SRIPerNumE || busqueda;
+        const empNomReal = emp.SRIEmpNom || emp.SRIPerNomE || '';
 
         if (typeof poblarSelectoresCascada === 'function') {
             poblarSelectoresCascada(regVal, centroVal, sitVal, depVal);
         }
 
-        form.elements['SRIPerNumE'].value = limpiarValor(emp.SRIPerNumE);
+        form.elements['SRIPerNumE'].value = limpiarValor(empNumReal);
         if (inputNumEmp) inputNumEmp.setAttribute('readonly', true);
 
-        form.elements['SRIPerNomE'].value = limpiarValor(emp.SRIPerNomE);
-        form.elements['SRIPerNExt'].value = limpiarValor(emp.SRIPerNExt);
-        form.elements['SRIPerNCel'].value = limpiarValor(emp.SRIPerNCel);
-        form.elements['SRIPerEsco'].value = limpiarValor(emp.SRIPerEsco);
-        form.elements['SRIPerDir'].value = limpiarValor(emp.SRIPerDir);
-        form.elements['SRIPerCP'].value = limpiarValor(emp.SRIPerCP);
-        form.elements['SRIPerEml'].value = limpiarValor(emp.SRIPerEml);
-        form.elements['SRIPerRFC'].value = limpiarValor(emp.SRIPerRFC);
-        form.elements['SRIPerCd'].value = limpiarValor(emp.SRIPerCd);
-        form.elements['SRIPerEdo'].value = limpiarValor(emp.SRIPerEdo);
+        form.elements['SRIPerNomE'].value = limpiarValor(empNomReal);
+        form.elements['SRIPerNExt'].value = limpiarValor(emp.SRIEmpNExt || emp.SRIPerNExt);
+        form.elements['SRIPerNCel'].value = limpiarValor(emp.SRIEmpNCel || emp.SRIPerNCel);
+        form.elements['SRIPerEsco'].value = limpiarValor(emp.SRIEmpEsco || emp.SRIPerEsco);
+        form.elements['SRIPerDir'].value = limpiarValor(emp.SRIEmpDir || emp.SRIPerDir);
+        form.elements['SRIPerCP'].value = limpiarValor(emp.SRIEmpCP || emp.SRIPerCP);
+        form.elements['SRIPerEml'].value = limpiarValor(emp.SRIEmpEml || emp.SRIPerEml);
+        form.elements['SRIPerRFC'].value = limpiarValor(emp.SRIEmpRFC || emp.SRIPerRFC);
+        form.elements['SRIPerCd'].value = limpiarValor(emp.SRIPerCd || emp.SRIEmpCd);
+        form.elements['SRIPerEdo'].value = limpiarValor(emp.SRIPerEdo || emp.SRIPerEdo);
 
-        // 2. Asignación directa y segura para Puesto y Departamento con un tiempo prudente
         setTimeout(() => {
             const selPto = document.getElementById('select-SRIPtoId');
             if (selPto && ptoVal) {
@@ -134,7 +137,7 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
 
             const selDep = document.getElementById('select-SRIModNomC');
             if (selDep && depVal) {
-                const matchDep = window._catDepartamentos?.find(d => 
+                const matchDep = window._catDepartamentos?.find(d =>
                     String(d.SRIModNomC || '').trim().toLowerCase() === depVal.toLowerCase() ||
                     String(d.SRIModNom || '').trim().toLowerCase() === depVal.toLowerCase()
                 );
@@ -147,12 +150,13 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
         }, 150);
 
         if (titulo) {
-            titulo.innerHTML = `Editando empleado: <span class="text-[#249444]">${limpiarValor(emp.SRIPerNomE)}</span>`;
+            titulo.innerHTML = `Editando empleado: <span class="text-[#249444]">${limpiarValor(empNomReal)}</span>`;
         }
 
         formContainer.classList.remove('hidden');
         if (gestionContainer) gestionContainer.classList.add('hidden');
         if (listadoContainer) listadoContainer.classList.add('hidden');
+        formContainer.scrollIntoView({ behavior: 'smooth' });
     }
 }
 
@@ -162,15 +166,20 @@ async function guardarOActualizarPersonal(event) {
     const formData = new FormData(form);
     let datosEmpleado = Object.fromEntries(formData.entries());
 
+    if (!datosEmpleado.SRIEmpNum && datosEmpleado.SRIPerNumE) {
+        datosEmpleado.SRIEmpNum = datosEmpleado.SRIPerNumE;
+    }
+    if (!datosEmpleado.SRIEmpNom && datosEmpleado.SRIPerNomE) {
+        datosEmpleado.SRIEmpNom = datosEmpleado.SRIPerNomE;
+    }
+
     if (!datosEmpleado.SRISitId || String(datosEmpleado.SRISitId).trim() === '') {
         datosEmpleado.SRISitId = '0';
     }
 
-    // 🟢 TRADUCTOR DE RESPALDO: Garantizamos que en SRIModNomC viaje SIEMPRE el nombre corto
     if (datosEmpleado.SRIModNomC && window._catDepartamentos) {
         const valActual = String(datosEmpleado.SRIModNomC).trim().toLowerCase();
 
-        // Buscamos el departamento coincidente en el catálogo
         const deptoEncontrado = window._catDepartamentos.find(d =>
             String(d.SRIModNomC || '').trim().toLowerCase() === valActual ||
             String(d.SRIModNom || '').trim().toLowerCase() === valActual
@@ -181,7 +190,10 @@ async function guardarOActualizarPersonal(event) {
         }
     }
 
-    const existe = window._empleadosCache.some(e => String(e.SRIPerNumE).trim() === String(datosEmpleado.SRIPerNumE).trim());
+    const numEmpObjetivo = String(datosEmpleado.SRIEmpNum || datosEmpleado.SRIPerNumE || '').trim();
+    const existe = (window._empleadosCache || []).some(
+        e => String(e.SRIEmpNum || e.SRIPerNumE || '').trim() === numEmpObjetivo
+    );
     const actionName = existe ? 'actualizarPersonal' : 'guardarPersonal';
     const btnSubmit = form.querySelector('button[type="submit"]');
 
