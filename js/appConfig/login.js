@@ -222,14 +222,16 @@ var AuthModule = {
                     sessionStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
                 } catch (e) { }
 
-                // Esperar permisos y catálogos en paralelo antes de cambiar de página
-                const [mapaPermisos] = await Promise.all([
-                    obtenerPermisosPostLogin(res, usuarioId, noEmp),
-                    precargarDatosSistemaEnLogin()
-                ]);
+                // Si el login ya trajo permisos, guárdalos de inmediato sin esperar llamadas extra
+                const permisosDirectos = extraerMapaPermisos(res);
+                if (permisosDirectos && Object.keys(permisosDirectos).length > 0) {
+                    guardarPermisosEnSesion(permisosDirectos);
+                } else {
+                    const mapaPermisos = await obtenerPermisosPostLogin(res, usuarioId, noEmp);
+                    guardarPermisosEnSesion(mapaPermisos);
+                }
 
-                guardarPermisosEnSesion(mapaPermisos);
-
+                // precargarDatosSistemaEnLogin se ejecuta en index.html vía SistemaGlobal.init()
                 window.location.href = "./index.html";
             } else {
                 var msg = res && res.message ? res.message : "Número de empleado o contraseña incorrectos.";
