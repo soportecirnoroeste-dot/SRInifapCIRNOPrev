@@ -627,7 +627,17 @@
                 const apiCall = window.callAppsScript || window.FetchAPI;
                 if (!apiCall) return;
 
-                const res = await apiCall("obtenerTodosLosRegistrosPlano", {});
+                const datosPermiso = _permisoActualCache !== null
+                    ? { permiso: _permisoActualCache }
+                    : await RhAsisCasc.obtenerPermisoUsuarioDinamico();
+                const nivel = parseInt(datosPermiso.permiso, 10) || 0;
+                const centroUsuario = RhAsisCasc.obtenerCentroUsuarioLogueado();
+
+                const payload = (nivel < 3 && centroUsuario)
+                    ? { cenId: centroUsuario, nivel: nivel }
+                    : { nivel: nivel };
+
+                const res = await apiCall("obtenerTodosLosRegistrosPlano", payload);
                 let listaRegistros = [];
 
                 if (res) {
