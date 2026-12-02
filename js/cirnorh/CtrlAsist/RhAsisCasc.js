@@ -181,18 +181,16 @@
             const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 3);
             const selectCentro = document.getElementById('selectCentroCargaAdmin');
 
-            if (puedeElegirCentro && selectCentro && !selectCentro.disabled && selectCentro.value) {
+            if (!puedeElegirCentro) {
+                const restringido = RhAsisCasc.normalizarIdCentro(_centroRestringidoActual) || RhAsisCasc.obtenerCentroUsuarioLogueado();
+                return restringido;
+            }
+
+            if (selectCentro && selectCentro.tagName === 'SELECT' && !selectCentro.disabled && selectCentro.value) {
                 return RhAsisCasc.normalizarIdCentro(selectCentro.value);
             }
 
-            if (_centroRestringidoActual) {
-                return RhAsisCasc.normalizarIdCentro(_centroRestringidoActual);
-            }
-
-            const centroUsuario = RhAsisCasc.obtenerCentroUsuarioLogueado();
-            if (centroUsuario) return centroUsuario;
-
-            return "";
+            return RhAsisCasc.obtenerCentroUsuarioLogueado();
         },
 
         cargarCamposPorRegional: async function (forzarRecarga = false) {
@@ -203,7 +201,7 @@
             const apiCall = window.callAppsScript || window.FetchAPI;
             const selectElement = document.getElementById('selectCentroCargaAdmin');
 
-            if (!selectElement || !apiCall) return;
+            if (!selectElement || selectElement.tagName !== 'SELECT' || !apiCall) return;
             if (!forzarRecarga && _camposCargadosEnSesion && selectElement.options.length > 1) return;
 
             let usuarioActivo = {};
@@ -501,8 +499,10 @@
                     return;
                 }
 
+                const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 3);
                 const selectCentro = document.getElementById('selectCentroCargaAdmin');
-                if (selectCentro && selectCentro.tagName === 'SELECT' && selectCentro.selectedIndex >= 0) {
+
+                if (puedeElegirCentro && selectCentro && selectCentro.tagName === 'SELECT' && selectCentro.selectedIndex >= 0) {
                     const textoSeleccionado = selectCentro.options[selectCentro.selectedIndex].text.toLowerCase();
 
                     let nombreCentroLimpio = "";
