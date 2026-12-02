@@ -150,6 +150,24 @@ window.RhAsisCasc = {
         }
     },
 
+    mostrarControlRetardos: function () {
+        if (typeof mostrarAlertaSistema === "function") {
+            mostrarAlertaSistema("Módulo de Control de Retardos en preparación.");
+        }
+    },
+
+    mostrarModalJustificante: function () {
+        if (window.RhAsisForm && typeof window.RhAsisForm.mostrarModalJustificante === "function") {
+            window.RhAsisForm.mostrarModalJustificante();
+        } else if (typeof mostrarAlertaSistema === "function") {
+            mostrarAlertaSistema("Formulario para cargar justificantes médicos.");
+        }
+    },
+
+    mostrarReporteGlobal: function () {
+        RhAsisCasc.mostrarVistaBiometrico();
+    },
+
     mostrarVistaBiometrico: async function () {
         const contenedor = document.getElementById('app-container') || document.querySelector('main') || document.body;
 
@@ -410,16 +428,14 @@ window.RhAsisCasc = {
             }
             // 🟢 FIN DE LA VALIDACIÓN DE CENTRO
 
-            let fechaNormalizada = RhAsisCasc.normalizarFechaFiltro(rawFechaDetectada || new Date().toISOString());
-
             // 🟢 1. Extraer los datos exactos del PRIMER registro válido del archivo para la validación
-            let primerFilaValida = filasValidas[0];
-            let primerNumEmp = String(primerFilaValida[0] || primerFilaValida[1] || "0").trim();
+            const primerFilaValida = filasValidas[0];
+            const primerNumEmp = String(primerFilaValida[0] || primerFilaValida[1] || "0").trim();
 
             // Buscamos la fecha en la columna correspondiente del primer registro (índice 8) o el detectado global
-            let rawFechaPrimerRegistro = primerFilaValida[8] || rawFechaDetectada;
-            let fechaPrimerRegistroNorm = RhAsisCasc.normalizarFechaFiltro(rawFechaPrimerRegistro);
-            let claveCentroSeleccionado = RhAsisCasc.obtenerClaveCentroActual();
+            const rawFechaPrimerRegistro = primerFilaValida[8] || rawFechaDetectada;
+            const fechaPrimerRegistroNorm = RhAsisCasc.normalizarFechaFiltro(rawFechaPrimerRegistro);
+            const claveCentroSeleccionado = RhAsisCasc.obtenerClaveCentroActual();
 
             if (apiCall) {
                 // 🟢 2. Validar duplicidad en SQL Server usando el primer registro
@@ -707,7 +723,7 @@ window.RhAsisCasc = {
             const valFiltroTabla = inputFiltroTabla ? inputFiltroTabla.value.trim() : "";
 
             // 🟢 REGLA ESTRICUTA: Si no hay selección en el combo ni en el filtro de la tabla, NO EXPORTA NADA
-            if ((!valSelectCarga || valSelectCarga === "" || valSelectCarga === "0" || valSelectCarga.includes("SELECCIONA")) && 
+            if ((!valSelectCarga || valSelectCarga === "" || valSelectCarga === "0" || valSelectCarga.includes("SELECCIONA")) &&
                 (!valFiltroTabla || valFiltroTabla === "")) {
                 mostrarAlertaSistema("⚠️ Debe seleccionar obligatoriamente un Centro de trabajo para poder exportar la información.");
                 return;
@@ -753,7 +769,7 @@ window.RhAsisCasc = {
                 if (response.ok) {
                     imageBuffer = await response.arrayBuffer();
                 }
-            } catch (err) {}
+            } catch (err) { }
 
             const mapearRegistros = (lista) => {
                 return lista.map(r => {
@@ -775,7 +791,7 @@ window.RhAsisCasc = {
                 });
             };
 
-            let gruposAProcesar = {};
+            const gruposAProcesar = {};
             if (!numEmpFiltro) {
                 registrosAExportar.forEach(row => {
                     const empId = String(row[1] || "S_N").trim();
@@ -798,7 +814,7 @@ window.RhAsisCasc = {
             for (const key of chavesGrupos) {
                 const filasGrupo = gruposAProcesar[key];
                 const rowsMapeadas = mapearRegistros(filasGrupo);
-                let etiquetaEmp = numEmpFiltro ? numEmpFiltro : key.replace(/^Emp_/, '');
+                const etiquetaEmp = numEmpFiltro ? numEmpFiltro : key.replace(/^Emp_/, '');
 
                 // LECTURA DIRECTA DEL NOMBRE DESDE LA BASE DE DATOS (Columna 12)
                 let nombreEmpleadoEncontrado = "";
@@ -811,11 +827,11 @@ window.RhAsisCasc = {
                     }
                 }
 
-                const textoIncidencias = nombreEmpleadoEncontrado 
+                const textoIncidencias = nombreEmpleadoEncontrado
                     ? `INCIDENCIAS DEL EMPLEADO: ${etiquetaEmp} - ${nombreEmpleadoEncontrado.toUpperCase()}`
                     : `INCIDENCIAS DEL EMPLEADO: ${etiquetaEmp}`;
 
-                const nombrePestana = `${etiquetaEmp}`.replace(/[*?/\\[]]/g, '').substring(0, 31);
+                const nombrePestana = `${etiquetaEmp}`.replace(/[*?/\\[\]]/g, '').substring(0, 31);
 
                 const ws = wb.addWorksheet(nombrePestana);
                 ws.views = [{ showGridLines: false }];
@@ -859,7 +875,7 @@ window.RhAsisCasc = {
 
                 const headerRowIndex = 7;
                 ws.getRow(headerRowIndex).values = RhAsisCasc.rawHeaderGlobal;
-                
+
                 ws.getRow(headerRowIndex).eachCell((cell) => {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'D9D9D9' } };
                     cell.font = { name: 'Arial', sz: 9, bold: true, color: { argb: '000000' } };
@@ -935,5 +951,5 @@ window.RhAsisCasc = {
                 exportText.innerText = "Exportar Información";
             }
         }
-    },
+    }
 };
