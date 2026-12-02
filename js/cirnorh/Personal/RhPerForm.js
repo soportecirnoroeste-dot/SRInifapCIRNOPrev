@@ -12,7 +12,9 @@ async function mostrarFormularioNuevoPersonal() {
         form.reset();
         delete form.dataset.modoEdicion;
         if (!window._catRegs || window._catRegs.length === 0) {
-            await cargarCatalogosSheets(true);
+            await cargarCatalogosSheets(false);
+        } else {
+            pintarSelectsCatalogos();
         }
 
         if (typeof poblarSelectoresCascada === 'function') {
@@ -85,7 +87,12 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
         return;
     }
 
-    await cargarCatalogosSheets(true);
+    // Solo carga catálogos si aún no están en memoria o sessionStorage
+    if (!window._catRegs || window._catRegs.length === 0) {
+        await cargarCatalogosSheets(false);
+    } else {
+        pintarSelectsCatalogos();
+    }
 
     const form = document.getElementById('form-nuevo-personal');
     const formContainer = document.getElementById('contenedor-formulario-personal');
@@ -126,28 +133,26 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
         form.elements['SRIPerCd'].value = limpiarValor(emp.SRIPerCd || emp.SRIEmpCd);
         form.elements['SRIPerEdo'].value = limpiarValor(emp.SRIPerEdo || emp.SRIPerEdo);
 
-        setTimeout(() => {
-            const selPto = document.getElementById('select-SRIPtoId');
-            if (selPto && ptoVal) {
-                selPto.value = ptoVal;
-                if (selPto.value !== ptoVal) {
-                    seleccionarOpcionFlexible(selPto, ptoVal);
-                }
+        const selPto = document.getElementById('select-SRIPtoId');
+        if (selPto && ptoVal) {
+            selPto.value = ptoVal;
+            if (selPto.value !== ptoVal) {
+                seleccionarOpcionFlexible(selPto, ptoVal);
             }
+        }
 
-            const selDep = document.getElementById('select-SRIModNomC');
-            if (selDep && depVal) {
-                const matchDep = window._catDepartamentos?.find(d =>
-                    String(d.SRIModNomC || '').trim().toLowerCase() === depVal.toLowerCase() ||
-                    String(d.SRIModNom || '').trim().toLowerCase() === depVal.toLowerCase()
-                );
-                if (matchDep && matchDep.SRIModNomC) {
-                    selDep.value = String(matchDep.SRIModNomC).trim();
-                } else {
-                    selDep.value = depVal;
-                }
+        const selDep = document.getElementById('select-SRIModNomC');
+        if (selDep && depVal) {
+            const matchDep = window._catDepartamentos?.find(d =>
+                String(d.SRIModNomC || '').trim().toLowerCase() === depVal.toLowerCase() ||
+                String(d.SRIModNom || '').trim().toLowerCase() === depVal.toLowerCase()
+            );
+            if (matchDep && matchDep.SRIModNomC) {
+                selDep.value = String(matchDep.SRIModNomC).trim();
+            } else {
+                selDep.value = depVal;
             }
-        }, 150);
+        }
 
         if (titulo) {
             titulo.innerHTML = `Editando empleado: <span class="text-[#249444]">${limpiarValor(empNomReal)}</span>`;
@@ -156,7 +161,6 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
         formContainer.classList.remove('hidden');
         if (gestionContainer) gestionContainer.classList.add('hidden');
         if (listadoContainer) listadoContainer.classList.add('hidden');
-        formContainer.scrollIntoView({ behavior: 'smooth' });
     }
 }
 
