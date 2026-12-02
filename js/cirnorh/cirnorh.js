@@ -12,20 +12,47 @@ window.manejarAccionSeccionCirnorh = function (idOpt) {
 // ==========================================
 // CARGA Y PERSISTENCIA INTELIGENTE (SQL + LOCALSTORAGE)
 // ==========================================
-async function cargarDatosDelSistema() {
+async function cargarDatosDelSistema(forzarRed = false) {
+    if (!forzarRed && Array.isArray(window.allSubModulosData) && window.allSubModulosData.length > 0) {
+        return {
+            success: true,
+            submodulos: window.allSubModulosData
+        };
+    }
+
+    try {
+        const cacheLocal = localStorage.getItem('sistema_cache_datos');
+        if (!forzarRed && cacheLocal) {
+            const datosParseados = JSON.parse(cacheLocal);
+            const listaSubmodulos = datosParseados.submodulos || datosParseados.departamentos || datosParseados.data || [];
+            if (Array.isArray(listaSubmodulos) && listaSubmodulos.length > 0) {
+                window.datosSession = datosParseados;
+                window.datosSistema = {
+                    success: true,
+                    submodulos: listaSubmodulos
+                };
+                window.allSubModulosData = listaSubmodulos;
+                if (Array.isArray(datosParseados.departamentos) && datosParseados.departamentos.length > 0) {
+                    window.allModulosData = datosParseados.departamentos;
+                }
+                return window.datosSistema;
+            }
+        }
+    } catch (err) {
+        console.warn("⚠️ No se pudo leer la caché local:", err);
+    }
+
     try {
         let respuesta = null;
 
-        // 1. Intentamos la petición en vivo a SQL Server a través de la API
         if (window.API && typeof window.API.getSistemaDatos === 'function') {
             respuesta = await window.API.getSistemaDatos();
         } else if (typeof window.callAppsScript === 'function') {
             respuesta = await window.callAppsScript('getSistemaDatos');
         }
 
-        // 2. Si SQL responde correctamente, extraemos los departamentos y actualizamos la caché local
-        if (respuesta && (respuesta.success || respuesta.departamentos)) {
-            const listaSubmodulos = respuesta.departamentos || respuesta.submodulos || respuesta.data || [];
+        if (respuesta && (respuesta.success || respuesta.submodulos || respuesta.departamentos)) {
+            const listaSubmodulos = respuesta.submodulos || respuesta.departamentos || respuesta.data || [];
 
             window.datosSession = respuesta;
             window.datosSistema = {
@@ -33,39 +60,21 @@ async function cargarDatosDelSistema() {
                 submodulos: listaSubmodulos
             };
             window.allSubModulosData = listaSubmodulos;
+            if (Array.isArray(respuesta.departamentos) && respuesta.departamentos.length > 0) {
+                window.allModulosData = respuesta.departamentos;
+            }
 
             try {
                 localStorage.setItem('sistema_cache_datos', JSON.stringify(respuesta));
+                localStorage.setItem('sistema_cache_tiempo', String(new Date().getTime()));
             } catch (err) {
                 console.warn("⚠️ No se pudo guardar la caché local:", err);
             }
 
-            console.log("✅ Datos sincronizados desde SQL Server:", window.allSubModulosData.length);
             return window.datosSistema;
         }
     } catch (e) {
-        console.warn("⚠️ La red falló o la petición a SQL no respondió. Intentando recuperar caché local...", e);
-    }
-
-    // 3. PLAN DE RESPALDO: Si SQL falla o no hay red, recuperamos del localStorage si existe
-    try {
-        const cacheLocal = localStorage.getItem('sistema_cache_datos');
-        if (cacheLocal) {
-            const datosParseados = JSON.parse(cacheLocal);
-            const listaSubmodulos = datosParseados.departamentos || datosParseados.submodulos || datosParseados.data || [];
-
-            window.datosSession = datosParseados;
-            window.datosSistema = {
-                success: true,
-                submodulos: listaSubmodulos
-            };
-            window.allSubModulosData = listaSubmodulos;
-
-            console.log("📦 Datos recuperados exitosamente desde la caché local (localStorage):", window.allSubModulosData.length);
-            return window.datosSistema;
-        }
-    } catch (err) {
-        console.error("❌ Error al leer la caché local:", err);
+        console.warn("⚠️ La red falló o la petición a SQL no respondió.", e);
     }
 
     return { success: false, submodulos: [] };
@@ -98,10 +107,9 @@ function obtenerContenedor() {
 }
 
 function manejarAccionSeccionRh(idOpt) {
-    // 🟢 Guardamos el identificador del submódulo en localStorage y sessionStorage de forma limpia
     if (idOpt) {
-        localStorage.setItem('submoduloActivoId', idOpt);
-        sessionStorage.setItem('submoduloActivoId', idOpt);
+        localStorage.setItem('submoduloActivoId', String(idOpt));
+        sessionStorage.setItem('submoduloActivoId', String(idOpt));
     }
 
     if (typeof window.manejarAccionSeccionGenerica === 'function') {
@@ -112,7 +120,7 @@ function manejarAccionSeccionRh(idOpt) {
         const nuevaUrl = `main.html?depto=${deptoActual}&seccion=${idOpt}`;
 
         window.history.pushState({ seccion: idOpt }, '', nuevaUrl);
-        sessionStorage.setItem(`submodulo_activo_${deptoActual}`, idOpt);
+        sessionStorage.setItem(`submodulo_activo_${deptoActual}`, String(idOpt));
         ejecutarCargaSeccionRh(idOpt);
     }
 }
@@ -120,12 +128,16 @@ function manejarAccionSeccionRh(idOpt) {
 function ejecutarCargaSeccionRh(idOpt) {
     const configDepto = window.cirnorhConfig;
     const opciones = configDepto.options || [];
-    let optEncontrada = opciones.find(o => o.id === String(idOpt));
+    let optEncontrada = opciones.find(o => String(o.id) === String(idOpt));
 
     if (!optEncontrada && window.allSubModulosData && Array.isArray(window.allSubModulosData)) {
-        const subModEncontrado = window.allSubModulosData.find(s => String(s.id || s.clave || s.seccion) === String(idOpt));
+        const subModEncontrado = window.allSubModulosData.find(s =>
+            String(s.SRISubMId ?? s.id ?? s.clave ?? s.seccion) === String(idOpt)
+        );
         if (subModEncontrado) {
-            optEncontrada = { title: subModEncontrado.nombre || subModEncontrado.titulo || subModEncontrado.descripcion };
+            optEncontrada = {
+                title: subModEncontrado.SRISubMDes || subModEncontrado.SRIModNom || subModEncontrado.nombre || subModEncontrado.titulo || subModEncontrado.descripcion
+            };
         }
     }
 
@@ -149,19 +161,19 @@ function ejecutarCargaSeccionRh(idOpt) {
         } else {
             renderizarVistaModuloRh(idOpt, tituloFinal);
         }
-    }
-    else if (idMinus.includes('asistencia') || idMinus.includes('asis') || idMinus === 'biometrico' || idMinus === '2' || tituloFinal.toLowerCase().includes('asistencia')) {
+    } else if (idMinus.includes('asistencia') || idMinus.includes('asis') || idMinus === 'biometrico' || idMinus === '2' || tituloFinal.toLowerCase().includes('asistencia')) {
         cargarAsistenciaRh();
-    }
-    else {
+    } else {
         renderizarVistaModuloRh(idOpt, tituloFinal);
     }
 }
 
 function cargarAsistenciaRh() {
     const urlActual = new URL(window.location);
-    urlActual.searchParams.set('seccion', 'asistencia');
-    window.history.pushState({ seccion: 'asistencia' }, '', urlActual);
+    if (urlActual.searchParams.get('seccion') !== 'asistencia') {
+        urlActual.searchParams.set('seccion', 'asistencia');
+        window.history.replaceState({ seccion: 'asistencia' }, '', urlActual);
+    }
 
     sessionStorage.setItem('seccion_activa_actual', 'asistencia');
 
@@ -206,7 +218,7 @@ function renderizarVistaModuloRh(idOpt, tituloModulo) {
 }
 
 // ==========================================
-// CONTROLADOR MAESTRO DE NAVEGACIÓN E HISTORIAL (ÚNICO Y LIMPIO)
+// CONTROLADOR MAESTRO DE NAVEGACIÓN E HISTORIAL
 // ==========================================
 async function procesarCargaInicialSeccionRh(event) {
     const urlParams = new URLSearchParams(window.location.search);
@@ -221,7 +233,7 @@ async function procesarCargaInicialSeccionRh(event) {
     }
 
     if (seccion) {
-        sessionStorage.setItem(`submodulo_activo_${depto}`, seccion);
+        sessionStorage.setItem(`submodulo_activo_${depto}`, String(seccion));
         if (typeof window.actualizarBotonRegresar === 'function') {
             window.actualizarBotonRegresar('submodulo', depto);
         }
@@ -252,22 +264,10 @@ window.addEventListener('popstate', (event) => {
     procesarCargaInicialSeccionRh(event);
 });
 
-// Inicialización segura única con reintento automático para la primera carga
-document.addEventListener('DOMContentLoaded', async () => {
-    await cargarDatosDelSistema();
-
-    let intentos = 0;
-    const maxIntentos = 15; // 15 intentos x 100ms = hasta 1.5 segundos de espera inteligente
-
-    const verificarYRenderizar = async () => {
-        const opcionesDinamicas = window.cirnorhConfig.options;
-        if ((opcionesDinamicas && opcionesDinamicas.length > 0) || intentos >= maxIntentos) {
-            await procesarCargaInicialSeccionRh();
-        } else {
-            intentos++;
-            setTimeout(verificarYRenderizar, 100);
-        }
-    };
-
-    verificarYRenderizar();
-});
+// Solo dispara carga inicial propia si cirnorh.js se carga después de DOMContentLoaded
+// y no hay un router externo controlando la carga inicial del departamento
+if (document.readyState !== 'loading' && !window._routerControlaCargaDepto) {
+    (async () => {
+        await cargarDatosDelSistema();
+    })();
+}
