@@ -1,6 +1,8 @@
 // js/cirnorh/asistencia/RhAsisCasc.js
 (function () {
     let _camposCargadosEnSesion = false;
+    let _permisoActualCache = null;
+    let _centroRestringidoActual = "";
 
     document.addEventListener("DOMContentLoaded", function () {
         if (document.getElementById('selectCentroCargaAdmin') && typeof RhAsisCasc.cargarCamposPorRegional === "function") {
@@ -52,7 +54,8 @@
             let numEmp = localStorage.getItem('usuario_numemp') ||
                 localStorage.getItem('SRIPerNumE') ||
                 localStorage.getItem('num_emp') ||
-                localStorage.getItem('id_empleado') || "";
+                localStorage.getItem('id_empleado') ||
+                localStorage.getItem('session_noEmp') || "";
 
             if (!numEmp) {
                 const clavesJson = ['usuarioActivo', 'usuario', 'usuarioLogueado', 'sesionActiva', 'SRIEmpleado', 'datosUsuario'];
@@ -61,13 +64,27 @@
                     if (rawObj) {
                         try {
                             const parsed = JSON.parse(rawObj);
-                            numEmp = parsed.SRIPerNumE || parsed.noEmpleado || parsed.numEmp || parsed.id || parsed.empleadoId || "";
+                            numEmp = parsed.SRIPerNumE || parsed.SRIEmpNum || parsed.noEmpleado || parsed.numEmp || parsed.id || parsed.empleadoId || "";
                             if (numEmp) break;
                         } catch (e) { }
                     }
                 }
             }
             return String(numEmp).trim();
+        },
+
+        obtenerCentroUsuarioLogueado: function () {
+            let usuarioActivo = {};
+            try {
+                usuarioActivo = JSON.parse(localStorage.getItem('usuarioActivo') || '{}');
+            } catch (e) { }
+
+            const centro = usuarioActivo.SRICenId ||
+                usuarioActivo.centroId ||
+                localStorage.getItem('centro_activo_actual') ||
+                localStorage.getItem('usuario_centro') || "";
+
+            return String(centro).trim();
         },
 
         obtenerPermisoUsuarioDinamico: async function () {
@@ -82,13 +99,17 @@
                 if (mapa && Object.keys(mapa).length > 0 && submoduloActual) {
                     const permLocal = window.AppPermisos.obtenerPermiso(modId, submoduloActual);
                     if (permLocal && Number(permLocal.nivper) > 0) {
-                        return { permiso: parseInt(permLocal.nivper, 10), numEmp };
+                        const niv = parseInt(permLocal.nivper, 10);
+                        _permisoActualCache = niv;
+                        return { permiso: niv, numEmp };
                     }
                 }
             }
 
             const apiCall = window.callAppsScript || window.FetchAPI;
-            const usuarioActivo = JSON.parse(localStorage.getItem('usuarioActivo') || '{}');
+            const usuarioActivo = (() => {
+                try { return JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { return {}; }
+            })();
             const moduloNombreCorto = usuarioActivo.SRIModNomC || configModulo.deptoKey || "";
 
             if (!apiCall || !numEmp) {
@@ -104,7 +125,9 @@
                 });
 
                 if (res && res.success && res.permiso !== undefined) {
-                    return { permiso: parseInt(res.permiso, 10), numEmp };
+                    const niv = parseInt(res.permiso, 10);
+                    _permisoActualCache = niv;
+                    return { permiso: niv, numEmp };
                 }
             } catch (e) {
                 console.error("❌ [DINÁMICO] Error al consultar permisos en:", e);
@@ -114,10 +137,19 @@
         },
 
         obtenerClaveCentroActual: function () {
+            const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 3);
             const selectCentro = document.getElementById('selectCentroCargaAdmin');
-            if (selectCentro && !selectCentro.disabled && selectCentro.value) {
+
+            if (puedeElegirCentro && selectCentro && !selectCentro.disabled && selectCentro.value) {
                 return String(selectCentro.value).trim();
             }
+
+            if (_centroRestringidoActual) {
+                return String(_centroRestringidoActual).trim();
+            }
+
+            const centroUsuario = RhAsisCasc.obtenerCentroUsuarioLogueado();
+            if (centroUsuario) return centroUsuario;
 
             let claveUsuario = localStorage.getItem('centro_activo_actual') ||
                 localStorage.getItem('usuario_centro') ||
@@ -127,6 +159,10 @@
         },
 
         cargarCamposPorRegional: async function (forzarRecarga = false) {
+            if (_permisoActualCache !== null && _permisoActualCache < 3) {
+                return;
+            }
+
             const apiCall = window.callAppsScript || window.FetchAPI;
             const selectElement = document.getElementById('selectCentroCargaAdmin');
 
@@ -173,7 +209,7 @@
                 console.error("❌ Error en petición SQL de campos:", e);
             }
         },
-        
+
         mostrarControlRetardos: function () {
             if (typeof mostrarAlertaSistema === "function") {
                 mostrarAlertaSistema("Módulo de Control de Retardos en preparación.");
@@ -210,11 +246,17 @@
                     }
                 });
             }
+
             const datosPermiso = await RhAsisCasc.obtenerPermisoUsuarioDinamico();
             const permisoUsuario = datosPermiso.permiso;
-            const esAdminGlobal = (permisoUsuario === 4 || permisoUsuario === 5);
+            _permisoActualCache = permisoUsuario;
 
-            const filtroCentroHtml = (permisoUsuario === 4) ? `
+            // Solo Nivel 3 y Nivel 4 (o superior) pueden seleccionar centro
+            const puedeElegirCentro = (permisoUsuario >= 3);
+            const centroUsuario = RhAsisCasc.obtenerCentroUsuarioLogueado();
+            _centroRestringidoActual = !puedeElegirCentro ? centroUsuario : "";
+
+            const filtroCentroHtml = puedeElegirCentro ? `
                 <div class="flex flex-col gap-1">
                     <label for="filtroCentroBio" class="text-[10px] font-bold text-stone-500 uppercase tracking-wider">Centro</label>
                     <input type="text" id="filtroCentroBio" oninput="RhAsisCasc.aplicarFiltrosCombinados()" placeholder="Centro..."
@@ -222,16 +264,16 @@
                 </div>
             ` : '';
 
-            const selectorCentroHtml = `
-                <div class="flex flex-col gap-1">
-                    <label for="selectCentroCargaAdmin" class="text-[10px] font-bold ${esAdminGlobal ? 'text-[#249444]' : 'text-stone-500'} uppercase tracking-wider">
+            const selectorCentroHtml = puedeElegirCentro ? `
+                <div id="contenedorSelectCentro" class="flex flex-col gap-1">
+                    <label for="selectCentroCargaAdmin" class="text-[10px] font-bold text-[#249444] uppercase tracking-wider">
                         Selecciona centro para cargar datos
                     </label>
-                    <select id="selectCentroCargaAdmin" ${!esAdminGlobal ? 'disabled' : ''} class="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs uppercase outline-none focus:ring-2 focus:ring-[#249444] text-stone-700 shadow-xs cursor-pointer h-[34px]">
+                    <select id="selectCentroCargaAdmin" onchange="RhAsisCasc.aplicarFiltrosCombinados()" class="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs uppercase outline-none focus:ring-2 focus:ring-[#249444] text-stone-700 shadow-xs cursor-pointer h-[34px]">
                         <option value="">SELECCIONE UN CENTRO DE TRABAJO...</option>
                     </select>
                 </div>
-            `;
+            ` : `<input type="hidden" id="selectCentroCargaAdmin" value="${centroUsuario}">`;
 
             contenedor.innerHTML = `
                 <div class="space-y-6 animate-fade-in pb-10">
@@ -338,11 +380,11 @@
 
             RhAsisCasc.registrosBiometrico = [];
 
-            // Ejecutar centros y registros en paralelo para reducir el tiempo total
-            await Promise.all([
-                RhAsisCasc.cargarCamposPorRegional(),
-                RhAsisCasc.cargarDatosDesdeSheets()
-            ]);
+            const promesas = [RhAsisCasc.cargarDatosDesdeSheets()];
+            if (puedeElegirCentro) {
+                promesas.push(RhAsisCasc.cargarCamposPorRegional());
+            }
+            await Promise.all(promesas);
         },
 
         manejarCargaYGuardadoAutomatico: async function (input) {
@@ -419,7 +461,7 @@
                 }
 
                 const selectCentro = document.getElementById('selectCentroCargaAdmin');
-                if (selectCentro && selectCentro.selectedIndex >= 0) {
+                if (selectCentro && selectCentro.tagName === 'SELECT' && selectCentro.selectedIndex >= 0) {
                     const textoSeleccionado = selectCentro.options[selectCentro.selectedIndex].text.toLowerCase();
 
                     let nombreCentroLimpio = "";
@@ -560,16 +602,7 @@
                 }
 
                 RhAsisCasc.registrosBiometrico = listaRegistros;
-                window.registrosFiltradosActuales = listaRegistros;
-
-                if (typeof RhAsisCasc.renderGrid === 'function') {
-                    RhAsisCasc.renderGrid(listaRegistros);
-                }
-
-                const contadorEl = document.getElementById('contadorRegistrosBio');
-                if (contadorEl) {
-                    contadorEl.innerText = listaRegistros.length;
-                }
+                RhAsisCasc.aplicarFiltrosCombinados();
 
             } catch (e) {
                 console.error("❌ Error en cargarDatosDesdeSheets:", e);
@@ -696,14 +729,19 @@
             const fechaHasta = document.getElementById('filtroFechaHasta')?.value || "";
             const numEmpFiltro = document.getElementById('filtroNumEmpBio')?.value.toLowerCase().trim() || "";
             const centroFiltro = document.getElementById('filtroCentroBio')?.value.toLowerCase().trim() || "";
+            const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 3);
+            const centroRestringido = (!puedeElegirCentro && _centroRestringidoActual)
+                ? String(_centroRestringidoActual).toLowerCase().trim()
+                : "";
 
             const filtrados = RhAsisCasc.registrosBiometrico.filter(row => {
                 if (!Array.isArray(row)) return false;
-                const centro = String(row[0] || "").toLowerCase();
+                const centro = String(row[0] || "").toLowerCase().trim();
                 const numEmp = String(row[1] || "").toLowerCase();
                 const fechaRegRaw = String(row[6] || "").trim();
                 const fechaRegNorm = RhAsisCasc.normalizarFechaFiltro(fechaRegRaw);
 
+                if (centroRestringido && centro !== centroRestringido) return false;
                 if (centroFiltro && !centro.includes(centroFiltro)) return false;
                 if (numEmpFiltro && !numEmp.includes(numEmpFiltro)) return false;
                 if (fechaDesde && fechaRegNorm < fechaDesde) return false;
@@ -725,13 +763,15 @@
             const exportText = document.getElementById('exportText');
 
             try {
-                const selectCarga = document.getElementById('selectCentroCarga') || document.getElementById('selectCentro') || document.getElementById('filtroCentroBio');
+                const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 3);
+                const selectCarga = document.getElementById('selectCentroCargaAdmin') || document.getElementById('selectCentroCarga') || document.getElementById('selectCentro') || document.getElementById('filtroCentroBio');
                 const inputFiltroTabla = document.getElementById('filtroCentroTabla') || document.getElementById('inputFiltroCentro');
 
                 const valSelectCarga = selectCarga ? selectCarga.value.trim() : "";
                 const valFiltroTabla = inputFiltroTabla ? inputFiltroTabla.value.trim() : "";
 
-                if ((!valSelectCarga || valSelectCarga === "" || valSelectCarga === "0" || valSelectCarga.includes("SELECCIONA")) &&
+                if (puedeElegirCentro &&
+                    (!valSelectCarga || valSelectCarga === "" || valSelectCarga === "0" || valSelectCarga.toUpperCase().includes("SELECCIONA")) &&
                     (!valFiltroTabla || valFiltroTabla === "")) {
                     mostrarAlertaSistema("⚠️ Debe seleccionar obligatoriamente un Centro de trabajo para poder exportar la información.");
                     return;
@@ -752,7 +792,7 @@
                     centroRealDelGrid = String(rawCentro).split('-')[0].trim();
                 }
 
-                const centroFinalArchivo = centroRealDelGrid || valSelectCarga || valFiltroTabla;
+                const centroFinalArchivo = centroRealDelGrid || valSelectCarga || valFiltroTabla || _centroRestringidoActual || "Gen";
 
                 if (typeof ExcelJS === 'undefined') {
                     mostrarAlertaSistema("❌ Error: La librería ExcelJS no está cargada en el HTML.");
