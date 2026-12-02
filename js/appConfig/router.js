@@ -68,14 +68,12 @@
 
     localStorage.setItem('depto_activo_actual', nombreCortoUrl);
 
-    // Si la URL trae una sección, la respaldamos en sessionStorage; si no, intentamos recuperarla
     if (seccionUrl) {
         sessionStorage.setItem('seccion_activa_actual', seccionUrl);
     } else {
         seccionUrl = (sessionStorage.getItem('seccion_activa_actual') || '').toLowerCase().trim();
     }
 
-    // 1. Obtener el nombre oficial y clave del departamento desde caché o mapa conocido
     let nombreOficialDep = nombreCortoUrl;
     let claveDepResuelta = '';
 
@@ -120,14 +118,34 @@
         headerDeptoTitleInicial.textContent = `SISTEMA REGIONAL INTERNO / ${nombreOficialDep.toUpperCase()}`;
     }
 
-    function validarPermisoSeccionRouter(deptoCfg, seccionId, tituloSeccion) {
+    async function asegurarPermisosListosEnRouter() {
+        const mapaActual = (window.AppPermisos && typeof window.AppPermisos.obtenerMapa === 'function')
+            ? window.AppPermisos.obtenerMapa()
+            : (window.userPermisosCache || {});
+
+        if (mapaActual && typeof mapaActual === 'object' && Object.keys(mapaActual).length > 0) {
+            return mapaActual;
+        }
+
+        if (window.SistemaGlobal && typeof window.SistemaGlobal.inicializarMain === 'function') {
+            await window.SistemaGlobal.inicializarMain();
+        }
+
+        const mapaPost = (window.AppPermisos && typeof window.AppPermisos.obtenerMapa === 'function')
+            ? window.AppPermisos.obtenerMapa()
+            : (window.userPermisosCache || {});
+
+        return mapaPost || {};
+    }
+
+    function validarPermisoSeccionRouter(deptoCfg, seccionId, tituloSeccion, mapaResuelto) {
         if (!window.AppPermisos || typeof window.AppPermisos.puedeVerSubmodulo !== 'function') {
             return true;
         }
         const depClave = String(deptoCfg?.claveDep || claveDepResuelta || '').trim();
         if (!depClave) return true;
 
-        const mapa = typeof window.AppPermisos.obtenerMapa === 'function' ? window.AppPermisos.obtenerMapa() : {};
+        const mapa = mapaResuelto || (typeof window.AppPermisos.obtenerMapa === 'function' ? window.AppPermisos.obtenerMapa() : {});
         if (!mapa || Object.keys(mapa).length === 0) {
             return false;
         }
@@ -136,7 +154,6 @@
             return true;
         }
 
-        // Si se pasó el título o alias de la sección y coincide con alguna opción ya permitida en deptoCfg.options
         const opcionesPermitidas = Array.isArray(deptoCfg?.options) ? deptoCfg.options : [];
         return opcionesPermitidas.some(opt =>
             String(opt.id).toLowerCase().trim() === seccionId ||
@@ -145,10 +162,10 @@
         );
     }
 
-    // 2. Cargar dinámicamente el script del departamento
     const script = document.createElement('script');
     script.src = `js/${nombreCortoUrl}/${nombreCortoUrl}.js`;
-    script.onload = () => {
+    script.onload = async () => {
+        const mapaResuelto = await asegurarPermisosListosEnRouter();
         pintarRegionalEnHeaderMain();
         let deptoData = null;
 
@@ -175,7 +192,6 @@
             if (!contenedorApp) return;
 
             if (seccionUrl) {
-                // Buscamos la sección comparando contra las opciones ya filtradas por permisos
                 const opcionEncontrada = deptoData.options.find(opt =>
                     String(opt.id).toLowerCase().trim() === seccionUrl ||
                     String(opt.title).toLowerCase().trim() === seccionUrl ||
@@ -184,7 +200,7 @@
 
                 const tituloSeccion = opcionEncontrada ? String(opcionEncontrada.title).toLowerCase().trim() : '';
 
-                if (!validarPermisoSeccionRouter(deptoData, seccionUrl, tituloSeccion)) {
+                if (!validarPermisoSeccionRouter(deptoData, seccionUrl, tituloSeccion, mapaResuelto)) {
                     sessionStorage.removeItem('seccion_activa_actual');
                     contenedorApp.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
                     if (typeof window.actualizarBotonRegresar === 'function') {
@@ -232,7 +248,6 @@
                     window.restaurarMenuDepto(nombreCortoUrl);
                 }
             } else {
-                // Sin sección activa, mostramos el menú de tarjetas filtrado por permisos
                 window.restaurarMenuDepto(nombreCortoUrl);
             }
         } else {
@@ -249,7 +264,6 @@
     document.head.appendChild(script);
 })();
 
-// Función global para redibujar el menú principal (tarjetas) de cualquier depto
 window.restaurarMenuDepto = function (nombreCortoUrl) {
     if (!nombreCortoUrl) {
         nombreCortoUrl = localStorage.getItem('depto_activo_actual') || '';
