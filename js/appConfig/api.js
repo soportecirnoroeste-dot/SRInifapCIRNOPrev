@@ -8,60 +8,32 @@
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbylGqLUoXKuvvECfXPMxR4kszlDSsB2m65sQQRIaypnm-0C4CSBdQHT207vNQJtAzUj0Q/exec";
 
 /**
- * Obtiene el número de empleado de la sesión activa desde storage
+ * Obtiene el número de empleado de la sesión activa (session_noEmp / usuarioActivo)
  */
 function obtenerEmpSesionActual() {
-    const fuentes = [sessionStorage, localStorage];
-    const clavesObjeto = [
-        "usuarioSesion",
-        "sesionUsuario",
-        "sesion",
-        "usuario",
-        "user",
-        "datosUsuario",
-        "sriUsuario",
-        "sriSesion"
-    ];
-    const clavesDirectas = [
-        "SRIEmpNum",
-        "noEmpleado",
-        "numEmp",
-        "usuarioEmpNum",
-        "idEmpleado"
-    ];
+    const storages = [sessionStorage, localStorage];
 
-    for (const storage of fuentes) {
-        if (!storage) continue;
+    for (const st of storages) {
+        if (!st) continue;
 
-        for (const clave of clavesObjeto) {
-            const raw = storage.getItem(clave);
-            if (!raw) continue;
-            try {
-                const obj = JSON.parse(raw);
-                const candidato =
-                    obj?.SRIEmpNum ||
-                    obj?.noEmpleado ||
-                    obj?.numEmp ||
-                    obj?.empNum ||
-                    obj?.usuario?.SRIEmpNum ||
-                    obj?.usuario?.noEmpleado;
-                if (candidato) return String(candidato).trim();
-            } catch (_) {
-                // Si no es JSON, revisar si es un número directo
-                if (/^\d+$/.test(String(raw).trim())) {
-                    return String(raw).trim();
-                }
-            }
+        // 1. Revisar llave directa session_noEmp
+        const noEmpDirecto = st.getItem("session_noEmp");
+        if (noEmpDirecto && /^\d+$/.test(String(noEmpDirecto).trim())) {
+            return String(noEmpDirecto).trim();
         }
 
-        for (const clave of clavesDirectas) {
-            const val = storage.getItem(clave);
-            if (val && String(val).trim()) {
-                return String(val).trim();
-            }
+        // 2. Revisar objeto usuarioActivo
+        const rawActivo = st.getItem("usuarioActivo");
+        if (rawActivo) {
+            try {
+                const obj = JSON.parse(rawActivo);
+                const cand = obj?.SRIEmpNum || obj?.noEmpleado || obj?.numEmp;
+                if (cand && /^\d+$/.test(String(cand).trim())) {
+                    return String(cand).trim();
+                }
+            } catch (_) {}
         }
     }
-
     return "";
 }
 
@@ -79,9 +51,9 @@ async function callAppsScript(action, payload = {}) {
 
         const response = await fetch(APPS_SCRIPT_URL, {
             method: "POST",
-            mode: "cors", // Importante para permitir peticiones cross-origin
+            mode: "cors",
             headers: {
-                "Content-Type": "text/plain;charset=utf-8" // Usar text/plain evita bloqueos de preflight CORS en Apps Script
+                "Content-Type": "text/plain;charset=utf-8"
             },
             body: JSON.stringify(bodyFinal)
         });
@@ -109,27 +81,15 @@ async function callAppsScript(action, payload = {}) {
  */
 
 const API = {
-    /**
-     * Verificar estado del sistema
-     */
     async checkHealth() {
         return await callAppsScript("health");
     },
-
-    /**
-     * Obtener los datos del sistema (módulos, regiones, sitios, etc.)
-     */
     async getSistemaDatos() {
         return await callAppsScript("getSistemaDatos");
     },
-
-    /**
-     * Ejemplo de función para el login de usuarios
-     */
     async login(usuario, password) {
         return await callAppsScript("login", { usuario, password });
     }
 };
 
-// Exportar o hacer global para usarlo en tus otros scripts del frontend
 window.API = API;
