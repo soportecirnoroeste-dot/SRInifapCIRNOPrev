@@ -18,6 +18,16 @@
             "Retardo Men.", "Retardo Med.", "Retardo May.", "Falta"
         ],
 
+        normalizarIdCentro: function (valor) {
+            if (valor === null || valor === undefined) return "";
+            const str = String(valor).trim();
+            if (!str) return "";
+            const parteId = str.split('-')[0].trim();
+            const num = parseInt(parteId, 10);
+            if (!isNaN(num) && num > 0) return String(num);
+            return parteId.toLowerCase();
+        },
+
         extraerHoraLegible: function (valor, esRegistroCompleto = false) {
             if (!valor) return "";
             let strVal = String(valor).trim();
@@ -76,15 +86,39 @@
         obtenerCentroUsuarioLogueado: function () {
             let usuarioActivo = {};
             try {
-                usuarioActivo = JSON.parse(localStorage.getItem('usuarioActivo') || '{}');
+                usuarioActivo = JSON.parse(localStorage.getItem('usuarioActivo') || sessionStorage.getItem('usuarioActivo') || '{}');
             } catch (e) { }
 
-            const centro = usuarioActivo.SRICenId ||
-                usuarioActivo.centroId ||
-                localStorage.getItem('centro_activo_actual') ||
-                localStorage.getItem('usuario_centro') || "";
+            const candidatos = [
+                usuarioActivo.SRICenId,
+                usuarioActivo.centroId,
+                usuarioActivo.CenId,
+                localStorage.getItem('centro_activo_actual'),
+                localStorage.getItem('usuario_centro'),
+                usuarioActivo.centro,
+                usuarioActivo.SRICenNom
+            ];
 
-            return String(centro).trim();
+            for (let i = 0; i < candidatos.length; i++) {
+                const idNorm = RhAsisCasc.normalizarIdCentro(candidatos[i]);
+                if (idNorm) return idNorm;
+            }
+
+            // Respaldo: buscar al empleado logueado en la caché del sistema si existe
+            try {
+                const numEmp = RhAsisCasc.obtenerNumEmpleadoLogueado();
+                const cacheRaw = localStorage.getItem('sistema_cache_datos');
+                if (numEmp && cacheRaw) {
+                    const cache = JSON.parse(cacheRaw);
+                    const listaPersonal = cache.personal || (cache.datos && cache.datos.personal) || [];
+                    const emp = listaPersonal.find(p => String(p.SRIEmpNum || p.noEmpleado || '').trim() === numEmp);
+                    if (emp && emp.SRICenId) {
+                        return RhAsisCasc.normalizarIdCentro(emp.SRICenId);
+                    }
+                }
+            } catch (e) { }
+
+            return "";
         },
 
         obtenerPermisoUsuarioDinamico: async function () {
@@ -93,7 +127,6 @@
             const modId = String(configModulo.claveDep || "5").trim();
             const submoduloActual = localStorage.getItem('submoduloActivoId') || new URLSearchParams(window.location.search).get('seccion') || "";
 
-            // Si ya existe en AppPermisos en memoria/storage, úsalo de inmediato sin esperar red
             if (window.AppPermisos && typeof window.AppPermisos.obtenerPermiso === "function") {
                 const mapa = typeof window.AppPermisos.obtenerMapa === "function" ? window.AppPermisos.obtenerMapa() : {};
                 if (mapa && Object.keys(mapa).length > 0 && submoduloActual) {
@@ -141,21 +174,17 @@
             const selectCentro = document.getElementById('selectCentroCargaAdmin');
 
             if (puedeElegirCentro && selectCentro && !selectCentro.disabled && selectCentro.value) {
-                return String(selectCentro.value).trim();
+                return RhAsisCasc.normalizarIdCentro(selectCentro.value);
             }
 
             if (_centroRestringidoActual) {
-                return String(_centroRestringidoActual).trim();
+                return RhAsisCasc.normalizarIdCentro(_centroRestringidoActual);
             }
 
             const centroUsuario = RhAsisCasc.obtenerCentroUsuarioLogueado();
             if (centroUsuario) return centroUsuario;
 
-            let claveUsuario = localStorage.getItem('centro_activo_actual') ||
-                localStorage.getItem('usuario_centro') ||
-                localStorage.getItem('depto_activo_actual') || "";
-
-            return String(claveUsuario).trim();
+            return "";
         },
 
         cargarCamposPorRegional: async function (forzarRecarga = false) {
@@ -731,18 +760,19 @@
             const centroFiltro = document.getElementById('filtroCentroBio')?.value.toLowerCase().trim() || "";
             const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 3);
             const centroRestringido = (!puedeElegirCentro && _centroRestringidoActual)
-                ? String(_centroRestringidoActual).toLowerCase().trim()
+                ? RhAsisCasc.normalizarIdCentro(_centroRestringidoActual)
                 : "";
 
             const filtrados = RhAsisCasc.registrosBiometrico.filter(row => {
                 if (!Array.isArray(row)) return false;
-                const centro = String(row[0] || "").toLowerCase().trim();
+                const centroRaw = String(row[0] || "").trim();
+                const centroIdNorm = RhAsisCasc.normalizarIdCentro(centroRaw);
                 const numEmp = String(row[1] || "").toLowerCase();
                 const fechaRegRaw = String(row[6] || "").trim();
                 const fechaRegNorm = RhAsisCasc.normalizarFechaFiltro(fechaRegRaw);
 
-                if (centroRestringido && centro !== centroRestringido) return false;
-                if (centroFiltro && !centro.includes(centroFiltro)) return false;
+                if (centroRestringido && centroIdNorm !== centroRestringido) return false;
+                if (centroFiltro && !centroRaw.toLowerCase().includes(centroFiltro)) return false;
                 if (numEmpFiltro && !numEmp.includes(numEmpFiltro)) return false;
                 if (fechaDesde && fechaRegNorm < fechaDesde) return false;
                 if (fechaHasta && fechaRegNorm > fechaHasta) return false;
