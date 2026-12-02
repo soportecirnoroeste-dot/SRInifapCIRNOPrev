@@ -1,6 +1,5 @@
 // js/cirnorh/RhPerCore.js
 
-// Variables globales de caché y mapas
 window._catRegsCache = null;
 window._catCentrosCache = null;
 window._catSitiosCache = null;
@@ -25,6 +24,26 @@ function extraerClave(val) {
     const str = String(val).trim();
     if (str.includes(' - ')) return str.split(' - ')[0].trim();
     return str;
+}
+
+function hidratarCatalogosDesdeStorage() {
+    if (window._catRegs && window._catRegs.length > 0) return true;
+    try {
+        const raw = sessionStorage.getItem('sistema_cache_datos') || localStorage.getItem('sistema_cache_datos');
+        if (!raw) return false;
+        const cache = JSON.parse(raw);
+        if (!cache || typeof cache !== 'object') return false;
+
+        window._catRegs = cache.regionales || cache.regiones || [];
+        window._catCentros = cache.campos || cache.centros || [];
+        window._catSitios = cache.sitios || [];
+        window._catDepartamentos = cache.departamentos || cache.deptos || [];
+        window._catPuestos = cache.puestos || cache.catPuestos || cache.puesto || [];
+
+        return Array.isArray(window._catRegs) && window._catRegs.length > 0;
+    } catch (e) {
+        return false;
+    }
 }
 
 function obtenerUsuarioSesion() {
@@ -218,7 +237,6 @@ function cargarPersonalRh(cargarLista = true) {
     }
 }
 
-// 🟢 ORDEN CORREGIDO: Catálogos primero, luego personal
 async function cargarDatosGenerales(forzarRecarga = false) {
     if (forzarRecarga) {
         window._catRegsCache = null;
@@ -228,21 +246,32 @@ async function cargarDatosGenerales(forzarRecarga = false) {
         window._mapCentrosCache = null;
         window._mapPuestosCache = null;
         window._mapDeptosCache = null;
+        window._catRegs = null;
+        window._catCentros = null;
+        window._catSitios = null;
         window._catPuestos = null;
         window._catDepartamentos = null;
         window._empleadosCache = [];
     }
 
     const tbody = document.getElementById('tabla-personal-body');
-    if (tbody && window._empleadosCache.length === 0) {
+    if (tbody && (!window._empleadosCache || window._empleadosCache.length === 0)) {
         tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-stone-400 italic">Sincronizando datos...</td></tr>`;
     }
 
-    await cargarCatalogosSheets(forzarRecarga);
-    await cargarDatosPersonalSheets(forzarRecarga);
+    // Ejecuta catálogos y personal en paralelo si hay que pedirlos al servidor
+    await Promise.all([
+        cargarCatalogosSheets(forzarRecarga),
+        cargarDatosPersonalSheets(forzarRecarga)
+    ]);
 }
 
 async function cargarCatalogosSheets(forzar = false) {
+    if (!forzar && hidratarCatalogosDesdeStorage()) {
+        pintarSelectsCatalogos();
+        return;
+    }
+
     if (forzar || !window._catRegs || window._catRegs.length === 0) {
         try {
             const data = await callAppsScript('obtenerDatosSistema', {});
@@ -252,6 +281,10 @@ async function cargarCatalogosSheets(forzar = false) {
                 window._catSitios = data.sitios || [];
                 window._catDepartamentos = data.departamentos || data.deptos || [];
                 window._catPuestos = data.puestos || data.catPuestos || data.puesto || [];
+                window._mapRegsCache = null;
+                window._mapCentrosCache = null;
+                window._mapPuestosCache = null;
+                window._mapDeptosCache = null;
             }
         } catch (e) {
             console.error("Error al cargar catálogos:", e);
@@ -264,7 +297,7 @@ async function cargarDatosPersonalSheets(forzar = false) {
     const tbody = document.getElementById('tabla-personal-body');
     if (!tbody) return;
 
-    if (!forzar && window._empleadosCache.length > 0) {
+    if (!forzar && window._empleadosCache && window._empleadosCache.length > 0) {
         aplicarFiltroYRenderizar(window._empleadosCache);
         return;
     }
@@ -472,97 +505,6 @@ function renderizarTablaPersonal(registros) {
         `;
     }).join('');
 }
-
-window.mostrarFormularioNuevoPersonal = function () {
-    const formContainer = document.getElementById('contenedor-formulario-personal');
-    const gestionContainer = document.getElementById('contenedor-gestion-personal');
-    const listadoContainer = document.getElementById('contenedor-listado-personal');
-    const form = document.getElementById('form-nuevo-personal');
-    const titulo = document.getElementById('titulo-formulario');
-    const inputNumEmp = document.getElementById('input-SRIPerNumE');
-
-    if (form) {
-        form.reset();
-        delete form.dataset.modoEdicion;
-    }
-    if (inputNumEmp) inputNumEmp.readOnly = false;
-    if (titulo) titulo.textContent = "Capturar Nuevo Empleado";
-
-    pintarSelectsCatalogos();
-    if (typeof poblarSelectoresCascada === 'function') {
-        poblarSelectoresCascada('', '', '', '');
-    }
-
-    if (formContainer) formContainer.classList.remove('hidden');
-    if (gestionContainer) gestionContainer.classList.add('hidden');
-    if (listadoContainer) listadoContainer.classList.add('hidden');
-};
-
-window.seleccionarEmpleadoParaEditar = function (noEmp) {
-    const idBuscado = String(noEmp || '').trim();
-    if (!idBuscado || !Array.isArray(window._empleadosCache)) return;
-
-    const emp = window._empleadosCache.find(r =>
-        matchClave(r.SRIEmpNum || r.SRIPerNumE, idBuscado)
-    );
-    if (!emp) return;
-
-    const formContainer = document.getElementById('contenedor-formulario-personal');
-    const gestionContainer = document.getElementById('contenedor-gestion-personal');
-    const listadoContainer = document.getElementById('contenedor-listado-personal');
-    const form = document.getElementById('form-nuevo-personal');
-    const titulo = document.getElementById('titulo-formulario');
-    const inputNumEmp = document.getElementById('input-SRIPerNumE');
-
-    pintarSelectsCatalogos();
-
-    if (form) {
-        form.reset();
-        form.dataset.modoEdicion = "true";
-
-        const setVal = (name, val) => {
-            const el = form.querySelector(`[name="${name}"]`);
-            if (el) el.value = val !== undefined && val !== null ? String(val).trim() : '';
-        };
-
-        const empNumReal = emp.SRIEmpNum || emp.SRIPerNumE || idBuscado;
-        setVal('SRIPerNumE', empNumReal);
-        setVal('SRIPerNomE', emp.SRIEmpNom || emp.SRIPerNomE || '');
-        setVal('SRIPerNExt', emp.SRIEmpNExt || emp.SRIPerNExt || '');
-        setVal('SRIPerNCel', emp.SRIEmpNCel || emp.SRIPerNCel || '');
-        setVal('SRIPerEsco', emp.SRIEmpEsco || emp.SRIPerEsco || '');
-        setVal('SRIPerDir', emp.SRIEmpDir || emp.SRIPerDir || '');
-        setVal('SRIPerCP', emp.SRIEmpCP || emp.SRIPerCP || '');
-        setVal('SRIPerEml', emp.SRIEmpEml || emp.SRIPerEml || '');
-        setVal('SRIPerRFC', emp.SRIEmpRFC || emp.SRIPerRFC || '');
-        setVal('SRIPerCd', emp.SRIEmpCd || emp.SRIPerCd || '');
-        setVal('SRIPerEdo', emp.SRIEmpEdo || emp.SRIPerEdo || '');
-
-        if (typeof poblarSelectoresCascada === 'function') {
-            poblarSelectoresCascada(
-                emp.SRIRegId || '',
-                emp.SRICenId || '',
-                emp.SRISitId || '',
-                emp.SRIModNomC || ''
-            );
-        }
-
-        const selPuesto = document.getElementById('select-SRIPtoId');
-        if (selPuesto && emp.SRIPtoId) {
-            selPuesto.value = String(emp.SRIPtoId).trim();
-        }
-    }
-
-    if (inputNumEmp) inputNumEmp.readOnly = true;
-    if (titulo) {
-        const nomDisplay = emp.SRIEmpNom || emp.SRIPerNomE || '';
-        titulo.textContent = `Editando Empleado: ${emp.SRIEmpNum || idBuscado} - ${nomDisplay}`;
-    }
-
-    if (formContainer) formContainer.classList.remove('hidden');
-    if (gestionContainer) gestionContainer.classList.add('hidden');
-    if (listadoContainer) listadoContainer.classList.add('hidden');
-};
 
 function cancelarEdicionPersonal() {
     const formContainer = document.getElementById('contenedor-formulario-personal');
