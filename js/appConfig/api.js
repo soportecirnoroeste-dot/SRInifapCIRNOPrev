@@ -1,7 +1,6 @@
 /**
  * ============================================================================
  * api.js - Cliente Frontend para conectar con Google Apps Script
- * URL del Web App: https://script.google.com/macros/s/AKfycbylGqLUoXKuvvECfXPMxR4kszlDSsB2m65sQQRIaypnm-0C4CSBdQHT207vNQJtAzUj0Q/exec
  * ============================================================================
  */
 
@@ -16,13 +15,11 @@ function obtenerEmpSesionActual() {
     for (const st of storages) {
         if (!st) continue;
 
-        // 1. Revisar llave directa session_noEmp
         const noEmpDirecto = st.getItem("session_noEmp");
         if (noEmpDirecto && /^\d+$/.test(String(noEmpDirecto).trim())) {
             return String(noEmpDirecto).trim();
         }
 
-        // 2. Revisar objeto usuarioActivo
         const rawActivo = st.getItem("usuarioActivo");
         if (rawActivo) {
             try {
@@ -43,10 +40,16 @@ function obtenerEmpSesionActual() {
 async function callAppsScript(action, payload = {}) {
     try {
         const empSesion = obtenerEmpSesionActual();
+        const datosPayload = (payload && typeof payload === "object") ? payload : {};
+
         const bodyFinal = {
             action,
-            ...(empSesion ? { empAutor: empSesion, noEmpleadoSesion: empSesion } : {}),
-            ...payload
+            ...(empSesion ? {
+                empAutor: empSesion,
+                noEmpleadoSesion: empSesion,
+                usuario: datosPayload.usuario || empSesion
+            } : {}),
+            ...datosPayload
         };
 
         const response = await fetch(APPS_SCRIPT_URL, {
@@ -84,8 +87,8 @@ const API = {
     async checkHealth() {
         return await callAppsScript("health");
     },
-    async getSistemaDatos() {
-        return await callAppsScript("getSistemaDatos");
+    async getSistemaDatos(extra = {}) {
+        return await callAppsScript("getSistemaDatos", extra);
     },
     async login(usuario, password) {
         return await callAppsScript("login", { usuario, password });
