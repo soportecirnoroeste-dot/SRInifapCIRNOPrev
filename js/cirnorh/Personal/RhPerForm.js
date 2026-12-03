@@ -1,6 +1,14 @@
 // js/cirnorh/personal_form.js
 
 async function mostrarFormularioNuevoPersonal() {
+    const perm = typeof obtenerPermisoSubmoduloRhPersonal_ === 'function'
+        ? obtenerPermisoSubmoduloRhPersonal_()
+        : { agregar: true };
+    if (!perm.agregar) {
+        mostrarAlertaSistema("No tienes permiso para dar de alta nuevo personal.");
+        return;
+    }
+
     const formContainer = document.getElementById('contenedor-formulario-personal');
     const gestionContainer = document.getElementById('contenedor-gestion-personal');
     const listadoContainer = document.getElementById('contenedor-listado-personal');
@@ -17,8 +25,11 @@ async function mostrarFormularioNuevoPersonal() {
             pintarSelectsCatalogos();
         }
 
+        const usr = typeof obtenerUsuarioSesion === 'function' ? obtenerUsuarioSesion() : {};
+        const regSesion = String(usr.SRIRegId || '').trim();
+
         if (typeof poblarSelectoresCascada === 'function') {
-            poblarSelectoresCascada('', '', '', '');
+            poblarSelectoresCascada(regSesion, '', '', '');
         }
 
         if (inputNumEmp) inputNumEmp.removeAttribute('readonly');
@@ -62,13 +73,22 @@ function seleccionarOpcionFlexible(selectElement, valorBuscado) {
 }
 
 async function seleccionarEmpleadoParaEditar(numEmpParam) {
+    const perm = typeof obtenerPermisoSubmoduloRhPersonal_ === 'function'
+        ? obtenerPermisoSubmoduloRhPersonal_()
+        : { editar: true };
+    if (!perm.editar) {
+        mostrarAlertaSistema("No tienes permiso para editar datos de personal.");
+        return;
+    }
+
     if (!window._empleadosCache || window._empleadosCache.length === 0) {
         try {
             const usuarioActivo = obtenerUsuarioSesion();
+            const empSesion = String(usuarioActivo.SRIEmpNum || usuarioActivo.SRIPerNumE || '').trim();
             const params = {
-                usuario: usuarioActivo.SRIEmpNum || usuarioActivo.SRIPerNumE || '',
-                SRIRegId: usuarioActivo.SRIRegId || '',
-                SRICenId: usuarioActivo.SRICenId || ''
+                usuario: empSesion,
+                empAutor: empSesion,
+                noEmpleadoSesion: empSesion
             };
             const data = await callAppsScript('obtenerPersonalSQL', params);
             window._empleadosCache = Array.isArray(data) ? data : (data?.data || []);
@@ -87,7 +107,6 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
         return;
     }
 
-    // Solo carga catálogos si aún no están en memoria o sessionStorage
     if (!window._catRegs || window._catRegs.length === 0) {
         await cargarCatalogosSheets(false);
     } else {
@@ -199,13 +218,36 @@ async function guardarOActualizarPersonal(event) {
         e => String(e.SRIEmpNum || e.SRIPerNumE || '').trim() === numEmpObjetivo
     );
     const actionName = existe ? 'actualizarPersonal' : 'guardarPersonal';
-    const btnSubmit = form.querySelector('button[type="submit"]');
 
+    const perm = typeof obtenerPermisoSubmoduloRhPersonal_ === 'function'
+        ? obtenerPermisoSubmoduloRhPersonal_()
+        : { agregar: true, editar: true };
+    if (existe && !perm.editar) {
+        mostrarAlertaSistema("No tienes permiso para actualizar empleados.");
+        return;
+    }
+    if (!existe && !perm.agregar) {
+        mostrarAlertaSistema("No tienes permiso para registrar nuevo personal.");
+        return;
+    }
+
+    const usr = typeof obtenerUsuarioSesion === 'function' ? obtenerUsuarioSesion() : {};
+    const empSesion = String(usr.SRIEmpNum || usr.SRIPerNumE || '').trim();
+    if (empSesion) {
+        datosEmpleado.empAutor = empSesion;
+        datosEmpleado.noEmpleadoSesion = empSesion;
+    }
+
+    const btnSubmit = form.querySelector('button[type="submit"]');
     if (btnSubmit) btnSubmit.disabled = true;
 
     try {
         const res = await callAppsScript(actionName, datosEmpleado);
-        mostrarAlertaSistema(res.message || "Guardado exitoso");
+        if (res && res.success === false) {
+            mostrarAlertaSistema(res.message || "No se pudo guardar el registro.");
+            return;
+        }
+        mostrarAlertaSistema((res && res.message) || "Guardado exitoso");
         cancelarEdicionPersonal();
         cargarDatosGenerales(true);
     } catch (e) {

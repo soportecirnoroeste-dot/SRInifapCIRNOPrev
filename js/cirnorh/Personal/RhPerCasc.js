@@ -10,7 +10,6 @@ function poblarSelectoresCascada(regSeleccionada = '', centroSeleccionado = '', 
 
     if (!selectReg || !selectCentro || !selectSitio) return;
 
-    // 1. Llenar Regiones
     const regsArray = Array.isArray(window._catRegs) ? window._catRegs : [];
     selectReg.innerHTML = '<option value="" disabled selected>Seleccione una región...</option>' +
         regsArray.map(r => {
@@ -19,7 +18,6 @@ function poblarSelectoresCascada(regSeleccionada = '', centroSeleccionado = '', 
             return `<option value="${idR}">${idR} - ${nomR}</option>`;
         }).join('');
 
-    // 2. Llenar Departamentos usando el nombre corto como valor (SRIModNomC)
     if (selectDepto) {
         const deptosArray = Array.isArray(window._catDepartamentos) ? window._catDepartamentos : [];
         selectDepto.innerHTML = '<option value="" disabled selected>Seleccione un departamento...</option>' +
@@ -43,7 +41,6 @@ function poblarSelectoresCascada(regSeleccionada = '', centroSeleccionado = '', 
         }
     }
 
-    // 3. Evaluar región seleccionada para activar cascada de centros/sitios
     if (regSeleccionada) {
         const regLimpia = typeof extraerClave === 'function'
             ? extraerClave(regSeleccionada)

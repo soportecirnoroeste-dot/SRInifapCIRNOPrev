@@ -26,10 +26,50 @@ function extraerClave(val) {
     return str;
 }
 
+function obtenerClaveCachePersonal_() {
+    if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerClaveCache_ === 'function') {
+        return window.SistemaGlobal.obtenerClaveCache_();
+    }
+    const usr = obtenerUsuarioSesion();
+    const emp = String(usr.SRIEmpNum || usr.SRIPerNumE || 'anon').trim();
+    const reg = String(usr.SRIRegId || 'sinreg').trim();
+    return `${emp}_${reg}`;
+}
+
+function obtenerPermisoSubmoduloRhPersonal_() {
+    if (!window.AppPermisos || typeof window.AppPermisos.obtenerMapa !== 'function') {
+        return { ver: 1, agregar: 1, editar: 1, eliminar: 1, esAdmin: 1, poderTotal: 1, nivper: 5 };
+    }
+    const mapa = window.AppPermisos.obtenerMapa();
+    if (!mapa || Object.keys(mapa).length === 0) {
+        return { ver: 1, agregar: 1, editar: 1, eliminar: 1, esAdmin: 1, poderTotal: 1, nivper: 5 };
+    }
+    const modRH = mapa['5'] || mapa['cirnorh'] || {};
+    const entrada = modRH['1'] || modRH['personal'] || null;
+    if (entrada && typeof entrada === 'object') {
+        const niv = Number(entrada.nivper ?? entrada.nivPer ?? 0) || 0;
+        return {
+            ver: entrada.ver !== undefined ? Number(entrada.ver) === 1 : niv >= 1,
+            agregar: entrada.agregar !== undefined ? Number(entrada.agregar) === 1 : niv >= 2,
+            editar: entrada.editar !== undefined ? Number(entrada.editar) === 1 : niv >= 3,
+            eliminar: entrada.eliminar !== undefined ? Number(entrada.eliminar) === 1 : niv >= 4,
+            esAdmin: entrada.esAdmin !== undefined ? Number(entrada.esAdmin) === 1 : niv >= 4,
+            poderTotal: entrada.poderTotal !== undefined ? Number(entrada.poderTotal) === 1 : niv >= 5,
+            nivper: niv
+        };
+    }
+    return { ver: false, agregar: false, editar: false, eliminar: false, esAdmin: false, poderTotal: false, nivper: 0 };
+}
+
 function hidratarCatalogosDesdeStorage() {
     if (window._catRegs && window._catRegs.length > 0) return true;
     try {
-        const raw = sessionStorage.getItem('sistema_cache_datos') || localStorage.getItem('sistema_cache_datos');
+        const claveCache = obtenerClaveCachePersonal_();
+        const raw =
+            sessionStorage.getItem(`sistema_cache_datos_${claveCache}`) ||
+            localStorage.getItem(`sistema_cache_datos_${claveCache}`) ||
+            sessionStorage.getItem('sistema_cache_datos') ||
+            localStorage.getItem('sistema_cache_datos');
         if (!raw) return false;
         const cache = JSON.parse(raw);
         if (!cache || typeof cache !== 'object') return false;
@@ -72,10 +112,11 @@ function obtenerUsuarioSesion() {
                 if (rawActivo) {
                     try { parsedActivo = JSON.parse(rawActivo); } catch (e) {}
                 }
+                const regGuardada = parsedActivo.SRIRegId || st.getItem('session_regId') || '';
                 return {
                     SRIEmpNum: String(directNoEmp).trim(),
                     SRIPerNumE: String(directNoEmp).trim(),
-                    SRIRegId: parsedActivo.SRIRegId || '',
+                    SRIRegId: regGuardada,
                     SRICenId: parsedActivo.SRICenId || '',
                     ...parsedActivo
                 };
@@ -89,7 +130,7 @@ function obtenerUsuarioSesion() {
 
                     if (parsed && typeof parsed === 'object') {
                         const numE = parsed.SRIEmpNum || parsed.noEmpleado || parsed.SRIPerNumE || parsed.numEmp || parsed.usuario || parsed.id || '';
-                        const regId = parsed.SRIRegId || parsed.regId || parsed.reg || '';
+                        const regId = parsed.SRIRegId || parsed.regId || parsed.reg || st.getItem('session_regId') || '';
                         const cenId = parsed.SRICenId || parsed.cenId || parsed.centro || '';
 
                         if (numE || regId || cenId) {
@@ -118,7 +159,20 @@ function cargarPersonalRh(cargarLista = true) {
     const contenedorDinamico = document.getElementById('contenido-submodulo-dinamico');
     if (!contenedorDinamico) return;
 
+    const perm = obtenerPermisoSubmoduloRhPersonal_();
+    if (!perm.ver) {
+        contenedorDinamico.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para consultar el submódulo de Personal.</div>`;
+        return;
+    }
+
     contenedorDinamico.className = "w-full space-y-6";
+
+    const btnNuevoHtml = perm.agregar
+        ? `<button type="button" onclick="mostrarFormularioNuevoPersonal()" class="px-4 py-2 bg-[#249444] text-white rounded-xl text-xs font-bold hover:bg-[#1e7a37] transition flex items-center gap-2 cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                Nuevo Registro
+           </button>`
+        : '';
 
     contenedorDinamico.innerHTML = `
         <div id="contenedor-gestion-personal" class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-stone-50 p-4 rounded-xl border border-stone-200">
@@ -126,11 +180,8 @@ function cargarPersonalRh(cargarLista = true) {
                 <h4 class="font-bold text-stone-800 text-sm">Gestión de Personal</h4>
             </div>
             <div class="flex gap-2">
-                <button onclick="mostrarFormularioNuevoPersonal()" class="px-4 py-2 bg-[#249444] text-white rounded-xl text-xs font-bold hover:bg-[#1e7a37] transition flex items-center gap-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-                    Nuevo Registro
-                </button>
-                <button onclick="cargarDatosGenerales(true)" class="px-4 py-2 bg-stone-200 text-stone-700 rounded-xl text-xs font-bold hover:bg-stone-300 transition flex items-center gap-2">
+                ${btnNuevoHtml}
+                <button type="button" onclick="cargarDatosGenerales(true)" class="px-4 py-2 bg-stone-200 text-stone-700 rounded-xl text-xs font-bold hover:bg-stone-300 transition flex items-center gap-2 cursor-pointer">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
                     Actualizar Datos
                 </button>
@@ -189,10 +240,10 @@ function cargarPersonalRh(cargarLista = true) {
                 <div><label class="block font-bold text-stone-700 mb-1">Estado:</label><input type="text" name="SRIPerEdo" class="w-full p-2.5 border border-stone-300 rounded-lg focus:outline-none focus:border-[#249444]"></div>
                 
                 <div class="sm:col-span-2 md:col-span-3 flex items-end gap-2 pt-2">
-                    <button type="submit" class="py-2.5 px-6 bg-[#249444] text-white font-bold rounded-lg hover:bg-[#047857] transition flex items-center justify-center gap-1.5">
+                    <button type="submit" class="py-2.5 px-6 bg-[#249444] text-white font-bold rounded-lg hover:bg-[#047857] transition flex items-center justify-center gap-1.5 cursor-pointer">
                         Guardar
                     </button>
-                    <button type="button" onclick="cancelarEdicionPersonal()" class="px-4 py-2.5 bg-stone-100 text-stone-600 font-bold rounded-lg hover:bg-stone-200 transition">Cancelar</button>
+                    <button type="button" onclick="cancelarEdicionPersonal()" class="px-4 py-2.5 bg-stone-100 text-stone-600 font-bold rounded-lg hover:bg-stone-200 transition cursor-pointer">Cancelar</button>
                 </div>
             </form>
         </div>
@@ -259,7 +310,6 @@ async function cargarDatosGenerales(forzarRecarga = false) {
         tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-stone-400 italic">Sincronizando datos...</td></tr>`;
     }
 
-    // Ejecuta catálogos y personal en paralelo si hay que pedirlos al servidor
     await Promise.all([
         cargarCatalogosSheets(forzarRecarga),
         cargarDatosPersonalSheets(forzarRecarga)
@@ -274,7 +324,11 @@ async function cargarCatalogosSheets(forzar = false) {
 
     if (forzar || !window._catRegs || window._catRegs.length === 0) {
         try {
-            const data = await callAppsScript('obtenerDatosSistema', {});
+            const usuarioActivo = obtenerUsuarioSesion();
+            const empSesion = String(usuarioActivo.SRIEmpNum || usuarioActivo.SRIPerNumE || '').trim();
+            const data = await callAppsScript('obtenerDatosSistema', {
+                ...(empSesion ? { empAutor: empSesion, noEmpleadoSesion: empSesion, usuario: empSesion } : {})
+            });
             if (data) {
                 window._catRegs = data.regionales || data.regiones || [];
                 window._catCentros = data.campos || data.centros || [];
@@ -304,10 +358,11 @@ async function cargarDatosPersonalSheets(forzar = false) {
 
     try {
         const usuarioActivo = obtenerUsuarioSesion();
+        const empSesion = String(usuarioActivo.SRIEmpNum || usuarioActivo.SRIPerNumE || '').trim();
         const params = {
-            usuario: usuarioActivo.SRIEmpNum || usuarioActivo.SRIPerNumE || '',
-            SRIRegId: usuarioActivo.SRIRegId || '',
-            SRICenId: usuarioActivo.SRICenId || ''
+            usuario: empSesion,
+            empAutor: empSesion,
+            noEmpleadoSesion: empSesion
         };
 
         const data = await callAppsScript('obtenerPersonalSQL', params);
@@ -403,33 +458,24 @@ function filtrarSitiosPorCentro(claveCentro = '', sitActual = '') {
     selSit.value = sitActual && String(sitActual) !== '0' ? String(sitActual).trim() : "N/A";
 }
 
-function aplicarFiltroYRenderizar(empleados) {
+function filtrarPorRegionOperador_(empleados) {
+    const lista = Array.isArray(empleados) ? empleados : [];
     const usuarioActivo = obtenerUsuarioSesion();
-    const centroUsuario = String(usuarioActivo.SRICenId || '').trim();
-    let empleadosFiltrados = empleados;
+    const regOperador = String(usuarioActivo.SRIRegId || '').trim();
+    if (!regOperador) return lista;
+    return lista.filter(emp => {
+        const regEmp = String(emp.SRIRegId || '').trim();
+        return !regEmp || matchClave(regEmp, regOperador);
+    });
+}
 
-    const centrosUnicos = [...new Set(empleados.map(e => String(e.SRICenId || '').trim()))];
-    const esAdminGlobal = centrosUnicos.length > 1;
-
-    if (!esAdminGlobal && centroUsuario && centroUsuario !== '0' && centroUsuario !== '') {
-        empleadosFiltrados = empleados.filter(emp => String(emp.SRICenId || '').trim().includes(centroUsuario));
-    }
-
-    renderizarTablaPersonal(empleadosFiltrados);
+function aplicarFiltroYRenderizar(empleados) {
+    renderizarTablaPersonal(filtrarPorRegionOperador_(empleados));
 }
 
 function filtrarTablaPersonal(textoBusqueda) {
-    const query = textoBusqueda.toLowerCase().trim();
-    const usuarioActivo = obtenerUsuarioSesion();
-    const centroUsuario = String(usuarioActivo.SRICenId || '').trim();
-    let baseEmpleados = window._empleadosCache;
-
-    const centrosUnicos = [...new Set(baseEmpleados.map(e => String(e.SRICenId || '').trim()))];
-    const esAdminGlobal = centrosUnicos.length > 1;
-
-    if (!esAdminGlobal && centroUsuario && centroUsuario !== '0') {
-        baseEmpleados = baseEmpleados.filter(emp => String(emp.SRICenId || '').trim().includes(centroUsuario));
-    }
+    const query = String(textoBusqueda || '').toLowerCase().trim();
+    let baseEmpleados = filtrarPorRegionOperador_(window._empleadosCache || []);
 
     if (!query) {
         renderizarTablaPersonal(baseEmpleados);
@@ -450,6 +496,8 @@ function renderizarTablaPersonal(registros) {
         tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-stone-400 italic">No hay registros.</td></tr>`;
         return;
     }
+
+    const perm = obtenerPermisoSubmoduloRhPersonal_();
 
     if (!window._mapRegsCache && window._catRegs) {
         window._mapRegsCache = {};
@@ -489,16 +537,18 @@ function renderizarTablaPersonal(registros) {
         const nombre = row.SRIEmpNom || row.SRIPerNomE || '';
         const valNa = (v) => (!v || v === '0' || String(v).trim() === '') ? 'N/A' : v;
 
+        const nombreHtml = perm.editar
+            ? `<button type="button" onclick="seleccionarEmpleadoParaEditar('${noEmp}')" class="font-semibold text-[#249444] hover:underline text-left truncate w-full cursor-pointer" title="${valNa(nombre)}">
+                    ${valNa(nombre)}
+               </button>`
+            : `<span class="text-stone-700 font-medium truncate block" title="${valNa(nombre)}">${valNa(nombre)}</span>`;
+
         return `
             <tr class="border-b border-stone-100 hover:bg-stone-50 transition">
                 <td class="p-3 text-left font-mono text-stone-600 truncate max-w-0" title="${valNa(reg)}">${valNa(reg)}</td>
                 <td class="p-3 text-left font-mono text-stone-600 truncate max-w-0" title="${valNa(centro)}">${valNa(centro)}</td>
                 <td class="p-3 text-center font-mono text-stone-600">${valNa(noEmp)}</td>
-                <td class="p-3 text-left truncate max-w-0">
-                    <button type="button" onclick="seleccionarEmpleadoParaEditar('${noEmp}')" class="font-semibold text-[#249444] hover:underline text-left truncate w-full" title="${valNa(nombre)}">
-                        ${valNa(nombre)}
-                    </button>
-                </td>
+                <td class="p-3 text-left truncate max-w-0">${nombreHtml}</td>
                 <td class="p-3 text-left text-stone-600 truncate max-w-0" title="${valNa(puesto)}">${valNa(puesto)}</td>
                 <td class="p-3 text-left text-stone-600 truncate max-w-0" title="${valNa(depto)}">${valNa(depto)}</td>
             </tr>
