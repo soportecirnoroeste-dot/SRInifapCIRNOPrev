@@ -1,10 +1,10 @@
 // ============================================================================
-// ambiente.js - Configuración centralizada de entorno (PREV / PROD)
+// ambiente.js - Detección automática + respaldo manual (PREV / PROD)
 // ============================================================================
 (function () {
-    // 🟢 ÚNICO INTERRUPTOR A CAMBIAR AL PASAR DE PREVIO A PRODUCTIVO:
-    // Valores válidos: "PREV" | "PROD"
-    const AMBIENTE_ACTIVO = "PREV";
+    // Puedes dejarlo en "AUTO" para que detecte el repo/URL solo,
+    // o forzar "PREV" / "PROD" si alguna vez lo necesitas.
+    const MODO_AMBIENTE = "AUTO";
 
     const CONFIG_AMBIENTES = {
         PREV: {
@@ -25,7 +25,26 @@
         }
     };
 
-    const cfg = CONFIG_AMBIENTES[AMBIENTE_ACTIVO] || CONFIG_AMBIENTES.PREV;
+    function resolverAmbiente() {
+        if (MODO_AMBIENTE === "PREV" || MODO_AMBIENTE === "PROD") {
+            return MODO_AMBIENTE;
+        }
+        const ruta = (window.location.pathname || "").toLowerCase();
+        const host = (window.location.hostname || "").toLowerCase();
+
+        if (
+            ruta.includes("srinifapcirnoprev") ||
+            ruta.includes("prev") ||
+            host === "localhost" ||
+            host === "127.0.0.1"
+        ) {
+            return "PREV";
+        }
+        return "PROD";
+    }
+
+    const ambienteDetectado = resolverAmbiente();
+    const cfg = CONFIG_AMBIENTES[ambienteDetectado] || CONFIG_AMBIENTES.PROD;
     window.SRIAmbiente = Object.freeze(cfg);
 
     window.aplicarSenuelosAmbiente = function () {
