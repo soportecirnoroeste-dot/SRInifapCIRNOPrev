@@ -1,11 +1,11 @@
 // ==========================================
 // PUENTES GLOBALES PARA EL ROUTER DE LA APP
 // ==========================================
-window.manejarAccionSeccion_cirnosis = function(idOpt) {
+window.manejarAccionSeccion_cirnosis = function (idOpt) {
     manejarAccionSeccionSis(idOpt);
 };
 
-window.manejarAccionSeccionCirnosis = function(idOpt) {
+window.manejarAccionSeccionCirnosis = function (idOpt) {
     manejarAccionSeccionSis(idOpt);
 };
 
@@ -19,157 +19,23 @@ function esDepartamentoCirnosisActivo() {
     return deptoStorage === 'cirnosis';
 }
 
-// ==========================================
-// GOBERNANZA DE PERMISOS (COMPARTIDA / GLOBAL)
-// ==========================================
-window.AppPermisos = window.AppPermisos || (function() {
-    const STORAGE_KEY = 'sri_permisos_usuario';
-    let mapaActual = null;
-
-    function esMapaValido(obj) {
-        return !!(
-            obj &&
-            typeof obj === 'object' &&
-            !Array.isArray(obj) &&
-            obj.success !== false &&
-            !obj.message &&
-            !obj.error
-        );
+function obtenerClaveCacheSis_() {
+    if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerClaveCache_ === 'function') {
+        return window.SistemaGlobal.obtenerClaveCache_();
     }
+    let usr = {};
+    try { usr = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) {}
+    const emp = String(sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || usr.SRIEmpNum || 'anon').trim();
+    const reg = String(usr.SRIRegId || localStorage.getItem('session_regId') || 'sinreg').trim();
+    return `${emp}_${reg}`;
+}
 
-    function normalizar(raw) {
-        if (!raw) {
-            return { ver: 0, agregar: 0, editar: 0, eliminar: 0, esAdmin: 0, nivper: 0 };
-        }
-        if (typeof raw === 'object') {
-            const niv = Number(raw.nivper !== undefined ? raw.nivper : (raw.nivPer || 0)) || 0;
-            const ver = raw.ver !== undefined ? Number(raw.ver) : (niv >= 1 ? 1 : 0);
-            return {
-                ver,
-                agregar: raw.agregar !== undefined ? Number(raw.agregar) : (niv >= 2 ? 1 : 0),
-                editar: raw.editar !== undefined ? Number(raw.editar) : (niv >= 3 ? 1 : 0),
-                eliminar: raw.eliminar !== undefined ? Number(raw.eliminar) : (niv >= 4 ? 1 : 0),
-                esAdmin: raw.esAdmin !== undefined ? Number(raw.esAdmin) : (niv >= 4 ? 1 : 0),
-                nivper: niv
-            };
-        }
-        const n = Number(raw) || 0;
-        return {
-            ver: n >= 1 ? 1 : 0,
-            agregar: n >= 2 ? 1 : 0,
-            editar: n >= 3 ? 1 : 0,
-            eliminar: n >= 4 ? 1 : 0,
-            esAdmin: n >= 4 ? 1 : 0,
-            nivper: n
-        };
+function obtenerEmpSesionSis_() {
+    if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerNumeroEmpleadoActual === 'function') {
+        return window.SistemaGlobal.obtenerNumeroEmpleadoActual();
     }
-
-    function cargarDesdeStorage() {
-        try {
-            const rawSession = sessionStorage.getItem(STORAGE_KEY);
-            if (rawSession) {
-                const parsedSession = JSON.parse(rawSession);
-                if (esMapaValido(parsedSession) && Object.keys(parsedSession).length > 0) {
-                    return parsedSession;
-                }
-            }
-            const rawLocal = localStorage.getItem(STORAGE_KEY);
-            if (rawLocal) {
-                const parsedLocal = JSON.parse(rawLocal);
-                if (esMapaValido(parsedLocal) && Object.keys(parsedLocal).length > 0) {
-                    return parsedLocal;
-                }
-            }
-            return {};
-        } catch (e) {
-            return {};
-        }
-    }
-
-    function obtenerDesdeGlobals() {
-        const candidatos = [
-            window.permisosUsuario,
-            window.permisosMapUsuario,
-            window.sesionUsuario && window.sesionUsuario.permisos,
-            window.usuarioActual && window.usuarioActual.permisos
-        ];
-        for (const cand of candidatos) {
-            if (esMapaValido(cand) && Object.keys(cand).length > 0) {
-                return cand;
-            }
-        }
-        return null;
-    }
-
-    return {
-        guardar(mapaPermisos) {
-            const limpio = esMapaValido(mapaPermisos) ? mapaPermisos : {};
-            mapaActual = limpio;
-            window.permisosUsuario = limpio;
-            window.permisosMapUsuario = limpio;
-            try {
-                sessionStorage.setItem(STORAGE_KEY, JSON.stringify(limpio));
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(limpio));
-            } catch (e) {}
-        },
-
-        limpiar() {
-            mapaActual = {};
-            window.permisosUsuario = {};
-            window.permisosMapUsuario = {};
-            try {
-                sessionStorage.removeItem(STORAGE_KEY);
-                localStorage.removeItem(STORAGE_KEY);
-            } catch (e) {}
-        },
-
-        obtenerMapa() {
-            const desdeGlobal = obtenerDesdeGlobals();
-            if (desdeGlobal) {
-                mapaActual = desdeGlobal;
-                return mapaActual;
-            }
-            if (esMapaValido(mapaActual) && Object.keys(mapaActual).length > 0) {
-                return mapaActual;
-            }
-            const desdeStorage = cargarDesdeStorage();
-            if (esMapaValido(desdeStorage) && Object.keys(desdeStorage).length > 0) {
-                mapaActual = desdeStorage;
-                return mapaActual;
-            }
-            return {};
-        },
-
-        obtenerPermiso(claveDep, claveSubMod) {
-            const mapa = this.obtenerMapa();
-            const dep = String(claveDep || '').trim();
-            const sub = String(claveSubMod || '').trim();
-            const entrada = (mapa[dep] && mapa[dep][sub]) || mapa[sub] || null;
-            return normalizar(entrada);
-        },
-
-        puedeVerSubmodulo(claveDep, claveSubMod) {
-            return this.obtenerPermiso(claveDep, claveSubMod).ver === 1;
-        },
-
-        filtrarSubmodulos(submodulos, claveDep) {
-            if (!Array.isArray(submodulos)) return [];
-            const depObjetivo = String(claveDep || '').trim();
-
-            return submodulos.filter(sub => {
-                const depItem = String(sub.ClaveDep ?? sub.claveDep ?? sub.SRIModId ?? '').trim();
-                if (depObjetivo && depItem !== depObjetivo) return false;
-
-                const idSub = String(sub.SModClave ?? sub.sModClave ?? sub.SRISubMId ?? sub.id ?? '').trim();
-                return this.puedeVerSubmodulo(depObjetivo || depItem, idSub);
-            });
-        },
-
-        puedeVerModulo(claveDep, submodulos) {
-            return this.filtrarSubmodulos(submodulos, claveDep).length > 0;
-        }
-    };
-})();
+    return String(sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || '').trim();
+}
 
 // ==========================================
 // RESPALDO DE PERMISOS SI LA SESIÓN LLEGÓ VACÍA
@@ -181,21 +47,18 @@ async function asegurarPermisosUsuarioSis() {
         return actual;
     }
 
-    const noEmp = String(localStorage.getItem('session_noEmp') || '').trim();
+    const noEmp = obtenerEmpSesionSis_();
     if (!noEmp) return {};
 
     try {
         let resp = null;
         if (typeof window.callAppsScript === 'function') {
-            resp = await window.callAppsScript('obtenerMatrizSisPermisos', { numEmp: noEmp });
-        } else {
-            const response = await fetch("https://script.google.com/macros/s/AKfycbylGqLUoXKuvvECfXPMxR4kszlDSsB2m65sQQRIaypnm-0C4CSBdQHT207vNQJtAzUj0Q/exec", {
-                method: "POST",
-                redirect: "follow",
-                headers: { "Content-Type": "text/plain;charset=utf-8" },
-                body: JSON.stringify({ action: "obtenerMatrizSisPermisos", numEmp: noEmp })
+            resp = await window.callAppsScript('obtenerMatrizSisPermisos', {
+                numEmp: noEmp,
+                empAutor: noEmp,
+                noEmpleadoSesion: noEmp,
+                usuario: noEmp
             });
-            resp = await response.json();
         }
 
         if (resp && resp.success && resp.permisos && typeof resp.permisos === 'object') {
@@ -210,66 +73,47 @@ async function asegurarPermisosUsuarioSis() {
 }
 
 // ==========================================
-// CARGA INSTÁNTANEA CON CACHÉ Y RED EN SEGUNDO PLANO
+// CARGA DE DATOS DEL SISTEMA (CACHÉ POR USUARIO/REGIÓN)
 // ==========================================
-function cargarDatosDelSistema() {
-    return new Promise((resolve) => {
-        let datosCacheados = { success: true, submodulos: [] };
+async function cargarDatosDelSistema() {
+    const claveCache = obtenerClaveCacheSis_();
+    let datosCacheados = { success: true, submodulos: [] };
+
+    try {
+        const cacheGuardada = localStorage.getItem(`sistema_cache_datos_${claveCache}`) || localStorage.getItem('sistema_cache_datos');
+        if (cacheGuardada) {
+            datosCacheados = JSON.parse(cacheGuardada);
+        }
+    } catch (err) {
+        console.warn("No se pudo leer la caché local del sistema:", err);
+    }
+
+    window.allSubModulosData = datosCacheados?.submodulos || [];
+    window.datosSistema = datosCacheados;
+
+    if (typeof window.callAppsScript === 'function' && esDepartamentoCirnosisActivo()) {
         try {
-            const cacheGuardada = localStorage.getItem('sistema_cache_datos');
-            if (cacheGuardada) {
-                datosCacheados = JSON.parse(cacheGuardada);
+            const noEmp = obtenerEmpSesionSis_();
+            const respuesta = await window.callAppsScript('obtenerDatosSistema', {
+                empAutor: noEmp,
+                noEmpleadoSesion: noEmp,
+                usuario: noEmp
+            });
+            if (respuesta && respuesta.success && respuesta.submodulos) {
+                window.allSubModulosData = respuesta.submodulos;
+                window.datosSistema = respuesta;
+                try {
+                    localStorage.setItem(`sistema_cache_datos_${claveCache}`, JSON.stringify(respuesta));
+                    localStorage.setItem(`sistema_cache_tiempo_${claveCache}`, String(new Date().getTime()));
+                } catch (e) {}
+                return respuesta;
             }
-        } catch (err) {
-            console.warn("No se pudo leer la caché local del sistema:", err);
+        } catch (e) {
+            console.warn("Sincronización omitida o sin conexión:", e);
         }
+    }
 
-        window.allSubModulosData = datosCacheados?.submodulos || [];
-        window.datosSistema = datosCacheados;
-
-        if (esDepartamentoCirnosisActivo() && typeof window.cargarMenuDepartamento === 'function') {
-            window.cargarMenuDepartamento();
-        }
-
-        resolve(datosCacheados);
-
-        setTimeout(async () => {
-            if (!esDepartamentoCirnosisActivo()) return;
-
-            try {
-                let respuesta = null;
-                if (typeof window.FetchAPI === 'function') {
-                    respuesta = await window.FetchAPI('obtenerDatosSistema');
-                } else if (typeof window.callAppsScript === 'function') {
-                    respuesta = await window.callAppsScript('obtenerDatosSistema', {});
-                } else {
-                    const response = await fetch("https://script.google.com/macros/s/AKfycbylGqLUoXKuvvECfXPMxR4kszlDSsB2m65sQQRIaypnm-0C4CSBdQHT207vNQJtAzUj0Q/exec", {
-                        method: "POST",
-                        redirect: "follow",
-                        headers: { "Content-Type": "text/plain;charset=utf-8" },
-                        body: JSON.stringify({ action: "obtenerDatosSistema" })
-                    });
-                    respuesta = await response.json();
-                }
-
-                if (respuesta && respuesta.success && respuesta.submodulos && esDepartamentoCirnosisActivo()) {
-                    window.allSubModulosData = respuesta.submodulos;
-                    window.datosSistema = respuesta;
-                    try {
-                        localStorage.setItem('sistema_cache_datos', JSON.stringify(respuesta));
-                    } catch (e) {}
-
-                    if (typeof window.cargarMenuDepartamento === 'function') {
-                        window.cargarMenuDepartamento();
-                    } else if (typeof window.restaurarMenuDepto === 'function' && !new URLSearchParams(window.location.search).get('seccion')) {
-                        window.restaurarMenuDepto('cirnosis');
-                    }
-                }
-            } catch (e) {
-                console.warn("Sincronización en segundo plano omitida o sin conexión:", e);
-            }
-        }, 100);
-    });
+    return datosCacheados;
 }
 
 // ==========================================
@@ -309,16 +153,13 @@ window.cirnosisConfig = {
 
 window.cirnosis = window.cirnosisConfig;
 
-// ==========================================
-// FUNCIONES DE ACCIÓN Y CARGA DE SECCIONES
-// ==========================================
-function obtenerContenedor() {
+function obtenerContenedorSis_() {
     return document.getElementById('app-container') || document.querySelector('main') || document.body;
 }
 
 function mostrarAccesoRestringidoSis() {
     if (!esDepartamentoCirnosisActivo()) return;
-    const contenedor = obtenerContenedor();
+    const contenedor = obtenerContenedorSis_();
     if (contenedor) {
         contenedor.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
     }
@@ -379,7 +220,7 @@ function procesarCargaInicialSeccionSis(event) {
     const urlParams = new URLSearchParams(window.location.search);
     const seccion = event?.state?.seccion ?? urlParams.get('seccion');
     const depto = urlParams.get('depto') || 'cirnosis';
-    const contenedor = obtenerContenedor();
+    const contenedor = obtenerContenedorSis_();
 
     if (seccion) {
         if (window.AppPermisos && !window.AppPermisos.puedeVerSubmodulo(window.cirnosisConfig.claveDep, seccion)) {
@@ -410,21 +251,3 @@ function procesarCargaInicialSeccionSis(event) {
 window.addEventListener('popstate', (event) => {
     procesarCargaInicialSeccionSis(event);
 });
-
-(async function inicializarModuloCirnosis() {
-    if (!esDepartamentoCirnosisActivo()) return;
-
-    await asegurarPermisosUsuarioSis();
-    await cargarDatosDelSistema();
-
-    if (!esDepartamentoCirnosisActivo()) return;
-
-    const urlParams = new URLSearchParams(window.location.search);
-    const seccion = urlParams.get('seccion');
-
-    if (seccion) {
-        procesarCargaInicialSeccionSis();
-    } else if (typeof window.restaurarMenuDepto === 'function') {
-        window.restaurarMenuDepto('cirnosis');
-    }
-})();

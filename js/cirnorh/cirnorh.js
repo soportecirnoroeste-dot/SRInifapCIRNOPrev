@@ -9,6 +9,24 @@ window.manejarAccionSeccionCirnorh = function (idOpt) {
     manejarAccionSeccionRh(idOpt);
 };
 
+function obtenerClaveCacheRh_() {
+    if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerClaveCache_ === 'function') {
+        return window.SistemaGlobal.obtenerClaveCache_();
+    }
+    let usr = {};
+    try { usr = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) {}
+    const emp = String(sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || usr.SRIEmpNum || 'anon').trim();
+    const reg = String(usr.SRIRegId || localStorage.getItem('session_regId') || 'sinreg').trim();
+    return `${emp}_${reg}`;
+}
+
+function obtenerEmpSesionRh_() {
+    if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerNumeroEmpleadoActual === 'function') {
+        return window.SistemaGlobal.obtenerNumeroEmpleadoActual();
+    }
+    return String(sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || '').trim();
+}
+
 // ==========================================
 // CARGA Y PERSISTENCIA INTELIGENTE (SQL + LOCALSTORAGE)
 // ==========================================
@@ -20,8 +38,10 @@ async function cargarDatosDelSistema(forzarRed = false) {
         };
     }
 
+    const claveCache = obtenerClaveCacheRh_();
+
     try {
-        const cacheLocal = localStorage.getItem('sistema_cache_datos');
+        const cacheLocal = localStorage.getItem(`sistema_cache_datos_${claveCache}`) || localStorage.getItem('sistema_cache_datos');
         if (!forzarRed && cacheLocal) {
             const datosParseados = JSON.parse(cacheLocal);
             const listaSubmodulos = datosParseados.submodulos || datosParseados.departamentos || datosParseados.data || [];
@@ -44,11 +64,13 @@ async function cargarDatosDelSistema(forzarRed = false) {
 
     try {
         let respuesta = null;
+        const empSesion = obtenerEmpSesionRh_();
+        const extraSesion = empSesion ? { empAutor: empSesion, noEmpleadoSesion: empSesion, usuario: empSesion } : {};
 
         if (window.API && typeof window.API.getSistemaDatos === 'function') {
-            respuesta = await window.API.getSistemaDatos();
+            respuesta = await window.API.getSistemaDatos(extraSesion);
         } else if (typeof window.callAppsScript === 'function') {
-            respuesta = await window.callAppsScript('getSistemaDatos');
+            respuesta = await window.callAppsScript('getSistemaDatos', extraSesion);
         }
 
         if (respuesta && (respuesta.success || respuesta.submodulos || respuesta.departamentos)) {
@@ -65,8 +87,8 @@ async function cargarDatosDelSistema(forzarRed = false) {
             }
 
             try {
-                localStorage.setItem('sistema_cache_datos', JSON.stringify(respuesta));
-                localStorage.setItem('sistema_cache_tiempo', String(new Date().getTime()));
+                localStorage.setItem(`sistema_cache_datos_${claveCache}`, JSON.stringify(respuesta));
+                localStorage.setItem(`sistema_cache_tiempo_${claveCache}`, String(new Date().getTime()));
             } catch (err) {
                 console.warn("⚠️ No se pudo guardar la caché local:", err);
             }
@@ -102,14 +124,26 @@ window.cirnorh = window.cirnorhConfig;
 // ==========================================
 // FUNCIONES DE ACCIÓN Y CARGA DE SECCIONES (RH)
 // ==========================================
-function obtenerContenedor() {
+function obtenerContenedorRh_() {
     return document.getElementById('app-container') || document.querySelector('main') || document.body;
 }
 
+function puedeVerSeccionRh_(idOpt) {
+    if (!window.AppPermisos || typeof window.AppPermisos.puedeVerSubmodulo !== 'function') return true;
+    const mapa = typeof window.AppPermisos.obtenerMapa === 'function' ? window.AppPermisos.obtenerMapa() : {};
+    if (!mapa || Object.keys(mapa).length === 0) return false;
+    return window.AppPermisos.puedeVerSubmodulo(window.cirnorhConfig.claveDep, idOpt);
+}
+
 function manejarAccionSeccionRh(idOpt) {
-    if (idOpt) {
-        localStorage.setItem('submoduloActivoId', String(idOpt));
-        sessionStorage.setItem('submoduloActivoId', String(idOpt));
+    if (!idOpt) return;
+    localStorage.setItem('submoduloActivoId', String(idOpt));
+    sessionStorage.setItem('submoduloActivoId', String(idOpt));
+
+    if (!puedeVerSeccionRh_(idOpt)) {
+        const cont = obtenerContenedorRh_();
+        if (cont) cont.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
+        return;
     }
 
     if (typeof window.manejarAccionSeccionGenerica === 'function') {
@@ -126,6 +160,12 @@ function manejarAccionSeccionRh(idOpt) {
 }
 
 function ejecutarCargaSeccionRh(idOpt) {
+    if (!puedeVerSeccionRh_(idOpt)) {
+        const cont = obtenerContenedorRh_();
+        if (cont) cont.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
+        return;
+    }
+
     const configDepto = window.cirnorhConfig;
     const opciones = configDepto.options || [];
     let optEncontrada = opciones.find(o => String(o.id) === String(idOpt));
@@ -190,7 +230,7 @@ function cargarAsistenciaRh() {
 }
 
 function renderizarVistaModuloRh(idOpt, tituloModulo) {
-    const contenedor = obtenerContenedor();
+    const contenedor = obtenerContenedorRh_();
     const nombreCortoActual = new URLSearchParams(window.location.search).get('depto') || 'cirnorh';
 
     if (contenedor) {
@@ -202,7 +242,8 @@ function renderizarVistaModuloRh(idOpt, tituloModulo) {
             <section class="bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 mb-8 animate-fade-in">
                 <div class="flex items-center gap-3 mb-6 pb-4 border-b border-stone-100">
                     <div class="p-2.5 bg-[#f0fdf4] border border-[#c6f6d5] text-[#059669] rounded-xl flex items-center justify-center">
-                        <svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18 21a8 8 0 0 0-16 0'/><circle cx='10' cy='8' r='5'/><path d='M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3'/></svg>                    </div>
+                        <svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18 21a8 8 0 0 0-16 0'/><circle cx='10' cy='8' r='5'/><path d='M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3'/></svg>
+                    </div>
                     <div>
                         <h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">${tituloModulo}</h3>
                     </div>
@@ -217,16 +258,13 @@ function renderizarVistaModuloRh(idOpt, tituloModulo) {
     }
 }
 
-// ==========================================
-// CONTROLADOR MAESTRO DE NAVEGACIÓN E HISTORIAL
-// ==========================================
 async function procesarCargaInicialSeccionRh(event) {
     const urlParams = new URLSearchParams(window.location.search);
     const seccion = event && event.state && 'seccion' in event.state
         ? event.state.seccion
         : urlParams.get('seccion');
     const depto = urlParams.get('depto') || 'cirnorh';
-    const contenedor = obtenerContenedor();
+    const contenedor = obtenerContenedorRh_();
 
     if (!window.allSubModulosData || window.allSubModulosData.length === 0) {
         await cargarDatosDelSistema();
@@ -263,11 +301,3 @@ async function procesarCargaInicialSeccionRh(event) {
 window.addEventListener('popstate', (event) => {
     procesarCargaInicialSeccionRh(event);
 });
-
-// Solo dispara carga inicial propia si cirnorh.js se carga después de DOMContentLoaded
-// y no hay un router externo controlando la carga inicial del departamento
-if (document.readyState !== 'loading' && !window._routerControlaCargaDepto) {
-    (async () => {
-        await cargarDatosDelSistema();
-    })();
-}
