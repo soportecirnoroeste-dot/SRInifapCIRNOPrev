@@ -70,13 +70,28 @@ function limpiarCacheSistemaAnterior() {
         localStorage.removeItem('sistema_cache_tiempo');
         localStorage.removeItem('centro_activo_actual');
         sessionStorage.removeItem('depto_activo');
+
+        const llavesLocal = Object.keys(localStorage);
+        llavesLocal.forEach((k) => {
+            if (k.startsWith('sistema_cache_datos_') || k.startsWith('sistema_cache_tiempo_')) {
+                localStorage.removeItem(k);
+            }
+        });
     } catch (e) { }
 }
 
-async function precargarDatosSistemaEnLogin() {
+async function precargarDatosSistemaEnLogin(noEmp = '', regId = '') {
     if (typeof window.callAppsScript !== 'function') return;
     try {
-        const respuestaRed = await window.callAppsScript("obtenerDatosSistema");
+        const empLimpio = String(noEmp || '').trim();
+        const regLimpio = String(regId || '').trim();
+        const respuestaRed = await window.callAppsScript("obtenerDatosSistema", {
+            ...(empLimpio ? {
+                empAutor: empLimpio,
+                noEmpleadoSesion: empLimpio,
+                usuario: empLimpio
+            } : {})
+        });
         if (respuestaRed && respuestaRed.success !== false) {
             const deps = respuestaRed.departamentos || respuestaRed.modulos || [];
             const subs = respuestaRed.submodulos || [];
@@ -88,8 +103,9 @@ async function precargarDatosSistemaEnLogin() {
                     campos: respuestaRed.campos || [],
                     submodulos: subs
                 };
-                localStorage.setItem('sistema_cache_datos', JSON.stringify(datosReales));
-                localStorage.setItem('sistema_cache_tiempo', String(new Date().getTime()));
+                const claveCache = `${empLimpio || 'anon'}_${regLimpio || 'sinreg'}`;
+                localStorage.setItem(`sistema_cache_datos_${claveCache}`, JSON.stringify(datosReales));
+                localStorage.setItem(`sistema_cache_tiempo_${claveCache}`, String(new Date().getTime()));
             }
         }
     } catch (err) {
@@ -110,7 +126,10 @@ async function obtenerPermisosPostLogin(respuestaLogin, identificadorUsuario, no
 
     try {
         const respMatriz = await window.callAppsScript('obtenerMatrizSisPermisos', {
-            numEmp: numEmpLimpio
+            numEmp: numEmpLimpio,
+            empAutor: numEmpLimpio,
+            noEmpleadoSesion: numEmpLimpio,
+            usuario: numEmpLimpio
         });
         const mapaMatriz = extraerMapaPermisos(respMatriz);
         if (mapaMatriz && Object.keys(mapaMatriz).length > 0) {
@@ -124,7 +143,9 @@ async function obtenerPermisosPostLogin(respuestaLogin, identificadorUsuario, no
         const respColab = await window.callAppsScript('obtenerPermisosColaboradorSQL', {
             usuario: numEmpLimpio,
             numEmp: numEmpLimpio,
-            SRIEmpNum: numEmpLimpio
+            SRIEmpNum: numEmpLimpio,
+            empAutor: numEmpLimpio,
+            noEmpleadoSesion: numEmpLimpio
         });
         const mapaColab = extraerMapaPermisos(respColab);
         if (mapaColab && Object.keys(mapaColab).length > 0) {
@@ -204,8 +225,8 @@ var AuthModule = {
                 const nombreReal = usuarioObj.userName || usuarioObj.nombre || usuarioObj.SRIEmpNom || res.userName || res.nombre || res.usuario || usuarioInput;
                 const noEmp = String(usuarioObj.noEmp || usuarioObj.numEmpleado || usuarioObj.SRIEmpNum || res.noEmp || res.numEmpleado || res.id || usuarioInput).trim();
                 const usuarioId = String(usuarioObj.usuario || res.usuario || noEmp || usuarioInput).trim();
-                const regId = usuarioObj.SRIRegId !== undefined ? String(usuarioObj.SRIRegId) : '';
-                const cenId = usuarioObj.SRICenId !== undefined ? String(usuarioObj.SRICenId) : '';
+                const regId = (usuarioObj.SRIRegId !== undefined && usuarioObj.SRIRegId !== null) ? String(usuarioObj.SRIRegId).trim() : '';
+                const cenId = (usuarioObj.SRICenId !== undefined && usuarioObj.SRICenId !== null) ? String(usuarioObj.SRICenId).trim() : '';
 
                 localStorage.setItem('usuario_sesion', usuarioId);
                 localStorage.setItem('session_userName', nombreReal);
@@ -219,10 +240,10 @@ var AuthModule = {
 
                 try {
                     sessionStorage.setItem('session_noEmp', noEmp);
+                    if (regId) sessionStorage.setItem('session_regId', regId);
                     sessionStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
                 } catch (e) { }
 
-                // Si el login ya trajo permisos, guárdalos de inmediato sin esperar llamadas extra
                 const permisosDirectos = extraerMapaPermisos(res);
                 if (permisosDirectos && Object.keys(permisosDirectos).length > 0) {
                     guardarPermisosEnSesion(permisosDirectos);
@@ -231,7 +252,6 @@ var AuthModule = {
                     guardarPermisosEnSesion(mapaPermisos);
                 }
 
-                // precargarDatosSistemaEnLogin se ejecuta en index.html vía SistemaGlobal.init()
                 window.location.href = "./index.html";
             } else {
                 var msg = res && res.message ? res.message : "Número de empleado o contraseña incorrectos.";
@@ -288,6 +308,7 @@ function logout() {
     localStorage.removeItem('isLoggedIn');
     localStorage.removeItem('usuarioActivo');
     sessionStorage.removeItem('session_noEmp');
+    sessionStorage.removeItem('session_regId');
     sessionStorage.removeItem('usuarioActivo');
     limpiarPermisosEnSesion();
     limpiarCacheSistemaAnterior();
@@ -303,20 +324,23 @@ async function procesarAccesoExitoso(respuestaServidor) {
         : (respuestaServidor || {});
     const noEmp = String(usuarioObj.noEmp || usuarioObj.numEmpleado || usuarioObj.SRIEmpNum || '').trim();
     const usuarioId = String(usuarioObj.usuario || noEmp || '').trim();
+    const regId = (usuarioObj.SRIRegId !== undefined && usuarioObj.SRIRegId !== null) ? String(usuarioObj.SRIRegId).trim() : '';
 
     localStorage.setItem('usuario_sesion', usuarioId);
     localStorage.setItem('session_noEmp', noEmp);
+    if (regId) localStorage.setItem('session_regId', regId);
     localStorage.setItem('isLoggedIn', 'true');
     localStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
 
     try {
         sessionStorage.setItem('session_noEmp', noEmp);
+        if (regId) sessionStorage.setItem('session_regId', regId);
         sessionStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
     } catch (e) { }
 
     const [mapaPermisos] = await Promise.all([
         obtenerPermisosPostLogin(respuestaServidor, usuarioId, noEmp),
-        precargarDatosSistemaEnLogin()
+        precargarDatosSistemaEnLogin(noEmp, regId)
     ]);
 
     guardarPermisosEnSesion(mapaPermisos);
