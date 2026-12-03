@@ -7,9 +7,10 @@
 const APPS_SCRIPT_URL =
     (window.SRIAmbiente && window.SRIAmbiente.appsScriptUrl) ||
     "https://script.google.com/macros/s/AKfycbxCHnQUUDwzdyxkzY9ZzpzGtdWlfTkfBBS0ht6UdHD-ptwiRM1cP6Ilr_ZpHbDg_RhNTw/exec";
+
 /**
- * Obtiene el número de empleado de la sesión activa (session_noEmp / usuarioActivo)
- */
+* Obtiene el número de empleado de la sesión activa (session_noEmp / usuarioActivo)
+*/
 function obtenerEmpSesionActual() {
     const storages = [sessionStorage, localStorage];
 
