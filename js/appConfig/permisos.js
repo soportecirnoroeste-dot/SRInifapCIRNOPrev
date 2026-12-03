@@ -1,13 +1,13 @@
 // ==========================================
 // GOBERNANZA GLOBAL DE PERMISOS (appConfig)
 // ==========================================
-window.AppPermisos = (function() {
+window.AppPermisos = (function () {
     const STORAGE_KEY = 'sri_permisos_usuario';
     let mapaActual = null;
 
     function normalizar(raw) {
         if (!raw) {
-            return { ver: 0, agregar: 0, editar: 0, eliminar: 0, esAdmin: 0, nivper: 0 };
+            return { ver: 0, agregar: 0, editar: 0, eliminar: 0, esAdmin: 0, poderTotal: 0, nivper: 0 };
         }
         if (typeof raw === 'object') {
             const niv = Number(raw.nivper !== undefined ? raw.nivper : (raw.nivPer || 0)) || 0;
@@ -18,6 +18,7 @@ window.AppPermisos = (function() {
                 editar: raw.editar !== undefined ? Number(raw.editar) : (niv >= 3 ? 1 : 0),
                 eliminar: raw.eliminar !== undefined ? Number(raw.eliminar) : (niv >= 4 ? 1 : 0),
                 esAdmin: raw.esAdmin !== undefined ? Number(raw.esAdmin) : (niv >= 4 ? 1 : 0),
+                poderTotal: raw.poderTotal !== undefined ? Number(raw.poderTotal) : (niv >= 5 ? 1 : 0),
                 nivper: niv
             };
         }
@@ -28,6 +29,7 @@ window.AppPermisos = (function() {
             editar: n >= 3 ? 1 : 0,
             eliminar: n >= 4 ? 1 : 0,
             esAdmin: n >= 4 ? 1 : 0,
+            poderTotal: n >= 5 ? 1 : 0,
             nivper: n
         };
     }
@@ -43,11 +45,12 @@ window.AppPermisos = (function() {
 
     return {
         guardar(mapaPermisos) {
-            mapaActual = (mapaPermisos && typeof mapaPermisos === 'object') ? mapaPermisos : {};
+            mapaActual = (mapaPermisos && typeof mapaPermisos === 'object' && !Array.isArray(mapaPermisos)) ? mapaPermisos : {};
             window.permisosUsuario = mapaActual;
             try {
                 sessionStorage.setItem(STORAGE_KEY, JSON.stringify(mapaActual));
-            } catch (e) {}
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(mapaActual));
+            } catch (e) { }
         },
 
         limpiar() {
@@ -56,7 +59,7 @@ window.AppPermisos = (function() {
             try {
                 sessionStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem(STORAGE_KEY);
-            } catch (e) {}
+            } catch (e) { }
         },
 
         obtenerMapa() {
