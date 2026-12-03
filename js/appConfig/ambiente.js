@@ -20,7 +20,7 @@
             esPrevio: false,
             etiquetaCorta: "",
             etiquetaFooter: "Productivo",
-            appsScriptUrl: "https://script.google.com/macros/s/AKfycbylGqLUoXKuvvECfXPMxR4kszlDSsB2m65sQQRIaypnm-0C4CSBdQHT207vNQJtAzUj0Q/exec",
+            appsScriptUrl: "https://script.google.com/macros/s/AKfycbyZRiloQ-1PS_E7zXAGwXu8RYmtQmdXy9I4ZWV9VN7SSymleDpGc7VqXWeX8oUfab_fNg/exec",
             githubRepo: "soportecirnoroeste-dot/SRInifap"
         }
     };
