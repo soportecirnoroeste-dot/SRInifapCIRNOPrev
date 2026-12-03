@@ -10,6 +10,15 @@
         }
     });
 
+    function obtenerClaveCacheAsis_() {
+        if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerClaveCache_ === 'function') {
+            return window.SistemaGlobal.obtenerClaveCache_();
+        }
+        const emp = RhAsisCasc.obtenerNumEmpleadoLogueado() || 'anon';
+        const reg = RhAsisCasc.obtenerRegionUsuarioLogueado() || 'sinreg';
+        return `${emp}_${reg}`;
+    }
+
     window.RhAsisCasc = {
         registrosBiometrico: [],
         rawHeaderGlobal: [
@@ -61,11 +70,17 @@
         },
 
         obtenerNumEmpleadoLogueado: function () {
+            if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerNumeroEmpleadoActual === 'function') {
+                const empSis = window.SistemaGlobal.obtenerNumeroEmpleadoActual();
+                if (empSis) return String(empSis).trim();
+            }
+
             let numEmp = localStorage.getItem('usuario_numemp') ||
                 localStorage.getItem('SRIPerNumE') ||
                 localStorage.getItem('num_emp') ||
                 localStorage.getItem('id_empleado') ||
-                localStorage.getItem('session_noEmp') || "";
+                localStorage.getItem('session_noEmp') ||
+                sessionStorage.getItem('session_noEmp') || "";
 
             if (!numEmp) {
                 const clavesJson = ['usuarioActivo', 'usuario', 'usuarioLogueado', 'sesionActiva', 'SRIEmpleado', 'datosUsuario'];
@@ -81,6 +96,29 @@
                 }
             }
             return String(numEmp).trim();
+        },
+
+        obtenerRegionUsuarioLogueado: function () {
+            if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerRegionActual === 'function') {
+                const regSis = window.SistemaGlobal.obtenerRegionActual();
+                if (regSis) return String(regSis).trim();
+            }
+            let usuarioActivo = {};
+            try {
+                usuarioActivo = JSON.parse(
+                    localStorage.getItem('usuarioActivo') ||
+                    sessionStorage.getItem('usuarioActivo') ||
+                    '{}'
+                );
+            } catch (e) { }
+            return String(
+                usuarioActivo.SRIRegId ||
+                usuarioActivo.sriregid ||
+                usuarioActivo.regId ||
+                sessionStorage.getItem('session_regId') ||
+                localStorage.getItem('session_regId') ||
+                ''
+            ).trim();
         },
 
         obtenerCentroUsuarioLogueado: function () {
@@ -113,7 +151,10 @@
 
             try {
                 const numEmp = RhAsisCasc.obtenerNumEmpleadoLogueado();
-                const cacheRaw = localStorage.getItem('sistema_cache_datos');
+                const claveCache = obtenerClaveCacheAsis_();
+                const cacheRaw =
+                    localStorage.getItem(`sistema_cache_datos_${claveCache}`) ||
+                    localStorage.getItem('sistema_cache_datos');
                 if (numEmp && cacheRaw) {
                     const cache = JSON.parse(cacheRaw);
                     const listaPersonal = cache.personal || (cache.datos && cache.datos.personal) || [];
@@ -160,6 +201,8 @@
             try {
                 const res = await apiCall("obtenerPermisoSubmoduloSQL", {
                     numEmp: numEmp,
+                    empAutor: numEmp,
+                    noEmpleadoSesion: numEmp,
                     modId: modId,
                     moduloNombre: moduloNombreCorto,
                     submoduloNombre: submoduloActual
@@ -204,15 +247,14 @@
             if (!selectElement || selectElement.tagName !== 'SELECT' || !apiCall) return;
             if (!forzarRecarga && _camposCargadosEnSesion && selectElement.options.length > 1) return;
 
-            let usuarioActivo = {};
-            try {
-                usuarioActivo = JSON.parse(localStorage.getItem('usuarioActivo') || '{}');
-            } catch (e) { }
-
-            const regId = usuarioActivo.SRIRegId || 100;
+            const numEmp = RhAsisCasc.obtenerNumEmpleadoLogueado();
+            const regId = RhAsisCasc.obtenerRegionUsuarioLogueado();
 
             try {
-                const res = await apiCall("obtenerCamposPorRegionalSQL", { regId: regId });
+                const res = await apiCall("obtenerCamposPorRegionalSQL", {
+                    ...(regId ? { regId: regId } : {}),
+                    ...(numEmp ? { empAutor: numEmp, noEmpleadoSesion: numEmp, usuario: numEmp } : {})
+                });
 
                 if (res && res.success && Array.isArray(res.data)) {
                     const camposOrdenados = [...res.data].sort((a, b) => {
@@ -286,7 +328,6 @@
             const permisoUsuario = datosPermiso.permiso;
             _permisoActualCache = permisoUsuario;
 
-            // Solo Nivel 3 y Nivel 4 (o superior) pueden seleccionar centro
             const puedeElegirCentro = (permisoUsuario >= 3);
             const centroUsuario = RhAsisCasc.obtenerCentroUsuarioLogueado();
             _centroRestringidoActual = !puedeElegirCentro ? centroUsuario : "";
@@ -433,6 +474,7 @@
             const labelCarga = document.getElementById('labelCargaDatos');
             const textCarga = document.getElementById('textoCargaBtn');
             const apiCall = window.callAppsScript || window.FetchAPI;
+            const numEmpSesion = RhAsisCasc.obtenerNumEmpleadoLogueado();
 
             try {
                 if (labelCarga) {
@@ -538,7 +580,8 @@
                 if (apiCall) {
                     const verificacion = await apiCall("verificarFechaBiometrico", {
                         numEmp: primerNumEmp,
-                        fecha: fechaPrimerRegistroNorm
+                        fecha: fechaPrimerRegistroNorm,
+                        ...(numEmpSesion ? { empAutor: numEmpSesion, noEmpleadoSesion: numEmpSesion, usuario: numEmpSesion } : {})
                     });
 
                     const yaExiste = verificacion && (verificacion.existe === true || verificacion.existe === "true");
@@ -597,7 +640,8 @@
                         });
 
                         const resultado = await apiCall("guardarBiometrico", {
-                            filas: rowsParaSql
+                            filas: rowsParaSql,
+                            ...(numEmpSesion ? { empAutor: numEmpSesion, noEmpleadoSesion: numEmpSesion, usuario: numEmpSesion } : {})
                         });
 
                         if (resultado && resultado.success) {
@@ -627,15 +671,18 @@
                 const apiCall = window.callAppsScript || window.FetchAPI;
                 if (!apiCall) return;
 
+                const numEmpSesion = RhAsisCasc.obtenerNumEmpleadoLogueado();
                 const datosPermiso = _permisoActualCache !== null
                     ? { permiso: _permisoActualCache }
                     : await RhAsisCasc.obtenerPermisoUsuarioDinamico();
                 const nivel = parseInt(datosPermiso.permiso, 10) || 0;
                 const centroUsuario = RhAsisCasc.obtenerCentroUsuarioLogueado();
 
-                const payload = (nivel < 3 && centroUsuario)
-                    ? { cenId: centroUsuario, nivel: nivel }
-                    : { nivel: nivel };
+                const payload = {
+                    nivel: nivel,
+                    ...(numEmpSesion ? { empAutor: numEmpSesion, noEmpleadoSesion: numEmpSesion, usuario: numEmpSesion } : {}),
+                    ...((nivel < 3 && centroUsuario) ? { cenId: centroUsuario } : {})
+                };
 
                 const res = await apiCall("obtenerTodosLosRegistrosPlano", payload);
                 let listaRegistros = [];
