@@ -8,30 +8,38 @@
             .trim();
     }
 
+    function obtenerDatosCacheSistema_() {
+        try {
+            if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerClaveCache_ === 'function') {
+                const clave = window.SistemaGlobal.obtenerClaveCache_();
+                const rawConClave = localStorage.getItem(`sistema_cache_datos_${clave}`);
+                if (rawConClave) return JSON.parse(rawConClave);
+            }
+            const rawBase = localStorage.getItem('sistema_cache_datos');
+            if (rawBase) return JSON.parse(rawBase);
+        } catch (e) { }
+        return null;
+    }
+
     function pintarRegionalEnHeaderMain() {
         const labelRegional = document.getElementById('user-regional-display');
         if (!labelRegional) return;
 
         let usuarioActivoObjTemp = {};
-        try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
+        try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || sessionStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
 
         let claveRegUser = String(
             usuarioActivoObjTemp.SRIRegId ||
             usuarioActivoObjTemp.sriregid ||
             usuarioActivoObjTemp.claveReg ||
             usuarioActivoObjTemp.regId ||
+            sessionStorage.getItem('session_regId') ||
             localStorage.getItem('session_regId') ||
             ''
         ).trim();
 
-        let regionales = [];
-        try {
-            const cacheRaw = localStorage.getItem('sistema_cache_datos');
-            if (cacheRaw) {
-                const cacheParsed = JSON.parse(cacheRaw);
-                regionales = cacheParsed?.regionales || [];
-            }
-        } catch (e) { }
+        const cacheObj = obtenerDatosCacheSistema_();
+        const regionales = Array.isArray(cacheObj?.regionales) ? cacheObj.regionales : [];
 
         if (!claveRegUser && regionales.length > 0) {
             claveRegUser = String(
@@ -96,30 +104,24 @@
         claveDepResuelta = mapaClavesConocidas[nombreCortoUrl];
     }
 
-    try {
-        const cacheBruto = localStorage.getItem('sistema_cache_datos');
-        if (cacheBruto) {
-            const cacheObj = JSON.parse(cacheBruto);
-            const departamentos = cacheObj.departamentos || cacheObj.submodulos || [];
+    const cacheObj = obtenerDatosCacheSistema_();
+    if (cacheObj) {
+        const departamentos = cacheObj.departamentos || cacheObj.submodulos || [];
+        const deptoEncontrado = departamentos.find(row => {
+            const cor = (row.nomCorDep || row.SRIModNomC || '').toLowerCase().trim();
+            if (cor) return cor === nombreCortoUrl;
 
-            const deptoEncontrado = departamentos.find(row => {
-                const cor = (row.nomCorDep || row.SRIModNomC || '').toLowerCase().trim();
-                if (cor) return cor === nombreCortoUrl;
+            const nom = (row.nomDep || row.SRIModNom || '').toLowerCase().trim();
+            return nom.includes(nombreCortoUrl);
+        });
 
-                const nom = (row.nomDep || row.SRIModNom || '').toLowerCase().trim();
-                return nom.includes(nombreCortoUrl);
-            });
-
-            if (deptoEncontrado) {
-                nombreOficialDep = deptoEncontrado.nomDep || deptoEncontrado.SRIModNom || nombreCortoUrl;
-                const cDep = deptoEncontrado.SRIModId ?? deptoEncontrado.ClaveDep ?? deptoEncontrado.claveDep;
-                if (cDep !== undefined && cDep !== null && String(cDep).trim() !== '') {
-                    claveDepResuelta = String(cDep).trim();
-                }
+        if (deptoEncontrado) {
+            nombreOficialDep = deptoEncontrado.nomDep || deptoEncontrado.SRIModNom || nombreCortoUrl;
+            const cDep = deptoEncontrado.SRIModId ?? deptoEncontrado.ClaveDep ?? deptoEncontrado.claveDep;
+            if (cDep !== undefined && cDep !== null && String(cDep).trim() !== '') {
+                claveDepResuelta = String(cDep).trim();
             }
         }
-    } catch (e) {
-        console.warn("No se pudo leer la caché local.");
     }
 
     const headerDeptoTitleInicial = document.getElementById('header-depto-title');
@@ -147,7 +149,7 @@
         return mapaPost || {};
     }
 
-    function validarPermisoSeccionRouter(deptoCfg, seccionId, tituloSeccion, mapaResuelto) {
+    function validarPermisoSeccionRouter(deptoCfg, seccionId, mapaResuelto) {
         if (!window.AppPermisos || typeof window.AppPermisos.puedeVerSubmodulo !== 'function') {
             return true;
         }
@@ -159,18 +161,7 @@
             return false;
         }
 
-        if (window.AppPermisos.puedeVerSubmodulo(depClave, seccionId)) {
-            return true;
-        }
-
-        const opcionesPermitidas = Array.isArray(deptoCfg?.options) ? deptoCfg.options : [];
-        return opcionesPermitidas.some(opt => {
-            const idNorm = normalizarTexto(opt.id);
-            const titleNorm = normalizarTexto(opt.title);
-            return idNorm === seccionId ||
-                titleNorm === seccionId ||
-                (tituloSeccion && titleNorm === tituloSeccion);
-        });
+        return window.AppPermisos.puedeVerSubmodulo(depClave, seccionId);
     }
 
     const script = document.createElement('script');
@@ -212,9 +203,9 @@
                         (titleNorm && titleNorm.includes(seccionUrl));
                 });
 
-                const tituloSeccion = opcionEncontrada ? normalizarTexto(opcionEncontrada.title) : '';
+                const idParaValidar = opcionEncontrada ? normalizarTexto(opcionEncontrada.id) : seccionUrl;
 
-                if (!validarPermisoSeccionRouter(deptoData, seccionUrl, tituloSeccion, mapaResuelto)) {
+                if (!validarPermisoSeccionRouter(deptoData, idParaValidar, mapaResuelto)) {
                     sessionStorage.removeItem('seccion_activa_actual');
                     contenedorApp.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
                     if (typeof window.actualizarBotonRegresar === 'function') {
