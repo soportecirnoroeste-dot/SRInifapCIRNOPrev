@@ -3,13 +3,10 @@
 // ==========================================
 
 function renderizarListadoPermisosSis() {
-    // 🟢 BARRIDO PROFUNDO: Ocultar cualquier título rezagado de vistas anteriores (como "PERSONAL")
     const elementosPagina = document.querySelectorAll('h1, h2, h3, div, section');
     elementosPagina.forEach(el => {
         const texto = (el.innerText || "").trim().toUpperCase();
-        // Si el texto coincide exactamente con títulos de módulos padres que no deben estar aquí
         if ((texto === "PERSONAL" || texto.includes("MENÚ DEL DEPARTAMENTO")) && el.id !== 'contenido-submodulo-dinamico') {
-            // Ocultar el contenedor o elemento padre que lo envuelve para que no deje espacios vacíos
             const contenedorPadre = el.closest('div.flex, div.bg-white, section') || el;
             contenedorPadre.style.display = 'none';
         }
@@ -86,9 +83,6 @@ function renderizarListadoPermisosSis() {
     }
 }
 
-// ==========================================
-// MÓDULO DE PERMISOS - SISPER FORM (VISTAS)
-// ==========================================
 function renderizarTarjetasPermisosSis(empleados) {
     const tbody = document.getElementById('tabla-personal-body');
     if (!tbody) return;
@@ -98,7 +92,6 @@ function renderizarTarjetasPermisosSis(empleados) {
         return;
     }
 
-    // 🟢 1. Construcción de mapas de catálogo (admite cualquier nombre de propiedad)
     if ((!window._mapRegsCache || Object.keys(window._mapRegsCache).length === 0) && window._catRegs) {
         window._mapRegsCache = {};
         window._catRegs.forEach(r => {
@@ -142,19 +135,15 @@ function renderizarTarjetasPermisosSis(empleados) {
         const numEmp = String(emp.SRIEmpNum || emp.SRIPerNumE || '').trim();
         const nombre = emp.SRIEmpNom || emp.SRIPerNomE || "SIN NOMBRE";
 
-        // 🟢 Resolver Nombre de Región (Prioridad: Mapa -> Objeto Empleado -> Solo Código)
         const nomReg = window._mapRegsCache?.[cReg] || emp.SRIRegNom || emp.SRIRegDesc || emp.regNom || '';
         const regTexto = nomReg ? `${cReg} - ${nomReg}` : cReg;
 
-        // 🟢 Resolver Nombre de Centro (Prioridad: Mapa -> Objeto Empleado -> Solo Código)
         const nomCentro = window._mapCentrosCache?.[cCentro] || emp.SRICenNom || emp.SRICenDesc || emp.cenNom || '';
         const centroTexto = nomCentro ? `${cCentro} - ${nomCentro}` : cCentro;
 
-        // 🟢 Resolver Puesto
         const cNumPto = String(emp.SRIPtoId || emp.SRIPrtoId || '').trim();
         let puestoVisual = window._mapPuestosCache?.[cNumPto] || emp.SRIPtoDesc || emp.SRIPrtoDesc || cNumPto;
 
-        // 🟢 Resolver Departamento
         const cDepto = String(emp.SRIModNomC || '').trim();
         let deptoVisual = window._mapDeptosCache?.[cDepto] || emp.SRIModNom || cDepto || 'N/A';
 
@@ -164,7 +153,7 @@ function renderizarTarjetasPermisosSis(empleados) {
                 <td class="p-3 font-mono text-stone-600">${centroTexto}</td>
                 <td class="p-3 font-mono text-stone-600 text-center">${numEmp}</td>
                 <td class="p-3 font-bold text-[#249444] uppercase">
-                    <button type="button" onclick="abrirMatrizPermisosUsuario('${nombre.replace(/'/g, "\\\'")}', '${numEmp}')" class="hover:underline text-left cursor-pointer focus:outline-none">
+                    <button type="button" onclick="abrirMatrizPermisosUsuario('${nombre.replace(/'/g, "\\'")}', '${numEmp}')" class="hover:underline text-left cursor-pointer focus:outline-none">
                         ${nombre}
                     </button>
                 </td>
@@ -177,7 +166,6 @@ function renderizarTarjetasPermisosSis(empleados) {
     tbody.innerHTML = html;
 }
 
-// 🟢 EXPORTACIONES OBLIGATORIAS AL FINAL DE SisPerForm.js
 window.renderizarListadoPermisosSis = renderizarListadoPermisosSis;
 window.renderizarTarjetasPermisosSis = renderizarTarjetasPermisosSis;
 window.abrirMatrizPermisosUsuario = abrirMatrizPermisosUsuario;
@@ -186,10 +174,8 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
     const contenedorDinamico = document.getElementById('contenido-submodulo-dinamico');
     if (!contenedorDinamico) return;
 
-    // 🟢 CONTENEDOR PRINCIPAL: Mismo diseño de tarjeta de la Imagen 2
     contenedorDinamico.className = "w-full space-y-6 bg-white p-6 md:p-8 rounded-2xl soft-shadow border border-[#249444]/10 mb-8 animate-fade-in";
-    
-    // Spinner de carga inmediato
+
     contenedorDinamico.innerHTML = `
         <div class="w-full space-y-6 text-center py-12 animate-fade-in">
             <div class="inline-block animate-spin rounded-full h-10 w-10 border-4 border-[#249444] border-t-transparent"></div>
@@ -197,22 +183,26 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
         </div>
     `;
 
+    const { emp } = typeof obtenerSesionOperadorSis_ === 'function' ? obtenerSesionOperadorSis_() : { emp: '' };
+    const payloadSesion = emp ? { empAutor: emp, noEmpleadoSesion: emp, usuario: emp } : {};
+
     try {
-        // 1. Asegurar catálogos del sistema
         if (!window.datosSistema || !window.datosSistema.departamentos || !window.datosSistema.submodulos) {
-            const dataSys = await invocarBackendSis('obtenerDatosSistema', {});
+            const dataSys = await invocarBackendSis('obtenerDatosSistema', payloadSesion);
             window._catDepartamentos = dataSys?.departamentos || dataSys?.deptos || [];
             window.allSubModulosData = dataSys?.submodulos || dataSys?.subModulos || [];
             window.datosSistema = dataSys;
         }
 
-        // 2. Extraer el objeto mapa de permisos devuelto por la consulta SQL (SRIPerEmp)
-        const resPermisos = await invocarBackendSis('obtenerMatrizSisPermisos', { numEmp: String(noEmp).trim() });
+        const resPermisos = await invocarBackendSis('obtenerMatrizSisPermisos', {
+            numEmp: String(noEmp).trim(),
+            ...payloadSesion
+        });
         const permisosMap = resPermisos?.permisos || resPermisos || {};
 
         const deptos = window._catDepartamentos || [];
         const submodulos = window.allSubModulosData || [];
-        
+
         let filasHTML = "";
         let tieneNivel5Global = false;
 
@@ -220,7 +210,7 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
             deptos.forEach(dep => {
                 const idMod = String(dep.SRIModId || dep.claveDep || dep.id || '').trim();
                 const nombreDep = dep.SRIModNom || dep.nomDep || dep.nombre || `Departamento ${idMod}`;
-                
+
                 const subsDelDepto = submodulos.filter(sub => String(sub.SRIModId || sub.ClaveDep || sub.claveDep || '').trim() === idMod);
 
                 filasHTML += `
@@ -235,7 +225,7 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
                         const idSub = String(sub.SRISubMId || sub.SModClave || sub.sModClave || sub.id || '').trim();
 
                         const pData = permisosMap?.[idMod]?.[idSub] || permisosMap?.[idSub] || null;
-                        
+
                         let nivPer = 0;
                         if (pData && typeof pData === 'object') {
                             nivPer = Number(pData.nivper !== undefined ? pData.nivper : pData.nivPer || pData.ver || 0);
@@ -274,7 +264,6 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
 
         window._esAdminGeneralGlobal = tieneNivel5Global;
 
-        // 🟢 RENDERIZADO CON LA ESTRUCTURA EXACTA DE TARJETA
         contenedorDinamico.innerHTML = `
             <div class="flex items-center justify-between pb-4 border-b border-stone-100">
                 <div class="flex items-center gap-3">
@@ -323,7 +312,6 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
         } catch (e) {
             console.warn("Aviso en actualización de checkbox general:", e);
         }
-
     } catch (err) {
         console.error("❌ Error al abrir matriz de permisos:", err);
         contenedorDinamico.innerHTML = `<div class="p-6 text-center text-red-500 text-xs">Error al cargar los datos: ${err.message}</div>`;

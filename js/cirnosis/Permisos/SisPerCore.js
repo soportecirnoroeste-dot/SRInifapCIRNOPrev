@@ -13,6 +13,34 @@ async function invocarBackendSis(action, payload = {}) {
     }
 }
 
+function obtenerSesionOperadorSis_() {
+    if (typeof obtenerUsuarioSesion === 'function') {
+        const u = obtenerUsuarioSesion();
+        const emp = String(u?.SRIEmpNum || u?.SRIPerNumE || u?.noEmpleado || '').trim();
+        const reg = String(u?.SRIRegId || localStorage.getItem('session_regId') || '').trim();
+        return { emp, reg };
+    }
+    let usr = {};
+    try {
+        usr = JSON.parse(localStorage.getItem('usuarioActivo') || sessionStorage.getItem('usuarioActivo') || '{}');
+    } catch (e) {}
+    const emp = String(sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || usr.SRIEmpNum || '').trim();
+    const reg = String(usr.SRIRegId || localStorage.getItem('session_regId') || '').trim();
+    return { emp, reg };
+}
+
+function filtrarEmpleadosPorRegionSis_(empleados) {
+    const lista = Array.isArray(empleados) ? empleados : [];
+    const { reg } = obtenerSesionOperadorSis_();
+    if (!reg) return lista;
+    return lista.filter(emp => {
+        const regEmp = String(emp.SRIRegId || emp.regId || '').trim();
+        if (!regEmp) return true;
+        if (typeof matchClave === 'function') return matchClave(regEmp, reg);
+        return regEmp === reg;
+    });
+}
+
 // Variable de control para evitar llamadas simultáneas duplicadas
 let _cargandoPermisosEnCurso = false;
 
@@ -27,34 +55,38 @@ async function cargarDatosPermisosConCatalogos() {
         tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-stone-400 italic">Sincronizando datos...</td></tr>`;
     }
 
+    const { emp } = obtenerSesionOperadorSis_();
+    const payloadSesion = emp ? { empAutor: emp, noEmpleadoSesion: emp, usuario: emp } : {};
+
     try {
-        // 1. Cargar catálogos generales del sistema usando los nombres exactos del backend
         if (!window._catPuestos || window._catPuestos.length === 0 || !window._catDepartamentos || window._catDepartamentos.length === 0) {
-            const dataSys = await invocarBackendSis('obtenerDatosSistema', {});
+            const dataSys = await invocarBackendSis('obtenerDatosSistema', payloadSesion);
             window._catDepartamentos = dataSys?.departamentos || dataSys?.deptos || [];
             window._catPuestos = dataSys?.puestos || dataSys?.catPuestos || [];
-            // 🟢 Usando las propiedades reales que expone tu Script.txt: 'regionales' y 'campos'
             window._catRegs = dataSys?.regionales || dataSys?.regiones || dataSys?.regs || [];
             window._catCentros = dataSys?.campos || dataSys?.centros || dataSys?.catCentros || [];
+            window.datosSistema = dataSys;
         }
 
-        // 2. Obtener listado de personal si no está en caché
         let data = window._empleadosCache || [];
         if (!data || data.length === 0) {
             let resEmp = null;
             try {
-                resEmp = await invocarBackendSis('obtenerPersonalSQL');
+                resEmp = await invocarBackendSis('obtenerPersonalSQL', payloadSesion);
             } catch (e1) {
-                resEmp = await invocarBackendSis('obtenerPersonal');
+                resEmp = await invocarBackendSis('obtenerPersonal', payloadSesion);
             }
 
-            data = Array.isArray(resEmp) ? resEmp : (resEmp?.empleados || resEmp?.data || resEmp?.resultado || []);
+            const crudos = Array.isArray(resEmp) ? resEmp : (resEmp?.empleados || resEmp?.data || resEmp?.resultado || []);
+            window._empleadosCache = filtrarEmpleadosPorRegionSis_(crudos);
+            data = window._empleadosCache;
+        } else {
+            data = filtrarEmpleadosPorRegionSis_(data);
             window._empleadosCache = data;
         }
 
-        window.listaEmpleadosPermisosCache = window._empleadosCache;
+        window.listaEmpleadosPermisosCache = data;
 
-        // 3. Renderizado seguro en pantalla
         if (window.listaEmpleadosPermisosCache && window.listaEmpleadosPermisosCache.length > 0) {
             if (typeof window.renderizarTarjetasPermisosSis === 'function') {
                 window.renderizarTarjetasPermisosSis(window.listaEmpleadosPermisosCache);
@@ -66,14 +98,12 @@ async function cargarDatosPermisosConCatalogos() {
                 tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-stone-400 italic text-xs">No se encontraron registros para mostrar.</td></tr>`;
             }
         }
-
     } catch (err) {
         console.error("❌ Error crítico en cargarDatosPermisosConCatalogos:", err);
         if (tbody) {
             tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-red-500 text-xs font-bold">Error al procesar los datos: ${err.message || 'Error desconocido'}</td></tr>`;
         }
     } finally {
-        // Liberar el candado al terminar (éxito o error)
         _cargandoPermisosEnCurso = false;
     }
 }
@@ -83,7 +113,7 @@ function filtrarTarjetasPermisosSis() {
     if (!inputBusqueda) return;
 
     const filtro = inputBusqueda.value.toUpperCase().trim();
-    const lista = window.listaEmpleadosPermisosCache || [];
+    const lista = filtrarEmpleadosPorRegionSis_(window.listaEmpleadosPermisosCache || []);
 
     if (!filtro) {
         renderizarTarjetasPermisosSis(lista);
@@ -109,13 +139,10 @@ function actualizarEstadoCheckboxAdminGeneral() {
     const chkAdmin = document.getElementById('chk-admin-general');
     if (!chkAdmin) return;
 
-    // El administrador general SOLO se marca si hay una bandera explícita de nivel 5,
-    // evitamos que se marque solo porque las 4 casillas operativas estén llenas.
-    // Si viene de base de datos con nivel < 5, se mantiene desmarcado.
     if (window._esAdminGeneralGlobal === true) {
         chkAdmin.checked = true;
     } else {
-        chkAdmin.checked = false; // Se queda desmarcado para nivel 4
+        chkAdmin.checked = false;
     }
 }
 
@@ -149,7 +176,7 @@ async function guardarMatrizPermisosSis(noEmp) {
 
         if (!permisosEstructura[depto]) permisosEstructura[depto] = {};
         if (!permisosEstructura[depto][submodulo]) {
-            permisosEstructura[depto][submodulo] = { ver: 0, editar: 0, eliminar: 0, nivper: 1 };
+            permisosEstructura[depto][submodulo] = { ver: 0, agregar: 0, editar: 0, eliminar: 0, nivper: 0 };
         }
 
         permisosEstructura[depto][submodulo][tipo] = chk.checked ? 1 : 0;
@@ -174,10 +201,14 @@ async function guardarMatrizPermisosSis(noEmp) {
         });
     });
 
-    const payload = { numEmp: noEmp, permisos: permisosEstructura };
+    const { emp } = obtenerSesionOperadorSis_();
+    const payload = {
+        numEmp: noEmp,
+        permisos: permisosEstructura,
+        ...(emp ? { empAutor: emp, noEmpleadoSesion: emp, usuario: emp } : {})
+    };
 
     try {
-        // 🟢 Capturar la respuesta y validar el éxito real
         const respuesta = await invocarBackendSis('guardarPermisos', payload);
 
         if (!respuesta || respuesta.success !== true) {
@@ -204,17 +235,23 @@ document.addEventListener('change', function (e) {
     const fila = chk.closest('tr');
     if (fila) {
         const checkboxes = fila.querySelectorAll('input.chk-permiso');
-        if (checkboxes.length >= 3) {
+        if (checkboxes.length >= 4) {
             const chkVer = checkboxes[0];
-            const chkEditar = checkboxes[1];
-            const chkEliminar = checkboxes[2];
+            const chkAgregar = checkboxes[1];
+            const chkEditar = checkboxes[2];
+            const chkEliminar = checkboxes[3];
 
             if (chk === chkEliminar && chk.checked) {
                 chkEditar.checked = true;
+                chkAgregar.checked = true;
                 chkVer.checked = true;
             } else if (chk === chkEditar && chk.checked) {
+                chkAgregar.checked = true;
+                chkVer.checked = true;
+            } else if (chk === chkAgregar && chk.checked) {
                 chkVer.checked = true;
             } else if (chk === chkVer && !chk.checked) {
+                chkAgregar.checked = false;
                 chkEditar.checked = false;
                 chkEliminar.checked = false;
             }
