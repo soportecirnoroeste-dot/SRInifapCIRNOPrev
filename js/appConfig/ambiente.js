@@ -1,0 +1,95 @@
+// ============================================================================
+// ambiente.js - Configuración centralizada de entorno (PREV / PROD)
+// ============================================================================
+(function () {
+    // 🟢 ÚNICO INTERRUPTOR A CAMBIAR AL PASAR DE PREVIO A PRODUCTIVO:
+    // Valores válidos: "PREV" | "PROD"
+    const AMBIENTE_ACTIVO = "PREV";
+
+    const CONFIG_AMBIENTES = {
+        PREV: {
+            codigo: "PREV",
+            esPrevio: true,
+            etiquetaCorta: "PREVIO",
+            etiquetaFooter: "Previo",
+            appsScriptUrl: "https://script.google.com/macros/s/AKfycbxCHnQUUDwzdyxkzY9ZzpzGtdWlfTkfBBS0ht6UdHD-ptwiRM1cP6Ilr_ZpHbDg_RhNTw/exec",
+            githubRepo: "soportecirnoroeste-dot/SRInifapCIRNOPrev"
+        },
+        PROD: {
+            codigo: "PROD",
+            esPrevio: false,
+            etiquetaCorta: "",
+            etiquetaFooter: "Productivo",
+            appsScriptUrl: "https://script.google.com/macros/s/AKfycbylGqLUoXKuvvECfXPMxR4kszlDSsB2m65sQQRIaypnm-0C4CSBdQHT207vNQJtAzUj0Q/exec",
+            githubRepo: "soportecirnoroeste-dot/SRInifap"
+        }
+    };
+
+    const cfg = CONFIG_AMBIENTES[AMBIENTE_ACTIVO] || CONFIG_AMBIENTES.PREV;
+    window.SRIAmbiente = Object.freeze(cfg);
+
+    window.aplicarSenuelosAmbiente = function () {
+        const amb = window.SRIAmbiente;
+        if (!amb) return;
+
+        const elAnio = document.getElementById("anio-actual");
+        if (elAnio) elAnio.textContent = String(new Date().getFullYear());
+
+        const badgeLogin = document.getElementById("badge-ambiente-login");
+        if (badgeLogin) {
+            if (amb.esPrevio && amb.etiquetaCorta) {
+                badgeLogin.textContent = amb.etiquetaCorta;
+                badgeLogin.classList.remove("hidden");
+            } else {
+                badgeLogin.textContent = "";
+                badgeLogin.classList.add("hidden");
+            }
+        }
+
+        const badgeModal = document.getElementById("badge-ambiente-modal");
+        if (badgeModal) {
+            if (amb.esPrevio && amb.etiquetaCorta) {
+                badgeModal.textContent = amb.etiquetaCorta;
+                badgeModal.classList.remove("hidden");
+            } else {
+                badgeModal.textContent = "";
+                badgeModal.classList.add("hidden");
+            }
+        }
+
+        const elAmbFooter = document.getElementById("ambiente-footer");
+        if (elAmbFooter) {
+            elAmbFooter.textContent = amb.etiquetaFooter;
+        }
+
+        const elFecha = document.getElementById("fecha-actualizacion");
+        if (elFecha) {
+            const formatearFechaHora = (fechaObj) =>
+                fechaObj.toLocaleString("es-MX", {
+                    day: "2-digit",
+                    month: "2-digit",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit"
+                });
+
+            fetch(`https://api.github.com/repos/${amb.githubRepo}/commits?per_page=1`)
+                .then((res) => (res.ok ? res.json() : Promise.reject()))
+                .then((commits) => {
+                    const iso = commits?.[0]?.commit?.committer?.date;
+                    const fecha = iso ? new Date(iso) : new Date(document.lastModified);
+                    elFecha.textContent = !isNaN(fecha) ? formatearFechaHora(fecha) : "03/12/2026, 11:00 a.m.";
+                })
+                .catch(() => {
+                    const fallback = new Date(document.lastModified);
+                    elFecha.textContent = !isNaN(fallback) ? formatearFechaHora(fallback) : "03/12/2026, 11:00 a.m.";
+                });
+        }
+    };
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", window.aplicarSenuelosAmbiente);
+    } else {
+        window.aplicarSenuelosAmbiente();
+    }
+})();
