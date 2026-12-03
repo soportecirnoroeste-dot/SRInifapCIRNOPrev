@@ -104,8 +104,6 @@ window.RhAsisForm = {
                 countValidos++;
             }
         }
-
-        console.log(`📊 Procesamiento flexible completado: ${countValidos} filas válidas para ${Object.keys(RhAsisForm.groupedData).length} grupos.`);
     },
 
     guardarDatosProcesados: function () {
@@ -117,14 +115,13 @@ window.RhAsisForm = {
         }
 
         try {
-            localStorage.setItem('cirnorh_asistencia_biometrico', JSON.stringify(RhAsisForm.groupedData));
             if (typeof mostrarAlertaSistema === "function") {
-                mostrarAlertaSistema("✅ ¡Datos del biométrico guardados y sincronizados correctamente!");
+                mostrarAlertaSistema("✅ ¡Datos del biométrico procesados correctamente!");
             }
         } catch (e) {
             console.error(e);
             if (typeof mostrarAlertaSistema === "function") {
-                mostrarAlertaSistema("Error al guardar localmente los datos.");
+                mostrarAlertaSistema("Error al procesar los datos.");
             }
         }
     },
