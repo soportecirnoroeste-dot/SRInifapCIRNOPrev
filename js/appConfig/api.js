@@ -9,10 +9,10 @@ const APPS_SCRIPT_URL =
     "https://script.google.com/macros/s/AKfycbxCHnQUUDwzdyxkzY9ZzpzGtdWlfTkfBBS0ht6UdHD-ptwiRM1cP6Ilr_ZpHbDg_RhNTw/exec";
 
 /**
-* Obtiene el número de empleado de la sesión activa (session_noEmp / usuarioActivo)
-*/
+ * Obtiene la URL activa de Google Apps Script según el ambiente
+ */
 function obtenerUrlAppsScriptActual_() {
-    return (window.SRIAmbiente && window.SRIAmbiente.appsScriptUrl) || APPS_SCRIPT_URL_FALLBACK;
+    return (window.SRIAmbiente && window.SRIAmbiente.appsScriptUrl) || APPS_SCRIPT_URL;
 }
 
 /**
@@ -104,3 +104,5 @@ const API = {
         return await callAppsScript("login", { usuario, password });
     }
 };
+
+window.API = API;
