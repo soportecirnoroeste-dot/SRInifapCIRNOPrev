@@ -1,18 +1,19 @@
 // ========================================================
-// CENTRO DE COMUNICACIÓN (CHAT + NOTIS) Y ASISTENTE FLOTANTE
+// CENTRO DE COMUNICACIÓN, BURBUJAS DE CHAT Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 20000;
+    const POLL_INTERVAL_MS = 10000;
     const SEMILLA_ICON_SRC = './favicon.ico';
+    const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
 
     const ESTADOS_DIA = {
-        DISPONIBLE:    { label: 'Disponible',    dotClass: 'bg-emerald-500', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-        OCUPADO:       { label: 'Ocupado',       dotClass: 'bg-amber-400',   badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' },
-        NO_DISPONIBLE: { label: 'No disponible', dotClass: 'bg-rose-500',    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' }
+        DISPONIBLE:    { label: 'Disponible',    dotClass: 'bg-emerald-500' },
+        OCUPADO:       { label: 'Ocupado',       dotClass: 'bg-amber-400' },
+        NO_DISPONIBLE: { label: 'No disponible', dotClass: 'bg-rose-500' }
     };
 
     const estado = {
-        panelVisible: true,
+        esIndex: false,
         tabActiva: 'chat', // 'chat' | 'notificaciones'
         asistenteAbierto: false,
         hintAsistenteVisible: true,
@@ -24,11 +25,16 @@
         notificaciones: [],
         mensajesIA: [],
         contadores: { chat: 0, asistente: 0, notificaciones: 0 },
+        chatsAbiertos: [], // [{ empNum, nombre, puesto, estadoDia, detalleEstado, conectado }]
+        burbujaActivaEmp: null,
+        mensajesBurbuja: [],
         contactoSeleccionado: null,
         mensajesChat: [],
         ultimoTotalNotis: null,
+        idsActivosPrevios: null,
         cargando: false,
         enviandoChat: false,
+        enviandoBurbuja: false,
         enviandoIA: false,
         cambiandoEstado: false,
         pollTimer: null,
@@ -42,6 +48,73 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
+    }
+
+    function obtenerIniciales_(nombre, empNum) {
+        const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
+        if (!limpio) return String(empNum || 'CH').slice(0, 2).toUpperCase();
+        const partes = limpio.split(' ').filter(Boolean);
+        if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+        return (partes[0][0] + partes[1][0]).toUpperCase();
+    }
+
+    function cargarChatsAbiertosStorage_() {
+        try {
+            const raw = sessionStorage.getItem(STORAGE_CHATS_ABIERTOS);
+            const arr = raw ? JSON.parse(raw) : [];
+            estado.chatsAbiertos = Array.isArray(arr) ? arr : [];
+        } catch (e) {
+            estado.chatsAbiertos = [];
+        }
+    }
+
+    function guardarChatsAbiertosStorage_() {
+        try {
+            sessionStorage.setItem(STORAGE_CHATS_ABIERTOS, JSON.stringify(estado.chatsAbiertos));
+        } catch (e) { }
+    }
+
+    function registrarChatEnBurbujas_(contacto, abrirPopover = true) {
+        if (!contacto || !contacto.empNum) return;
+        const empId = String(contacto.empNum).trim();
+        const idx = estado.chatsAbiertos.findIndex(x => String(x.empNum) === empId);
+        const info = {
+            empNum: empId,
+            nombre: contacto.nombre || `Empleado ${empId}`,
+            puesto: contacto.puesto || '',
+            estadoDia: contacto.estadoDia || 'DISPONIBLE',
+            detalleEstado: contacto.detalleEstado || '',
+            conectado: Boolean(contacto.conectado)
+        };
+
+        if (idx >= 0) {
+            estado.chatsAbiertos[idx] = { ...estado.chatsAbiertos[idx], ...info };
+        } else {
+            estado.chatsAbiertos.push(info);
+            if (estado.chatsAbiertos.length > 6) {
+                estado.chatsAbiertos.shift();
+            }
+        }
+        guardarChatsAbiertosStorage_();
+
+        if (abrirPopover) {
+            estado.burbujaActivaEmp = empId;
+            estado.asistenteAbierto = false;
+            document.getElementById('sri-asistente-popover')?.classList.add('hidden');
+            actualizarHintAsistente_();
+        }
+        renderizarBurbujasFlotantes_();
+    }
+
+    function cerrarBurbujaChat_(empId) {
+        const idStr = String(empId || '').trim();
+        estado.chatsAbiertos = estado.chatsAbiertos.filter(x => String(x.empNum) !== idStr);
+        guardarChatsAbiertosStorage_();
+        if (String(estado.burbujaActivaEmp) === idStr) {
+            estado.burbujaActivaEmp = null;
+            estado.mensajesBurbuja = [];
+        }
+        renderizarBurbujasFlotantes_();
     }
 
     function infoEstado_(estKey) {
@@ -113,7 +186,7 @@
         if (!stack) {
             stack = document.createElement('div');
             stack.id = 'sri-toast-stack';
-            stack.className = 'fixed bottom-24 right-6 z-[140] flex flex-col gap-2 max-w-xs w-full pointer-events-none';
+            stack.className = 'fixed bottom-24 right-24 z-[140] flex flex-col gap-2 max-w-xs w-full pointer-events-none';
             document.body.appendChild(stack);
         }
 
@@ -165,7 +238,7 @@
     function actualizarHintAsistente_() {
         const hint = document.getElementById('sri-asistente-hint');
         if (!hint) return;
-        const mostrar = estado.hintAsistenteVisible && !estado.asistenteAbierto;
+        const mostrar = estado.hintAsistenteVisible && !estado.asistenteAbierto && !estado.burbujaActivaEmp;
         hint.classList.toggle('hidden', !mostrar);
         hint.classList.toggle('flex', mostrar);
     }
@@ -207,11 +280,17 @@
     }
 
     async function guardarEstadoDia_(nuevoEstado, detalle = '') {
+        const estNorm = String(nuevoEstado || 'DISPONIBLE').toUpperCase();
+        const detNorm = estNorm === 'OCUPADO' ? String(detalle || '').trim() : '';
+
+        // Actualización optimista inmediata en la interfaz
+        estado.miEstado = estNorm;
+        estado.miDetalle = detNorm;
+        renderizarCentro_();
+
         if (estado.cambiandoEstado) return;
         estado.cambiandoEstado = true;
         try {
-            const estNorm = String(nuevoEstado || 'DISPONIBLE').toUpperCase();
-            const detNorm = estNorm === 'OCUPADO' ? String(detalle || '').trim() : '';
             const res = await llamarAccion_('cambiarEstadoPresenciaSQL', {
                 estadoDia: estNorm,
                 detalleEstado: detNorm
@@ -220,15 +299,20 @@
                 estado.miEstado = res.estadoDia || estNorm;
                 estado.miDetalle = res.detalleEstado !== undefined ? res.detalleEstado : detNorm;
                 await sincronizarTodo_(false);
+            } else {
+                mostrarToastNotificacion_('Aviso de estado', res?.message || 'Actualiza la implementación en Apps Script para guardar el estado.');
             }
         } catch (e) {
-            mostrarToastNotificacion_('Estado', 'No se pudo actualizar tu estado del día.');
+            mostrarToastNotificacion_('Estado', 'No se pudo conectar para guardar el estado.');
         } finally {
             estado.cambiandoEstado = false;
         }
     }
 
     function montarLayoutPrincipal_() {
+        const path = window.location.pathname.toLowerCase();
+        estado.esIndex = path.endsWith('/') || path.endsWith('/index.html') || (!path.endsWith('/main.html') && Boolean(document.getElementById('menu-dinamico-departamentos')));
+
         const btnEngrane = document.getElementById('btn-menu-salir');
         if (btnEngrane && btnEngrane.parentElement && !document.getElementById('sri-header-comm-tools')) {
             const contenedorEngrane = btnEngrane.parentElement;
@@ -267,73 +351,93 @@
 
             document.getElementById('btn-abrir-chat')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                mostrarCentroComunicacion('chat');
+                if (estado.esIndex) {
+                    mostrarCentroComunicacion('chat');
+                } else if (estado.chatsAbiertos.length > 0) {
+                    abrirBurbujaChat_(estado.chatsAbiertos[estado.chatsAbiertos.length - 1].empNum);
+                } else {
+                    window.location.href = 'index.html';
+                }
             });
             document.getElementById('btn-abrir-notis')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                mostrarCentroComunicacion('notificaciones');
+                if (estado.esIndex) {
+                    mostrarCentroComunicacion('notificaciones');
+                } else {
+                    window.location.href = 'index.html';
+                }
             });
         }
 
-        const mainEl = document.querySelector('main');
-        const panelPrincipal = mainEl ? mainEl.querySelector('section.bg-white') : null;
+        // El panel lateral integrado de 8 + 4 columnas se monta únicamente en index.html
+        if (estado.esIndex) {
+            const mainEl = document.querySelector('main');
+            const panelPrincipal = mainEl ? mainEl.querySelector('section.bg-white') : null;
 
-        if (mainEl && panelPrincipal && !document.getElementById('sri-layout-workspace')) {
-            const workspace = document.createElement('div');
-            workspace.id = 'sri-layout-workspace';
-            workspace.className = 'grid grid-cols-1 xl:grid-cols-12 gap-6 items-start';
-            mainEl.insertBefore(workspace, panelPrincipal);
+            if (mainEl && panelPrincipal && !document.getElementById('sri-layout-workspace')) {
+                const workspace = document.createElement('div');
+                workspace.id = 'sri-layout-workspace';
+                workspace.className = 'grid grid-cols-1 xl:grid-cols-12 gap-6 items-start';
+                mainEl.insertBefore(workspace, panelPrincipal);
 
-            panelPrincipal.classList.remove('mb-8');
-            panelPrincipal.classList.add('xl:col-span-8', 'mb-0');
-            workspace.appendChild(panelPrincipal);
+                panelPrincipal.classList.remove('mb-8');
+                panelPrincipal.classList.add('xl:col-span-8', 'mb-0');
+                workspace.appendChild(panelPrincipal);
 
-            const centroCom = document.createElement('section');
-            centroCom.id = 'sri-centro-comunicacion';
-            centroCom.className = 'xl:col-span-4 bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 flex flex-col min-h-[460px] transition-all';
-            centroCom.innerHTML = `
-                <div class="flex items-center justify-between gap-2 pb-4 mb-4 border-b border-stone-100">
-                    <div>
-                        <h3 class="text-base font-black text-[#249444] tracking-wide uppercase">Centro de Comunicación</h3>
-                        <p class="text-xs text-stone-500">Mensajes internos y avisos de tu regional</p>
+                const centroCom = document.createElement('section');
+                centroCom.id = 'sri-centro-comunicacion';
+                centroCom.className = 'xl:col-span-4 bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 flex flex-col min-h-[460px] transition-all';
+                centroCom.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 pb-4 mb-4 border-b border-stone-100">
+                        <div>
+                            <h3 class="text-base font-black text-[#249444] tracking-wide uppercase">Centro de Comunicación</h3>
+                            <p class="text-xs text-stone-500">Mensajes internos y avisos de tu regional</p>
+                        </div>
+                        <button id="btn-refrescar-centro-sri" type="button" title="Actualizar mensajes y avisos"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-emerald-50 border border-stone-200 hover:border-[#249444] text-[11px] font-bold text-stone-600 hover:text-[#249444] transition-all cursor-pointer">
+                            ${svgRefrescar_(false)}
+                            <span>Actualizar</span>
+                        </button>
                     </div>
-                    <button id="btn-refrescar-centro-sri" type="button" title="Actualizar mensajes y avisos"
-                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-emerald-50 border border-stone-200 hover:border-[#249444] text-[11px] font-bold text-stone-600 hover:text-[#249444] transition-all cursor-pointer">
-                        ${svgRefrescar_(false)}
-                        <span>Actualizar</span>
-                    </button>
-                </div>
 
-                <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-stone-100 mb-4 text-xs font-bold uppercase tracking-wide">
-                    <button id="tab-centro-chat" type="button"
-                        class="py-2 px-3 rounded-lg bg-white text-[#249444] shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-all">
-                        <span>Chat</span>
-                        <span id="badge-tab-chat" class="hidden px-1.5 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black leading-none"></span>
-                    </button>
-                    <button id="tab-centro-notis" type="button"
-                        class="py-2 px-3 rounded-lg text-stone-600 hover:text-stone-800 flex items-center justify-center gap-1.5 cursor-pointer transition-all">
-                        <span>Notificaciones</span>
-                        <span id="badge-tab-notis" class="hidden px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none"></span>
-                    </button>
-                </div>
+                    <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-stone-100 mb-4 text-xs font-bold uppercase tracking-wide">
+                        <button id="tab-centro-chat" type="button"
+                            class="py-2 px-3 rounded-lg bg-white text-[#249444] shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-all">
+                            <span>Chat</span>
+                            <span id="badge-tab-chat" class="hidden px-1.5 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black leading-none"></span>
+                        </button>
+                        <button id="tab-centro-notis" type="button"
+                            class="py-2 px-3 rounded-lg text-stone-600 hover:text-stone-800 flex items-center justify-center gap-1.5 cursor-pointer transition-all">
+                            <span>Notificaciones</span>
+                            <span id="badge-tab-notis" class="hidden px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none"></span>
+                        </button>
+                    </div>
 
-                <div id="sri-centro-cuerpo" class="flex-1 flex flex-col"></div>
-            `;
+                    <div id="sri-centro-cuerpo" class="flex-1 flex flex-col"></div>
+                `;
 
-            workspace.appendChild(centroCom);
+                workspace.appendChild(centroCom);
 
-            document.getElementById('tab-centro-chat')?.addEventListener('click', () => cambiarTabCentro('chat'));
-            document.getElementById('tab-centro-notis')?.addEventListener('click', () => cambiarTabCentro('notificaciones'));
-            document.getElementById('btn-refrescar-centro-sri')?.addEventListener('click', refrescarManualCentro_);
+                document.getElementById('tab-centro-chat')?.addEventListener('click', () => cambiarTabCentro('chat'));
+                document.getElementById('tab-centro-notis')?.addEventListener('click', () => cambiarTabCentro('notificaciones'));
+                document.getElementById('btn-refrescar-centro-sri')?.addEventListener('click', refrescarManualCentro_);
+            }
         }
 
+        // Stack flotante persistente (tanto en index.html como en toda la navegación de main.html)
         if (!document.getElementById('sri-asistente-flotante-root')) {
             const rootIA = document.createElement('div');
             rootIA.id = 'sri-asistente-flotante-root';
-            rootIA.className = 'fixed bottom-6 right-6 z-[130] flex flex-col items-end gap-3';
+            rootIA.className = 'fixed bottom-6 right-6 z-[130] flex items-end gap-3 pointer-events-none';
             rootIA.innerHTML = `
+                <!-- Popover de chat rápido de burbuja -->
+                <div id="sri-burbuja-chat-popover"
+                    class="hidden pointer-events-auto w-[330px] sm:w-[360px] h-[430px] bg-white rounded-2xl shadow-2xl border border-[#249444]/20 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
+                </div>
+
+                <!-- Popover del Asistente INIFAP -->
                 <div id="sri-asistente-popover"
-                    class="hidden w-[340px] sm:w-[380px] h-[470px] bg-white rounded-2xl shadow-2xl border border-[#249444]/15 border-t-4 border-t-amber-500 flex flex-col overflow-hidden">
+                    class="hidden pointer-events-auto w-[340px] sm:w-[380px] h-[470px] bg-white rounded-2xl shadow-2xl border border-[#249444]/15 border-t-4 border-t-amber-500 flex flex-col overflow-hidden">
                     <div class="px-4 py-3 bg-white border-b border-stone-100 flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <span class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
@@ -361,24 +465,29 @@
                     </form>
                 </div>
 
-                <div class="flex items-center gap-2.5">
-                    <div id="sri-asistente-hint"
-                        class="hidden items-center gap-2 bg-white border border-amber-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
-                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                        <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
-                            Asistente INIFAP aquí
-                        </button>
-                        <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
-                            class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer">&times;</button>
-                    </div>
+                <!-- Columna derecha: burbujas de chats abiertos arriba + botón flotante del asistente abajo -->
+                <div class="flex flex-col items-end gap-2.5 pointer-events-auto">
+                    <div id="sri-burbujas-chat-stack" class="flex flex-col items-center gap-2"></div>
 
-                    <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP"
-                        class="relative w-14 h-14 rounded-full bg-white hover:bg-amber-50/70 border-2 border-amber-400/70 shadow-xl flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
-                        <span class="absolute inset-0 rounded-full border-2 border-amber-400/40 animate-ping pointer-events-none" style="animation-duration: 2.8s;"></span>
-                        ${iconoSemillaInifap_(28)}
-                        <span id="badge-flotante-ia"
-                            class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
-                    </button>
+                    <div class="flex items-center gap-2.5">
+                        <div id="sri-asistente-hint"
+                            class="hidden items-center gap-2 bg-white border border-amber-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
+                            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                            <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
+                                Asistente INIFAP aquí
+                            </button>
+                            <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
+                                class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer">&times;</button>
+                        </div>
+
+                        <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP"
+                            class="relative w-14 h-14 rounded-full bg-white hover:bg-amber-50/70 border-2 border-amber-400/70 shadow-xl flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
+                            <span class="absolute inset-0 rounded-full border-2 border-amber-400/40 animate-ping pointer-events-none" style="animation-duration: 2.8s;"></span>
+                            ${iconoSemillaInifap_(28)}
+                            <span id="badge-flotante-ia"
+                                class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
+                        </button>
+                    </div>
                 </div>
             `;
 
@@ -406,6 +515,198 @@
             actualizarHintAsistente_();
             programarOcultadoHint_(7000);
         }
+    }
+
+    function renderizarBurbujasFlotantes_() {
+        const stack = document.getElementById('sri-burbujas-chat-stack');
+        if (!stack) return;
+
+        if (!estado.chatsAbiertos || estado.chatsAbiertos.length === 0) {
+            stack.innerHTML = '';
+            const pop = document.getElementById('sri-burbuja-chat-popover');
+            if (pop) pop.classList.add('hidden');
+            return;
+        }
+
+        stack.innerHTML = estado.chatsAbiertos.map(item => {
+            const contactoLive = estado.contactos.find(c => String(c.empNum) === String(item.empNum));
+            const noLeidos = contactoLive ? (Number(contactoLive.noLeidos) || 0) : 0;
+            const tieneNoLeidos = noLeidos > 0;
+            const iniciales = obtenerIniciales_(item.nombre, item.empNum);
+            const esActiva = String(estado.burbujaActivaEmp) === String(item.empNum);
+
+            const claseBorde = tieneNoLeidos
+                ? 'border-2 border-[#249444] ring-4 ring-emerald-400/35 text-[#249444]'
+                : (esActiva
+                    ? 'border-2 border-[#249444] text-[#249444]'
+                    : 'border border-stone-300 text-stone-700 hover:border-[#249444]');
+
+            const haloVerde = tieneNoLeidos
+                ? `<span class="absolute inset-0 rounded-full border-2 border-[#249444]/60 animate-ping pointer-events-none" style="animation-duration: 2.2s;"></span>`
+                : '';
+
+            const badgeVerde = tieneNoLeidos
+                ? `<span class="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#249444] text-white text-[9px] font-black flex items-center justify-center shadow">${noLeidos > 99 ? '99+' : noLeidos}</span>`
+                : '';
+
+            return `
+                <div class="relative group">
+                    <button type="button" data-burbuja-abrir="${escapHtml_(item.empNum)}" title="${escapHtml_(item.nombre)}"
+                        class="relative w-12 h-12 rounded-full bg-white shadow-lg flex items-center justify-center text-xs font-black tracking-tight transition-all hover:scale-105 cursor-pointer ${claseBorde}">
+                        ${haloVerde}
+                        <span>${escapHtml_(iniciales)}</span>
+                        ${badgeVerde}
+                    </button>
+                    <button type="button" data-burbuja-cerrar="${escapHtml_(item.empNum)}" title="Cerrar burbuja"
+                        class="hidden group-hover:flex absolute -top-1 -right-1 w-4 h-4 rounded-full bg-stone-700 hover:bg-rose-600 text-white text-[10px] font-bold items-center justify-center shadow cursor-pointer">
+                        &times;
+                    </button>
+                </div>
+            `;
+        }).join('');
+
+        stack.querySelectorAll('[data-burbuja-abrir]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const empId = btn.getAttribute('data-burbuja-abrir');
+                if (String(estado.burbujaActivaEmp) === String(empId)) {
+                    cerrarPopoverBurbuja_();
+                } else {
+                    abrirBurbujaChat_(empId);
+                }
+            });
+        });
+
+        stack.querySelectorAll('[data-burbuja-cerrar]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                cerrarBurbujaChat_(btn.getAttribute('data-burbuja-cerrar'));
+            });
+        });
+    }
+
+    async function abrirBurbujaChat_(empId) {
+        const idStr = String(empId || '').trim();
+        if (!idStr) return;
+
+        estado.burbujaActivaEmp = idStr;
+        estado.asistenteAbierto = false;
+        document.getElementById('sri-asistente-popover')?.classList.add('hidden');
+        actualizarHintAsistente_();
+        renderizarBurbujasFlotantes_();
+
+        const pop = document.getElementById('sri-burbuja-chat-popover');
+        if (!pop) return;
+        pop.classList.remove('hidden');
+
+        const info = estado.contactos.find(c => String(c.empNum) === idStr)
+            || estado.chatsAbiertos.find(c => String(c.empNum) === idStr)
+            || { empNum: idStr, nombre: `Empleado ${idStr}`, estadoDia: 'DISPONIBLE', conectado: false };
+
+        const res = await llamarAccion_('obtenerConversacionChatSQL', {
+            canal: 'HUMANO',
+            empDestino: idStr
+        });
+        estado.mensajesBurbuja = (res && res.success && Array.isArray(res.mensajes)) ? res.mensajes : [];
+        renderizarPopoverBurbuja_(info);
+        await sincronizarTodo_(false);
+    }
+
+    function cerrarPopoverBurbuja_() {
+        estado.burbujaActivaEmp = null;
+        estado.mensajesBurbuja = [];
+        document.getElementById('sri-burbuja-chat-popover')?.classList.add('hidden');
+        renderizarBurbujasFlotantes_();
+    }
+
+    function renderizarPopoverBurbuja_(contacto) {
+        const pop = document.getElementById('sri-burbuja-chat-popover');
+        if (!pop || !contacto) return;
+
+        const est = infoEstado_(contacto.estadoDia);
+        const burbujasHtml = (estado.mensajesBurbuja && estado.mensajesBurbuja.length > 0)
+            ? estado.mensajesBurbuja.map(m => {
+                const claseBurbuja = m.esMio
+                    ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
+                    : 'mr-auto bg-white border border-stone-200 text-stone-800 rounded-2xl rounded-bl-xs';
+                const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
+
+                return `
+                    <div class="max-w-[85%] px-3 py-2 shadow-2xs ${claseBurbuja}">
+                        <p class="text-xs whitespace-pre-wrap break-words">${escapHtml_(m.texto)}</p>
+                        <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
+                    </div>
+                `;
+            }).join('')
+            : `<div class="text-center py-8 px-3 text-xs text-stone-400">Inicia la conversación con ${escapHtml_(contacto.nombre)}.</div>`;
+
+        pop.innerHTML = `
+            <div class="px-4 py-3 bg-white border-b border-stone-100 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-8 h-8 rounded-full bg-emerald-50 border border-[#249444]/30 text-[#249444] text-xs font-black flex items-center justify-center shrink-0">
+                        ${escapHtml_(obtenerIniciales_(contacto.nombre, contacto.empNum))}
+                    </span>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full shrink-0 ${contacto.conectado ? est.dotClass : 'bg-stone-300'}"></span>
+                            <p class="text-xs font-black text-stone-800 truncate">${escapHtml_(contacto.nombre)}</p>
+                        </div>
+                        <p class="text-[10px] text-stone-400 font-semibold truncate">${escapHtml_(contacto.conectado ? (contacto.detalleEstado || est.label) : 'Desconectado')}</p>
+                    </div>
+                </div>
+                <button id="btn-minimizar-burbuja-chat" type="button" title="Minimizar"
+                    class="w-7 h-7 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 flex items-center justify-center text-base font-bold cursor-pointer">&minus;</button>
+            </div>
+
+            <div id="sri-burbuja-mensajes-lista" class="flex-1 overflow-y-auto p-3.5 space-y-2 bg-stone-50/50">
+                ${burbujasHtml}
+            </div>
+
+            <form id="form-enviar-burbuja-sri" class="p-3 bg-white border-t border-stone-200 flex items-center gap-2">
+                <input id="input-texto-burbuja-sri" type="text" autocomplete="off"
+                    placeholder="Escribe un mensaje..."
+                    class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
+                <button type="submit"
+                    class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
+                    Enviar
+                </button>
+            </form>
+        `;
+
+        const lista = document.getElementById('sri-burbuja-mensajes-lista');
+        if (lista) lista.scrollTop = lista.scrollHeight;
+
+        document.getElementById('btn-minimizar-burbuja-chat')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            cerrarPopoverBurbuja_();
+        });
+
+        document.getElementById('form-enviar-burbuja-sri')?.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const inp = document.getElementById('input-texto-burbuja-sri');
+            const txt = (inp?.value || '').trim();
+            if (!txt || estado.enviandoBurbuja) return;
+
+            estado.enviandoBurbuja = true;
+            if (inp) inp.value = '';
+
+            try {
+                const res = await llamarAccion_('enviarMensajeChatSQL', {
+                    canal: 'HUMANO',
+                    empDestino: contacto.empNum,
+                    texto: txt
+                });
+                if (res && res.success) {
+                    await abrirBurbujaChat_(contacto.empNum);
+                } else {
+                    mostrarToastNotificacion_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
+                }
+            } catch (e) {
+                mostrarToastNotificacion_('Error', 'Error de comunicación al enviar.');
+            } finally {
+                estado.enviandoBurbuja = false;
+            }
+        });
     }
 
     function estilosTabsCentro_() {
@@ -842,6 +1143,7 @@
 
     async function abrirConversacionContacto_(contacto) {
         estado.contactoSeleccionado = contacto;
+        registrarChatEnBurbujas_(contacto, false);
         await cargarConversacionHumana_(contacto.empNum);
         renderizarCentro_();
         await sincronizarTodo_(false);
@@ -872,6 +1174,7 @@
         montarLayoutPrincipal_();
         const pop = document.getElementById('sri-asistente-popover');
         if (!pop) return;
+        cerrarPopoverBurbuja_();
         estado.asistenteAbierto = true;
         estado.hintAsistenteVisible = false;
         actualizarHintAsistente_();
@@ -906,13 +1209,27 @@
             const res = await llamarAccion_('obtenerResumenChatYNotisSQL', {});
             if (!res || !res.success) return;
 
-            estado.miEstado = res.miEstado || 'DISPONIBLE';
-            estado.miDetalle = res.miDetalle || '';
+            if (!estado.cambiandoEstado) {
+                estado.miEstado = res.miEstado || 'DISPONIBLE';
+                estado.miDetalle = res.miDetalle || '';
+            }
             estado.contactos = Array.isArray(res.contactos) ? res.contactos : [];
             estado.conectados = Array.isArray(res.conectados) ? res.conectados : [];
             estado.noConectados = Array.isArray(res.noConectados) ? res.noConectados : [];
             estado.notificaciones = Array.isArray(res.notificaciones) ? res.notificaciones : [];
             estado.contadores = res.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
+
+            // Si alguien tiene mensajes sin leer y aún no está en burbujas, lo agregamos en burbuja verde
+            estado.contactos.forEach(c => {
+                if ((Number(c.noLeidos) || 0) > 0) {
+                    registrarChatEnBurbujas_(c, false);
+                }
+            });
+
+            // Detectar si alguien más inició sesión para refrescar listados automáticamente
+            const idsActivosAhora = estado.conectados.map(c => String(c.empNum)).sort().join(',');
+            const cambioActivos = (estado.idsActivosPrevios !== null && estado.idsActivosPrevios !== idsActivosAhora);
+            estado.idsActivosPrevios = idsActivosAhora;
 
             if ((Number(estado.contadores.asistente) || 0) > 0 && !estado.asistenteAbierto) {
                 estado.hintAsistenteVisible = true;
@@ -931,7 +1248,7 @@
                             if (reciente.canal === 'IA') {
                                 abrirAsistenteFlotante();
                             } else {
-                                mostrarCentroComunicacion('notificaciones');
+                                abrirBurbujaChat_(reciente.empEmisor);
                             }
                         }
                     );
@@ -940,10 +1257,27 @@
             estado.ultimoTotalNotis = totalActual;
 
             actualizarBadges_();
+            renderizarBurbujasFlotantes_();
 
-            const inputDetalleActivo = document.activeElement && document.activeElement.id === 'input-detalle-ocupado';
-            if (!inputDetalleActivo && (estado.tabActiva === 'notificaciones' || !estado.contactoSeleccionado)) {
-                renderizarCentro_();
+            // Si hay una burbuja abierta, refrescar su conversación si llegaron mensajes nuevos
+            if (estado.burbujaActivaEmp) {
+                const rBurbuja = await llamarAccion_('obtenerConversacionChatSQL', {
+                    canal: 'HUMANO',
+                    empDestino: estado.burbujaActivaEmp
+                });
+                if (rBurbuja && rBurbuja.success && Array.isArray(rBurbuja.mensajes)) {
+                    estado.mensajesBurbuja = rBurbuja.mensajes;
+                    const infoB = estado.contactos.find(c => String(c.empNum) === String(estado.burbujaActivaEmp))
+                        || estado.chatsAbiertos.find(c => String(c.empNum) === String(estado.burbujaActivaEmp));
+                    if (infoB) renderizarPopoverBurbuja_(infoB);
+                }
+            }
+
+            if (estado.esIndex) {
+                const inputDetalleActivo = document.activeElement && document.activeElement.id === 'input-detalle-ocupado';
+                if (!inputDetalleActivo && (cambioActivos || estado.tabActiva === 'notificaciones' || !estado.contactoSeleccionado)) {
+                    renderizarCentro_();
+                }
             }
         } catch (e) {
             // Silencioso en polling para no interrumpir la vista
@@ -954,8 +1288,10 @@
 
     function iniciar_() {
         if (window.location.pathname.toLowerCase().includes('login.html')) return;
+        cargarChatsAbiertosStorage_();
         montarLayoutPrincipal_();
-        renderizarCentro_();
+        renderizarBurbujasFlotantes_();
+        if (estado.esIndex) renderizarCentro_();
         renderizarAsistenteFlotante_();
         sincronizarTodo_(false);
 
@@ -965,6 +1301,16 @@
                 sincronizarTodo_(true);
             }
         }, POLL_INTERVAL_MS);
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                sincronizarTodo_(true);
+            }
+        });
+
+        window.addEventListener('focus', () => {
+            sincronizarTodo_(true);
+        });
     }
 
     window.SriComunicacionPanel = {
@@ -972,6 +1318,7 @@
         abrirNotificaciones: () => mostrarCentroComunicacion('notificaciones'),
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
+        abrirBurbuja: abrirBurbujaChat_,
         refrescar: refrescarManualCentro_
     };
 
