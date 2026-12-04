@@ -1,12 +1,21 @@
 // js/cirnosis/ConfMenu/SisCMnuCore.js
 (function () {
     let _menuItemsCache = [];
+    let _modulosExpandidos = new Set();
+    let _filtroActual = '';
+
+    function obtenerEmpSesion_() {
+        if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerNumeroEmpleadoActual === 'function') {
+            return window.SistemaGlobal.obtenerNumeroEmpleadoActual();
+        }
+        return String(sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || '').trim();
+    }
 
     function obtenerClaveCacheMenu_() {
         if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerClaveCache_ === 'function') {
             return `menu_${window.SistemaGlobal.obtenerClaveCache_()}`;
         }
-        const emp = String(sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || 'anon').trim();
+        const emp = obtenerEmpSesion_() || 'anon';
         const reg = String(sessionStorage.getItem('session_regId') || localStorage.getItem('session_regId') || 'sinreg').trim();
         return `menu_${emp}_${reg}`;
     }
@@ -77,6 +86,7 @@
 
         setItemsCache(items) {
             _menuItemsCache = Array.isArray(items) ? items : [];
+            window.allSubModulosData = _menuItemsCache;
             try {
                 sessionStorage.setItem(obtenerClaveCacheMenu_(), JSON.stringify(_menuItemsCache));
             } catch (_) {}
@@ -101,17 +111,27 @@
             }
 
             const baseSubs = Array.isArray(window.allSubModulosData) ? window.allSubModulosData : [];
-            if (baseSubs.length > 0 && typeof window.callAppsScript !== 'function') {
+            if (!forzarRecarga && baseSubs.length > 0) {
                 this.setItemsCache(baseSubs);
                 return _menuItemsCache;
             }
 
             if (typeof window.callAppsScript === 'function') {
                 try {
-                    const resp = await window.callAppsScript('obtenerDatosSistema', {});
-                    const subs = resp?.submodulos || baseSubs || [];
-                    this.setItemsCache(subs);
-                    return _menuItemsCache;
+                    const noEmp = obtenerEmpSesion_();
+                    const payload = {
+                        estatus: 'TODOS',
+                        ...(noEmp ? { empAutor: noEmp, noEmpleadoSesion: noEmp, usuario: noEmp } : {})
+                    };
+                    const resp = await window.callAppsScript('obtenerDatosSistema', payload);
+                    if (resp && resp.success) {
+                        if (Array.isArray(resp.departamentos)) {
+                            window.allModulosData = resp.departamentos;
+                        }
+                        const subs = resp.submodulos || baseSubs || [];
+                        this.setItemsCache(subs);
+                        return _menuItemsCache;
+                    }
                 } catch (e) {
                     console.warn('Error al cargar configuración de menú:', e);
                 }
@@ -119,6 +139,37 @@
 
             this.setItemsCache(baseSubs);
             return _menuItemsCache;
+        },
+
+        toggleModulo(modId) {
+            const id = String(modId || '').trim();
+            if (!id) return;
+            if (_modulosExpandidos.has(id)) {
+                _modulosExpandidos.delete(id);
+            } else {
+                _modulosExpandidos.add(id);
+            }
+            this.pintarListado();
+        },
+
+        expandirModulo(modId) {
+            const id = String(modId || '').trim();
+            if (id) _modulosExpandidos.add(id);
+        },
+
+        alternarTodos() {
+            const grupos = window.SisCMnuCasc ? window.SisCMnuCasc.agruparPorModulo(_filtroActual) : [];
+            const todosAbiertos = grupos.length > 0 && grupos.every((g) => _modulosExpandidos.has(g.SRIModId));
+            _modulosExpandidos.clear();
+            if (!todosAbiertos) {
+                grupos.forEach((g) => _modulosExpandidos.add(g.SRIModId));
+            }
+            this.pintarListado();
+        },
+
+        filtrar(texto) {
+            _filtroActual = String(texto || '');
+            this.pintarListado();
         },
 
         async renderizarVista() {
@@ -132,72 +183,183 @@
             }
 
             contenedor.innerHTML = `
-                <section class="bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 mb-8 animate-fade-in space-y-6">
+                <section class="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-stone-200/80 mb-8 animate-fade-in space-y-6">
                     <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-stone-100">
-                        <div>
-                            <h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">CONFIGURACIÓN DE MENÚ</h3>
-                            <p class="text-xs text-stone-500">Administración de módulos y submódulos del sistema</p>
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-[#249444] flex items-center justify-center shrink-0">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+                            </div>
+                            <div>
+                                <h3 class="font-extrabold text-stone-800 text-lg uppercase tracking-wide">CONFIGURACIÓN DE MENÚ</h3>
+                                <p class="text-xs text-stone-500">Módulos y submódulos del sistema con expansión por departamento</p>
+                            </div>
                         </div>
-                        <div class="flex items-center gap-2">
-                            ${perm.agregar ? `<button type="button" onclick="window.SisCMnuForm && SisCMnuForm.abrirNuevo()" class="px-4 py-2 bg-[#249444] hover:bg-[#1e7a37] text-white rounded-xl text-xs font-bold transition cursor-pointer">+ Nuevo elemento</button>` : ''}
-                            <button type="button" onclick="window.SisCMnuCore && SisCMnuCore.refrescar()" class="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition cursor-pointer">Actualizar</button>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            ${perm.agregar ? `
+                                <button type="button" onclick="window.SisCMnuForm && SisCMnuForm.abrirNuevoModulo()"
+                                    class="px-3.5 py-2 bg-stone-800 hover:bg-stone-900 text-white rounded-xl text-xs font-bold transition cursor-pointer">
+                                    + Nuevo Módulo
+                                </button>
+                                <button type="button" onclick="window.SisCMnuForm && SisCMnuForm.abrirNuevoSubmodulo('')"
+                                    class="px-3.5 py-2 bg-[#249444] hover:bg-[#1e7a37] text-white rounded-xl text-xs font-bold transition cursor-pointer">
+                                    + Nuevo Submódulo
+                                </button>
+                            ` : ''}
+                            <button type="button" onclick="window.SisCMnuCore && SisCMnuCore.alternarTodos()"
+                                class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition cursor-pointer">
+                                Expandir / Contraer
+                            </button>
+                            <button type="button" onclick="window.SisCMnuCore && SisCMnuCore.refrescar()"
+                                class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition cursor-pointer">
+                                Actualizar
+                            </button>
                         </div>
                     </div>
 
                     <div id="contenedor-formulario-menu" class="hidden"></div>
 
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <input type="text" id="buscador-conf-menu" oninput="window.SisCMnuCore && SisCMnuCore.filtrar(this.value)"
+                            placeholder="Buscar departamento o submódulo..."
+                            class="w-full sm:w-80 px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs outline-none focus:ring-2 focus:ring-[#249444] text-stone-700">
+                        <span id="resumen-conf-menu" class="text-[11px] font-bold text-stone-400 uppercase tracking-wider"></span>
+                    </div>
+
                     <div class="overflow-x-auto rounded-xl border border-stone-200">
                         <table class="w-full text-xs text-left border-collapse">
-                            <thead class="bg-stone-100 text-stone-700 font-bold border-b border-stone-200">
+                            <thead class="bg-stone-50 text-stone-500 text-[11px] font-bold uppercase border-b border-stone-200">
                                 <tr>
-                                    <th class="p-3">DEPTO</th>
-                                    <th class="p-3">ID SUBMÓDULO</th>
-                                    <th class="p-3">NOMBRE</th>
-                                    <th class="p-3 text-center">ACCIONES</th>
+                                    <th class="py-3 px-4">DEPARTAMENTO / SUBMÓDULO</th>
+                                    <th class="py-3 px-3 text-center w-24">CLAVE</th>
+                                    <th class="py-3 px-3 text-center w-28">ESTATUS</th>
+                                    <th class="py-3 px-4 text-right w-44">ACCIONES</th>
                                 </tr>
                             </thead>
                             <tbody id="tabla-conf-menu-body" class="divide-y divide-stone-100">
-                                <tr><td colspan="4" class="p-6 text-center text-stone-400 italic">Cargando elementos del menú...</td></tr>
+                                <tr><td colspan="4" class="p-6 text-center text-stone-400 italic">Cargando módulos...</td></tr>
                             </tbody>
                         </table>
                     </div>
                 </section>
             `;
 
-            const items = await this.cargarDatosMenu(false);
-            this.pintarTabla(items, perm);
+            await this.cargarDatosMenu(false);
+            this.pintarListado(perm);
         },
 
-        pintarTabla(items, perm = obtenerPermisoMenu_()) {
+        pintarListado(perm = obtenerPermisoMenu_()) {
             const tbody = document.getElementById('tabla-conf-menu-body');
+            const resumen = document.getElementById('resumen-conf-menu');
             if (!tbody) return;
 
-            if (!Array.isArray(items) || items.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-stone-400 italic">No hay elementos configurados.</td></tr>`;
+            const grupos = window.SisCMnuCasc
+                ? window.SisCMnuCasc.agruparPorModulo(_filtroActual)
+                : [];
+
+            if (resumen) {
+                const totalSubs = grupos.reduce((acc, g) => acc + g.submodulos.length, 0);
+                resumen.textContent = `${grupos.length} departamentos · ${totalSubs} submódulos`;
+            }
+
+            if (grupos.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-stone-400 italic">No hay módulos configurados.</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = items.map((item, idx) => {
-                const depto = String(item.SRIModId ?? item.ClaveDep ?? item.claveDep ?? '').trim();
-                const idSub = String(item.SRISubMId ?? item.SModClave ?? item.id ?? '').trim();
-                const nombre = String(item.SRISubMDes ?? item.SModNom ?? item.SRIModNom ?? item.nombre ?? 'Submódulo').trim();
+            const iconoFallback = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>`;
+            let filasHtml = '';
 
-                return `
-                    <tr class="hover:bg-stone-50 transition">
-                        <td class="p-3 font-mono text-stone-600">${depto}</td>
-                        <td class="p-3 font-mono text-stone-600">${idSub}</td>
-                        <td class="p-3 font-semibold text-stone-800">${nombre}</td>
-                        <td class="p-3 text-center">
-                            ${perm.editar ? `<button type="button" onclick="window.SisCMnuForm && SisCMnuForm.editar(${idx})" class="px-3 py-1 bg-emerald-50 text-[#249444] hover:bg-[#249444] hover:text-white rounded-lg text-[11px] font-bold transition cursor-pointer">Editar</button>` : '<span class="text-stone-400 text-[11px]">Solo lectura</span>'}
+            grupos.forEach((mod) => {
+                const expandido = _modulosExpandidos.has(mod.SRIModId) || _filtroActual.trim() !== '';
+                const esBajaMod = mod.SRIModSts === 'BAJA';
+
+                filasHtml += `
+                    <tr class="bg-amber-50/40 hover:bg-amber-50/80 transition">
+                        <td class="py-3 px-4">
+                            <button type="button" onclick="window.SisCMnuCore && SisCMnuCore.toggleModulo('${mod.SRIModId}')"
+                                class="flex items-center gap-2.5 text-left font-extrabold text-amber-800 uppercase text-[11px] tracking-wide cursor-pointer w-full">
+                                <span class="text-amber-700 font-mono text-xs">${expandido ? '▾' : '▸'}</span>
+                                <span class="w-6 h-6 rounded-md bg-white border border-amber-200/80 text-[#249444] flex items-center justify-center shrink-0 [&>svg]:w-3.5 [&>svg]:h-3.5">
+                                    ${mod.SRIModIcon || iconoFallback}
+                                </span>
+                                <span>DEPARTAMENTO: ${mod.SRIModNom}</span>
+                                <span class="text-[10px] font-semibold text-stone-400 normal-case">(${mod.submodulos.length})</span>
+                            </button>
+                        </td>
+                        <td class="py-3 px-3 text-center font-mono text-[11px] text-stone-500">${mod.SRIModId}</td>
+                        <td class="py-3 px-3 text-center">
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${esBajaMod ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
+                                ${mod.SRIModSts}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                            ${perm.editar ? `
+                                <button type="button" onclick="window.SisCMnuForm && SisCMnuForm.editarModulo('${mod.SRIModId}')"
+                                    class="px-2.5 py-1 bg-white border border-stone-200 hover:border-[#249444] text-stone-700 hover:text-[#249444] rounded-lg text-[11px] font-bold transition cursor-pointer">
+                                    Editar
+                                </button>
+                            ` : ''}
+                            ${perm.agregar ? `
+                                <button type="button" onclick="window.SisCMnuForm && SisCMnuForm.abrirNuevoSubmodulo('${mod.SRIModId}')"
+                                    class="px-2.5 py-1 bg-emerald-50 text-[#249444] hover:bg-[#249444] hover:text-white rounded-lg text-[11px] font-bold transition cursor-pointer">
+                                    + Sub
+                                </button>
+                            ` : ''}
                         </td>
                     </tr>
                 `;
-            }).join('');
+
+                if (expandido) {
+                    if (mod.submodulos.length === 0) {
+                        filasHtml += `
+                            <tr class="bg-white">
+                                <td colspan="4" class="py-3 pl-10 pr-4 text-[11px] italic text-stone-400">
+                                    └ Sin submódulos registrados para este departamento.
+                                </td>
+                            </tr>
+                        `;
+                    } else {
+                        mod.submodulos.forEach((sub) => {
+                            const esBajaSub = sub.SRISubMSts === 'BAJA';
+                            filasHtml += `
+                                <tr class="bg-white hover:bg-stone-50 transition">
+                                    <td class="py-2.5 pl-10 pr-4">
+                                        <div class="flex items-center gap-2 text-stone-700 font-semibold uppercase text-[11px]">
+                                            <span class="text-stone-400 font-mono">└</span>
+                                            <span class="w-5 h-5 rounded bg-emerald-50 border border-emerald-200/70 text-[#249444] flex items-center justify-center shrink-0 [&>svg]:w-3 [&>svg]:h-3">
+                                                ${sub.SRISubMIco || iconoFallback}
+                                            </span>
+                                            <span>${sub.SRISubMDes}</span>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3 text-center font-mono text-[11px] text-stone-500">${sub.SRISubMId}</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${esBajaSub ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
+                                            ${sub.SRISubMSts}
+                                        </span>
+                                    </td>
+                                    <td class="py-2.5 px-4 text-right whitespace-nowrap">
+                                        ${perm.editar ? `
+                                            <button type="button" onclick="window.SisCMnuForm && SisCMnuForm.editarSubmodulo('${mod.SRIModId}', '${sub.SRISubMId}')"
+                                                class="px-2.5 py-1 bg-emerald-50 text-[#249444] hover:bg-[#249444] hover:text-white rounded-lg text-[11px] font-bold transition cursor-pointer">
+                                                Editar
+                                            </button>
+                                        ` : '<span class="text-stone-400 text-[11px]">—</span>'}
+                                    </td>
+                                </tr>
+                            `;
+                        });
+                    }
+                }
+            });
+
+            tbody.innerHTML = filasHtml;
         },
 
         async refrescar() {
             await this.cargarDatosMenu(true);
-            this.pintarTabla(_menuItemsCache);
+            this.pintarListado();
         }
     };
 
