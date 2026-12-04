@@ -157,16 +157,6 @@
             if (id) _modulosExpandidos.add(id);
         },
 
-        alternarTodos() {
-            const grupos = window.SisCMnuCasc ? window.SisCMnuCasc.agruparPorModulo(_filtroActual) : [];
-            const todosAbiertos = grupos.length > 0 && grupos.every((g) => _modulosExpandidos.has(g.SRIModId));
-            _modulosExpandidos.clear();
-            if (!todosAbiertos) {
-                grupos.forEach((g) => _modulosExpandidos.add(g.SRIModId));
-            }
-            this.pintarListado();
-        },
-
         filtrar(texto) {
             _filtroActual = String(texto || '');
             this.pintarListado();
@@ -183,63 +173,62 @@
             }
 
             contenedor.innerHTML = `
-                <section class="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-stone-200/80 mb-8 animate-fade-in space-y-6">
-                    <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-stone-100">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-[#249444] flex items-center justify-center shrink-0">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
-                            </div>
-                            <div>
-                                <h3 class="font-extrabold text-stone-800 text-lg uppercase tracking-wide">CONFIGURACIÓN DE MENÚ</h3>
-                                <p class="text-xs text-stone-500">Módulos y submódulos del sistema con expansión por departamento</p>
-                            </div>
+                <section class="w-full space-y-6 bg-white p-6 md:p-8 rounded-2xl soft-shadow border border-[#249444]/10 mb-8 animate-fade-in">
+                    <div class="flex items-center gap-3 pb-4 border-b border-stone-100">
+                        <div class="p-2.5 bg-[#f0fdf4] border border-[#c6f6d5] text-[#059669] rounded-xl flex items-center justify-center shrink-0">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
                         </div>
+                        <div>
+                            <h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">Configuración de Menú</h3>
+                        </div>
+                    </div>
 
-                        <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-stone-50 p-4 rounded-xl border border-stone-200">
+                        <div>
+                            <h4 class="font-bold text-stone-800 text-sm">Gestión de Menú</h4>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
                             ${perm.agregar ? `
                                 <button type="button" onclick="window.SisCMnuForm && SisCMnuForm.abrirNuevoModulo()"
-                                    class="px-3.5 py-2 bg-stone-800 hover:bg-stone-900 text-white rounded-xl text-xs font-bold transition cursor-pointer">
-                                    + Nuevo Módulo
-                                </button>
-                                <button type="button" onclick="window.SisCMnuForm && SisCMnuForm.abrirNuevoSubmodulo('')"
-                                    class="px-3.5 py-2 bg-[#249444] hover:bg-[#1e7a37] text-white rounded-xl text-xs font-bold transition cursor-pointer">
-                                    + Nuevo Submódulo
+                                    class="px-4 py-2 bg-[#249444] hover:bg-[#1e7a37] text-white rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer">
+                                    <span>+ Nuevo Módulo</span>
                                 </button>
                             ` : ''}
-                            <button type="button" onclick="window.SisCMnuCore && SisCMnuCore.alternarTodos()"
-                                class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition cursor-pointer">
-                                Expandir / Contraer
-                            </button>
                             <button type="button" onclick="window.SisCMnuCore && SisCMnuCore.refrescar()"
-                                class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition cursor-pointer">
-                                Actualizar
+                                class="px-4 py-2 bg-stone-200 text-stone-700 rounded-xl text-xs font-bold hover:bg-stone-300 transition flex items-center gap-2 cursor-pointer">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
+                                Actualizar Datos
                             </button>
                         </div>
                     </div>
 
                     <div id="contenedor-formulario-menu" class="hidden"></div>
 
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <input type="text" id="buscador-conf-menu" oninput="window.SisCMnuCore && SisCMnuCore.filtrar(this.value)"
-                            placeholder="Buscar departamento o submódulo..."
-                            class="w-full sm:w-80 px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs outline-none focus:ring-2 focus:ring-[#249444] text-stone-700">
-                        <span id="resumen-conf-menu" class="text-[11px] font-bold text-stone-400 uppercase tracking-wider"></span>
-                    </div>
+                    <div class="bg-white rounded-xl border border-stone-200 overflow-hidden shadow-sm">
+                        <div class="p-4 border-b border-stone-100 flex flex-wrap justify-between items-center gap-4 bg-white">
+                            <div class="font-bold text-xs text-stone-700 uppercase tracking-wider">Estructura de Módulos y Submódulos</div>
+                            <div class="relative">
+                                <input type="text" id="buscador-conf-menu" oninput="window.SisCMnuCore && SisCMnuCore.filtrar(this.value)"
+                                    placeholder="Buscar departamento o submódulo..."
+                                    class="w-64 sm:w-72 px-3.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-[#249444] text-stone-700 transition-all shadow-xs">
+                            </div>
+                        </div>
 
-                    <div class="overflow-x-auto rounded-xl border border-stone-200">
-                        <table class="w-full text-xs text-left border-collapse">
-                            <thead class="bg-stone-50 text-stone-500 text-[11px] font-bold uppercase border-b border-stone-200">
-                                <tr>
-                                    <th class="py-3 px-4">DEPARTAMENTO / SUBMÓDULO</th>
-                                    <th class="py-3 px-3 text-center w-24">CLAVE</th>
-                                    <th class="py-3 px-3 text-center w-28">ESTATUS</th>
-                                    <th class="py-3 px-4 text-right w-44">ACCIONES</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tabla-conf-menu-body" class="divide-y divide-stone-100">
-                                <tr><td colspan="4" class="p-6 text-center text-stone-400 italic">Cargando módulos...</td></tr>
-                            </tbody>
-                        </table>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs text-left border-collapse">
+                                <thead class="bg-stone-100 text-stone-700 text-[11px] font-bold uppercase border-b border-stone-200">
+                                    <tr>
+                                        <th class="py-3 px-4">DEPARTAMENTO / SUBMÓDULO</th>
+                                        <th class="py-3 px-3 text-center w-24">CLAVE</th>
+                                        <th class="py-3 px-3 text-center w-28">ESTATUS</th>
+                                        <th class="py-3 px-4 text-right w-40">ACCIONES</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabla-conf-menu-body" class="divide-y divide-stone-100">
+                                    <tr><td colspan="4" class="p-6 text-center text-stone-400 italic">SINCRONIZANDO DATOS...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </section>
             `;
@@ -250,17 +239,11 @@
 
         pintarListado(perm = obtenerPermisoMenu_()) {
             const tbody = document.getElementById('tabla-conf-menu-body');
-            const resumen = document.getElementById('resumen-conf-menu');
             if (!tbody) return;
 
             const grupos = window.SisCMnuCasc
                 ? window.SisCMnuCasc.agruparPorModulo(_filtroActual)
                 : [];
-
-            if (resumen) {
-                const totalSubs = grupos.reduce((acc, g) => acc + g.submodulos.length, 0);
-                resumen.textContent = `${grupos.length} departamentos · ${totalSubs} submódulos`;
-            }
 
             if (grupos.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-stone-400 italic">No hay módulos configurados.</td></tr>`;
