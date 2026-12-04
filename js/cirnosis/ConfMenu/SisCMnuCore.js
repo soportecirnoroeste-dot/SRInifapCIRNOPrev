@@ -20,6 +20,38 @@
         return `menu_${emp}_${reg}`;
     }
 
+    function obtenerClaveCacheModulosMenu_() {
+        return `${obtenerClaveCacheMenu_()}_mods`;
+    }
+
+    function guardarCacheModulosMenu_(mods) {
+        if (!Array.isArray(mods)) return;
+        window.allModulosData = mods;
+        if (window.datosSistema && typeof window.datosSistema === 'object') {
+            window.datosSistema.departamentos = mods;
+        }
+        try {
+            sessionStorage.setItem(obtenerClaveCacheModulosMenu_(), JSON.stringify(mods));
+        } catch (_) { }
+    }
+
+    function leerCacheModulosMenu_() {
+        if (Array.isArray(window.allModulosData) && window.allModulosData.length > 0) {
+            return window.allModulosData;
+        }
+        try {
+            const raw = sessionStorage.getItem(obtenerClaveCacheModulosMenu_());
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    window.allModulosData = parsed;
+                    return parsed;
+                }
+            }
+        } catch (_) { }
+        return [];
+    }
+
     function normalizarObjetoPermiso_(entrada) {
         if (!entrada || typeof entrada !== 'object') return null;
         const niv = Number(entrada.nivper ?? entrada.nivPer ?? 0) || 0;
@@ -84,16 +116,29 @@
             return _menuItemsCache;
         },
 
+        obtenerModulosCache() {
+            return leerCacheModulosMenu_();
+        },
+
+        guardarModulosCache(mods) {
+            guardarCacheModulosMenu_(mods);
+        },
+
         setItemsCache(items) {
             _menuItemsCache = Array.isArray(items) ? items : [];
             window.allSubModulosData = _menuItemsCache;
+            if (window.datosSistema && typeof window.datosSistema === 'object') {
+                window.datosSistema.submodulos = _menuItemsCache;
+            }
             try {
                 sessionStorage.setItem(obtenerClaveCacheMenu_(), JSON.stringify(_menuItemsCache));
             } catch (_) { }
         },
 
         async cargarDatosMenu(forzarRecarga = false) {
-            if (!forzarRecarga && Array.isArray(_menuItemsCache) && _menuItemsCache.length > 0) {
+            const modsActuales = leerCacheModulosMenu_();
+
+            if (!forzarRecarga && Array.isArray(_menuItemsCache) && _menuItemsCache.length > 0 && modsActuales.length > 0) {
                 return _menuItemsCache;
             }
 
@@ -102,7 +147,7 @@
                     const raw = sessionStorage.getItem(obtenerClaveCacheMenu_());
                     if (raw) {
                         const parsed = JSON.parse(raw);
-                        if (Array.isArray(parsed) && parsed.length > 0) {
+                        if (Array.isArray(parsed) && parsed.length > 0 && modsActuales.length > 0) {
                             _menuItemsCache = parsed;
                             window.allSubModulosData = _menuItemsCache;
                             return _menuItemsCache;
@@ -112,14 +157,14 @@
             }
 
             const baseSubs = Array.isArray(window.allSubModulosData) ? window.allSubModulosData : [];
-            if (!forzarRecarga && baseSubs.length > 0) {
+            if (!forzarRecarga && baseSubs.length > 0 && modsActuales.length > 0) {
                 this.setItemsCache(baseSubs);
                 return _menuItemsCache;
             }
 
             if (typeof window.callAppsScript === 'function') {
                 try {
-                    const noEmp = typeof obtenerEmpSesion_ === 'function' ? obtenerEmpSesion_() : '';
+                    const noEmp = obtenerEmpSesion_();
                     const payload = {
                         estatus: 'TODOS',
                         ...(noEmp ? { empAutor: noEmp, noEmpleadoSesion: noEmp, usuario: noEmp } : {})
@@ -128,16 +173,11 @@
 
                     if (resp && resp.success) {
                         if (Array.isArray(resp.departamentos) && resp.departamentos.length > 0) {
-                            window.allModulosData = resp.departamentos;
+                            guardarCacheModulosMenu_(resp.departamentos);
+                        } else if (modsActuales.length > 0) {
+                            guardarCacheModulosMenu_(modsActuales);
                         }
-                        if (window.datosSistema && typeof window.datosSistema === 'object') {
-                            if (Array.isArray(resp.departamentos) && resp.departamentos.length > 0) {
-                                window.datosSistema.departamentos = resp.departamentos;
-                            }
-                            if (Array.isArray(resp.submodulos)) {
-                                window.datosSistema.submodulos = resp.submodulos;
-                            }
-                        }
+
                         const subs = Array.isArray(resp.submodulos) ? resp.submodulos : baseSubs;
                         this.setItemsCache(subs);
                         return _menuItemsCache;
