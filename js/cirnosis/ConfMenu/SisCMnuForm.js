@@ -70,7 +70,7 @@
                 : [];
             const encontrado = subs.find(
                 (s) => String(s.SRIModId ?? s.ClaveDep ?? s.claveDep ?? '').trim() === String(modId).trim() &&
-                       String(s.SRISubMId ?? s.SModClave ?? s.id ?? '').trim() === String(subId).trim()
+                    String(s.SRISubMId ?? s.SModClave ?? s.id ?? '').trim() === String(subId).trim()
             );
             if (!encontrado) return;
 
@@ -243,7 +243,7 @@
             const payload = {
                 SRIModId: String(form.SRIModId?.value || '').trim(),
                 SRIModNom: String(form.SRIModNom?.value || '').trim(),
-                SRIModNomC: String(form.SRIModNomC?.value || '').trim().toLowerCase(),
+                SRIModNomC: String(form.SRIModNomC?.value || '').trim().toUpperCase(),
                 SRIModIcon: String(form.SRIModIcon?.value || '').trim(),
                 SRIModSts: String(form.SRIModSts?.value || 'ACTIVO').trim().toUpperCase(),
                 ...(empAutor ? { empAutor, noEmpleadoSesion: empAutor, usuario: empAutor } : {})
@@ -266,15 +266,16 @@
                 }
             }
 
-            if (Array.isArray(window.allModulosData)) {
-                const idx = window.allModulosData.findIndex(
-                    (m) => String(m.SRIModId ?? m.claveDep ?? m.id ?? '').trim() === payload.SRIModId
-                );
-                if (idx >= 0) {
-                    window.allModulosData[idx] = { ...window.allModulosData[idx], ...payload };
-                } else {
-                    window.allModulosData.push(payload);
-                }
+            if (!Array.isArray(window.allModulosData)) {
+                window.allModulosData = [];
+            }
+            const idx = window.allModulosData.findIndex(
+                (m) => String(m.SRIModId ?? m.claveDep ?? m.id ?? '').trim() === payload.SRIModId
+            );
+            if (idx >= 0) {
+                window.allModulosData[idx] = { ...window.allModulosData[idx], ...payload };
+            } else {
+                window.allModulosData.push(payload);
             }
 
             if (window.SisCMnuCore) {
@@ -325,7 +326,7 @@
             const actual = window.SisCMnuCore ? [...window.SisCMnuCore.obtenerItemsCache()] : [];
             const idxExistente = actual.findIndex(
                 (x) => String(x.SRISubMId ?? x.SModClave ?? x.id ?? '').trim() === payload.SRISubMId &&
-                       String(x.SRIModId ?? x.ClaveDep ?? x.claveDep ?? '').trim() === payload.SRIModId
+                    String(x.SRIModId ?? x.ClaveDep ?? x.claveDep ?? '').trim() === payload.SRIModId
             );
 
             if (idxExistente >= 0) {
