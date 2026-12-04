@@ -1,10 +1,39 @@
 // ========================================================
 // CENTRO DE COMUNICACIÓN, BURBUJAS DE CHAT Y ASISTENTE
 // ========================================================
+function engancharLogoutPresencia_() {
+    const originalLogout = window.logout;
+    if (typeof originalLogout !== 'function' || originalLogout.__sriChatHooked) return;
+
+    const wrapperLogout = function (...args) {
+        const payload = obtenerPayloadSesion_();
+        try { sessionStorage.removeItem(STORAGE_CHATS_ABIERTOS); } catch (e) { }
+
+        if (payload.usuario && typeof window.callAppsScript === 'function') {
+            Promise.race([
+                window.callAppsScript('cerrarSesionChatSQL', payload),
+                new Promise(resolve => setTimeout(resolve, 1200))
+            ])
+                .catch(() => { })
+                .finally(() => originalLogout.apply(this, args));
+            return;
+        }
+
+        return originalLogout.apply(this, args);
+    };
+
+    wrapperLogout.__sriChatHooked = true;
+    window.logout = wrapperLogout;
+}
+
+// ========================================================
+// CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
+// ========================================================
 (function () {
     const POLL_INTERVAL_MS = 10000;
     const SEMILLA_ICON_SRC = './favicon.ico';
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
+    const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
 
     const ESTADOS_DIA = {
         DISPONIBLE:    { label: 'Disponible',    dotClass: 'bg-emerald-500' },
@@ -14,7 +43,7 @@
 
     const estado = {
         esIndex: false,
-        tabActiva: 'chat', // 'chat' | 'notificaciones'
+        tabActiva: 'chat', // 'chat' | 'pendientes'
         asistenteAbierto: false,
         hintAsistenteVisible: true,
         miEstado: 'DISPONIBLE',
@@ -24,6 +53,7 @@
         conectados: [],
         noConectados: [],
         notificaciones: [],
+        pendientes: [],
         mensajesIA: [],
         contadores: { chat: 0, asistente: 0, notificaciones: 0 },
         chatsAbiertos: [],
@@ -65,6 +95,71 @@
         const partes = limpio.split(' ').filter(Boolean);
         if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
         return (partes[0][0] + partes[1][0]).toUpperCase();
+    }
+
+    function obtenerIdUsuarioActual_() {
+        const emp = (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerNumeroEmpleadoActual === 'function')
+            ? window.SistemaGlobal.obtenerNumeroEmpleadoActual()
+            : (sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || localStorage.getItem('usuario_sesion') || '');
+        return String(emp || '').trim();
+    }
+
+    function obtenerPayloadSesion_() {
+        const empLimpio = obtenerIdUsuarioActual_();
+        return empLimpio ? { empAutor: empLimpio, noEmpleadoSesion: empLimpio, usuario: empLimpio } : {};
+    }
+
+    function clavePendientesUsuario_() {
+        const emp = obtenerIdUsuarioActual_() || 'general';
+        return STORAGE_PENDIENTES_PREFIX + emp;
+    }
+
+    function cargarPendientes_() {
+        try {
+            const raw = localStorage.getItem(clavePendientesUsuario_());
+            const arr = raw ? JSON.parse(raw) : [];
+            estado.pendientes = Array.isArray(arr) ? arr : [];
+        } catch (e) {
+            estado.pendientes = [];
+        }
+    }
+
+    function guardarPendientes_() {
+        try {
+            localStorage.setItem(clavePendientesUsuario_(), JSON.stringify(estado.pendientes));
+        } catch (e) { }
+    }
+
+    function agregarPendiente_(texto) {
+        const limpio = String(texto || '').trim();
+        if (!limpio) return;
+        estado.pendientes.unshift({
+            id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
+            texto: limpio,
+            hecho: false
+        });
+        guardarPendientes_();
+        renderizarCentro_();
+    }
+
+    function alternarPendiente_(id) {
+        estado.pendientes = estado.pendientes.map(p =>
+            String(p.id) === String(id) ? { ...p, hecho: !p.hecho } : p
+        );
+        guardarPendientes_();
+        renderizarCentro_();
+    }
+
+    function eliminarPendiente_(id) {
+        estado.pendientes = estado.pendientes.filter(p => String(p.id) !== String(id));
+        guardarPendientes_();
+        renderizarCentro_();
+    }
+
+    function limpiarPendientesCompletados_() {
+        estado.pendientes = estado.pendientes.filter(p => !p.hecho);
+        guardarPendientes_();
+        renderizarCentro_();
     }
 
     function cargarChatsAbiertosStorage_() {
@@ -165,14 +260,6 @@
         return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
-    function obtenerPayloadSesion_() {
-        const emp = (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerNumeroEmpleadoActual === 'function')
-            ? window.SistemaGlobal.obtenerNumeroEmpleadoActual()
-            : (sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || localStorage.getItem('usuario_sesion') || '');
-        const empLimpio = String(emp || '').trim();
-        return empLimpio ? { empAutor: empLimpio, noEmpleadoSesion: empLimpio, usuario: empLimpio } : {};
-    }
-
     async function llamarAccion_(accion, extra = {}) {
         if (typeof window.callAppsScript !== 'function') {
             throw new Error('Servicio de conexión no disponible.');
@@ -185,14 +272,6 @@
 
     function iconoSemillaInifap_(size = 24) {
         return `<img src="${SEMILLA_ICON_SRC}" alt="Asistente INIFAP" width="${size}" height="${size}" style="width:${size}px;height:${size}px;" class="object-contain shrink-0 select-none pointer-events-none">`;
-    }
-
-    function svgChat_(size = 16) {
-        return `
-            <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-            </svg>
-        `;
     }
 
     function svgCampana_(size = 16) {
@@ -246,6 +325,87 @@
         setTimeout(() => {
             if (toast.parentNode) toast.remove();
         }, 5000);
+    }
+
+    function mostrarModalNotificaciones_() {
+        let modal = document.getElementById('sri-modal-notificaciones');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'sri-modal-notificaciones';
+            modal.className = 'hidden fixed inset-0 z-[150] bg-stone-900/40 backdrop-blur-[1px] flex items-center justify-center p-4';
+            document.body.appendChild(modal);
+
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) modal.classList.add('hidden');
+            });
+        }
+
+        const listaHtml = (estado.notificaciones && estado.notificaciones.length > 0)
+            ? estado.notificaciones.map(n => {
+                const esIA = n.canal === 'IA';
+                const clase = n.leido
+                    ? 'bg-white border-stone-200/70 opacity-75'
+                    : 'bg-emerald-50/50 border-[#249444]/40';
+                return `
+                    <button type="button" data-modal-noti-canal="${escapHtml_(n.canal)}" data-modal-noti-emisor="${escapHtml_(n.empEmisor)}"
+                        class="w-full text-left p-3 rounded-xl border transition-all hover:border-[#249444] cursor-pointer ${clase}">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(n.nombreEmisor || (esIA ? 'Asistente INIFAP' : 'Mensaje interno'))}</span>
+                            <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(formatearHoraCorta_(n.fecha))}</span>
+                        </div>
+                        <p class="text-xs text-stone-700 mt-1 line-clamp-2">${escapHtml_(n.texto)}</p>
+                    </button>
+                `;
+            }).join('')
+            : `<div class="py-8 text-center text-xs text-stone-400">Sin notificaciones recientes.</div>`;
+
+        modal.innerHTML = `
+            <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-stone-200 overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-stone-100 flex items-center justify-between">
+                    <h4 class="text-xs font-black uppercase tracking-wider text-[#249444]">Notificaciones</h4>
+                    <div class="flex items-center gap-3">
+                        <button type="button" id="btn-modal-marcar-leidas" class="text-[11px] font-bold text-[#249444] hover:underline cursor-pointer">Marcar leídas</button>
+                        <button type="button" id="btn-cerrar-modal-notis" class="text-stone-400 hover:text-stone-700 text-lg font-bold leading-none cursor-pointer">&times;</button>
+                    </div>
+                </div>
+                <div class="p-4 max-h-[380px] overflow-y-auto space-y-2">
+                    ${listaHtml}
+                </div>
+            </div>
+        `;
+
+        modal.classList.remove('hidden');
+
+        document.getElementById('btn-cerrar-modal-notis')?.addEventListener('click', () => {
+            modal.classList.add('hidden');
+        });
+
+        document.getElementById('btn-modal-marcar-leidas')?.addEventListener('click', async () => {
+            try {
+                await llamarAccion_('marcarChatLeidoSQL', {});
+                await sincronizarTodo_(false);
+                mostrarModalNotificaciones_();
+            } catch (e) { }
+        });
+
+        modal.querySelectorAll('[data-modal-noti-canal]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const canal = btn.getAttribute('data-modal-noti-canal');
+                const emisor = btn.getAttribute('data-modal-noti-emisor');
+                modal.classList.add('hidden');
+                if (canal === 'IA') {
+                    await abrirAsistenteFlotante();
+                } else {
+                    const contacto = estado.contactos.find(c => String(c.empNum) === String(emisor)) || {
+                        empNum: emisor,
+                        nombre: `Empleado ${emisor}`,
+                        conectado: false
+                    };
+                    registrarChatEnBurbujas_(contacto, true);
+                    await abrirBurbujaChat_(contacto.empNum);
+                }
+            });
+        });
     }
 
     function ocultarAvisoConexionAsistente_() {
@@ -321,10 +481,11 @@
             }
         };
 
-        setBadge('badge-btn-chat', estado.contadores.chat);
+        const pendientesAbiertos = estado.pendientes.filter(p => !p.hecho).length;
+
         setBadge('badge-btn-notis', estado.contadores.notificaciones);
         setBadge('badge-tab-chat', estado.contadores.chat);
-        setBadge('badge-tab-notis', estado.contadores.notificaciones);
+        setBadge('badge-tab-pendientes', pendientesAbiertos);
         setBadge('badge-flotante-ia', estado.contadores.asistente);
     }
 
@@ -442,6 +603,7 @@
         const path = window.location.pathname.toLowerCase();
         estado.esIndex = path.endsWith('/') || path.endsWith('/index.html') || (!path.endsWith('/main.html') && Boolean(document.getElementById('menu-dinamico-departamentos')));
 
+        // Header: solo ícono de Notificaciones junto al engrane (se elimina el ícono de chat)
         const btnEngrane = document.getElementById('btn-menu-salir');
         if (btnEngrane && btnEngrane.parentElement && !document.getElementById('sri-header-comm-tools')) {
             const contenedorEngrane = btnEngrane.parentElement;
@@ -456,12 +618,6 @@
             grupo.id = 'sri-header-comm-tools';
             grupo.className = 'inline-flex items-center gap-1 shrink-0 border-l border-stone-200 pl-2.5';
             grupo.innerHTML = `
-                <button id="btn-abrir-chat" type="button" title="Chat Interno"
-                    class="relative w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-600 hover:text-[#249444] hover:bg-emerald-50 transition-all cursor-pointer shrink-0">
-                    ${svgChat_(16)}
-                    <span id="badge-btn-chat" class="hidden absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#249444] text-white text-[9px] font-black flex items-center justify-center leading-none"></span>
-                </button>
-
                 <button id="btn-abrir-notis" type="button" title="Notificaciones"
                     class="relative w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-600 hover:text-[#249444] hover:bg-emerald-50 transition-all cursor-pointer shrink-0">
                     ${svgCampana_(16)}
@@ -478,23 +634,9 @@
             btnEngrane.classList.remove('px-3', 'py-2', 'flex-col', 'md:flex-row');
             btnEngrane.classList.add('w-8', 'h-8', 'inline-flex', 'items-center', 'justify-center', 'p-0');
 
-            document.getElementById('btn-abrir-chat')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                if (estado.esIndex) {
-                    mostrarCentroComunicacion('chat');
-                } else if (estado.chatsAbiertos.length > 0) {
-                    abrirBurbujaChat_(estado.chatsAbiertos[estado.chatsAbiertos.length - 1].empNum);
-                } else {
-                    window.location.href = 'index.html';
-                }
-            });
             document.getElementById('btn-abrir-notis')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (estado.esIndex) {
-                    mostrarCentroComunicacion('notificaciones');
-                } else {
-                    window.location.href = 'index.html';
-                }
+                mostrarModalNotificaciones_();
             });
         }
 
@@ -519,9 +661,9 @@
                     <div class="flex items-center justify-between gap-2 pb-4 mb-4 border-b border-stone-100">
                         <div>
                             <h3 class="text-base font-black text-[#249444] tracking-wide uppercase">Centro de Comunicación</h3>
-                            <p class="text-xs text-stone-500">Mensajes internos y avisos de tu regional</p>
+                            <p class="text-xs text-stone-500">Chat interno y pendientes de trabajar</p>
                         </div>
-                        <button id="btn-refrescar-centro-sri" type="button" title="Actualizar mensajes y avisos"
+                        <button id="btn-refrescar-centro-sri" type="button" title="Actualizar chat"
                             class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-emerald-50 border border-stone-200 hover:border-[#249444] text-[11px] font-bold text-stone-600 hover:text-[#249444] transition-all cursor-pointer">
                             ${svgRefrescar_(false)}
                             <span>Actualizar</span>
@@ -534,10 +676,10 @@
                             <span>Chat</span>
                             <span id="badge-tab-chat" class="hidden px-1.5 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black leading-none"></span>
                         </button>
-                        <button id="tab-centro-notis" type="button"
+                        <button id="tab-centro-pendientes" type="button"
                             class="py-2 px-3 rounded-lg text-stone-600 hover:text-stone-800 flex items-center justify-center gap-1.5 cursor-pointer transition-all">
-                            <span>Notificaciones</span>
-                            <span id="badge-tab-notis" class="hidden px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none"></span>
+                            <span>Pendientes</span>
+                            <span id="badge-tab-pendientes" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black leading-none"></span>
                         </button>
                     </div>
 
@@ -547,7 +689,7 @@
                 workspace.appendChild(centroCom);
 
                 document.getElementById('tab-centro-chat')?.addEventListener('click', () => cambiarTabCentro('chat'));
-                document.getElementById('tab-centro-notis')?.addEventListener('click', () => cambiarTabCentro('notificaciones'));
+                document.getElementById('tab-centro-pendientes')?.addEventListener('click', () => cambiarTabCentro('pendientes'));
                 document.getElementById('btn-refrescar-centro-sri')?.addEventListener('click', refrescarManualCentro_);
             }
         }
@@ -845,7 +987,7 @@
 
     function estilosTabsCentro_() {
         const btnChat = document.getElementById('tab-centro-chat');
-        const btnNotis = document.getElementById('tab-centro-notis');
+        const btnPend = document.getElementById('tab-centro-pendientes');
         const esChat = estado.tabActiva === 'chat';
 
         if (btnChat) {
@@ -853,11 +995,12 @@
                 ? 'py-2 px-3 rounded-lg bg-white text-[#249444] shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-all'
                 : 'py-2 px-3 rounded-lg text-stone-600 hover:text-stone-800 flex items-center justify-center gap-1.5 cursor-pointer transition-all';
         }
-        if (btnNotis) {
-            btnNotis.className = !esChat
+        if (btnPend) {
+            btnPend.className = !esChat
                 ? 'py-2 px-3 rounded-lg bg-white text-[#249444] shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-all'
                 : 'py-2 px-3 rounded-lg text-stone-600 hover:text-stone-800 flex items-center justify-center gap-1.5 cursor-pointer transition-all';
         }
+        actualizarBadges_();
     }
 
     function renderizarCentro_() {
@@ -865,8 +1008,8 @@
         if (!cuerpo) return;
         estilosTabsCentro_();
 
-        if (estado.tabActiva === 'notificaciones') {
-            renderizarNotificacionesCentro_(cuerpo);
+        if (estado.tabActiva === 'pendientes') {
+            renderizarPendientesCentro_(cuerpo);
             return;
         }
 
@@ -876,6 +1019,86 @@
         }
 
         renderizarContactosSeparados_(cuerpo);
+    }
+
+    function renderizarPendientesCentro_(cuerpo) {
+        const itemsHtml = (estado.pendientes && estado.pendientes.length > 0)
+            ? estado.pendientes.map(p => {
+                const tachado = p.hecho ? 'line-through text-stone-400' : 'text-stone-800 font-medium';
+                const cardClass = p.hecho
+                    ? 'bg-stone-50/60 border-stone-200/60 opacity-75'
+                    : 'bg-white border-stone-200/90 hover:border-[#249444]/60';
+
+                return `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all ${cardClass}">
+                        <label class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                            <input type="checkbox" data-pendiente-toggle="${escapHtml_(p.id)}" ${p.hecho ? 'checked' : ''}
+                                class="w-4 h-4 rounded accent-[#249444] cursor-pointer shrink-0">
+                            <span class="text-xs break-words ${tachado}">${escapHtml_(p.texto)}</span>
+                        </label>
+                        <button type="button" data-pendiente-borrar="${escapHtml_(p.id)}" title="Eliminar pendiente"
+                            class="w-6 h-6 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-sm font-bold cursor-pointer shrink-0">&times;</button>
+                    </div>
+                `;
+            }).join('')
+            : `
+                <div class="py-8 px-4 text-center rounded-xl bg-stone-50/70 border border-dashed border-stone-200 text-xs text-stone-400">
+                    No tienes pendientes de trabajar registrados.
+                </div>
+            `;
+
+        const hayHechos = estado.pendientes.some(p => p.hecho);
+
+        cuerpo.innerHTML = `
+            <div class="flex-1 flex flex-col">
+                <form id="form-agregar-pendiente-sri" class="flex items-center gap-2 mb-3">
+                    <input id="input-nuevo-pendiente-sri" type="text" autocomplete="off" maxlength="160"
+                        placeholder="Nuevo pendiente de trabajar..."
+                        class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
+                    <button type="submit"
+                        class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
+                        Agregar
+                    </button>
+                </form>
+
+                <div class="flex items-center justify-between mb-2 px-0.5">
+                    <span class="text-[10px] font-black uppercase tracking-wider text-stone-500">Pendientes de trabajar</span>
+                    ${hayHechos
+                        ? `<button type="button" id="btn-limpiar-pendientes-hechos" class="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer">Limpiar hechos</button>`
+                        : `<span class="text-[10px] text-stone-400">${estado.pendientes.filter(p => !p.hecho).length} abiertos</span>`
+                    }
+                </div>
+
+                <div class="space-y-1.5 max-h-[290px] overflow-y-auto pr-1">
+                    ${itemsHtml}
+                </div>
+            </div>
+        `;
+
+        document.getElementById('form-agregar-pendiente-sri')?.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            const inp = document.getElementById('input-nuevo-pendiente-sri');
+            const val = (inp?.value || '').trim();
+            if (!val) return;
+            if (inp) inp.value = '';
+            agregarPendiente_(val);
+        });
+
+        cuerpo.querySelectorAll('[data-pendiente-toggle]').forEach(chk => {
+            chk.addEventListener('change', () => {
+                alternarPendiente_(chk.getAttribute('data-pendiente-toggle'));
+            });
+        });
+
+        cuerpo.querySelectorAll('[data-pendiente-borrar]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                eliminarPendiente_(btn.getAttribute('data-pendiente-borrar'));
+            });
+        });
+
+        document.getElementById('btn-limpiar-pendientes-hechos')?.addEventListener('click', () => {
+            limpiarPendientesCompletados_();
+        });
     }
 
     function renderizarFilaActivo_(c) {
@@ -1146,71 +1369,6 @@
         });
     }
 
-    function renderizarNotificacionesCentro_(cuerpo) {
-        if (!estado.notificaciones || estado.notificaciones.length === 0) {
-            cuerpo.innerHTML = `
-                <div class="flex-1 flex items-center justify-center text-center py-10 text-xs text-stone-400">
-                    No tienes notificaciones registradas por ahora.
-                </div>
-            `;
-            return;
-        }
-
-        const listaHtml = estado.notificaciones.map(n => {
-            const esIA = n.canal === 'IA';
-            const estiloCard = n.leido
-                ? 'bg-white border-stone-200/70 opacity-75'
-                : 'bg-emerald-50/40 border-[#249444]/40';
-
-            return `
-                <button type="button" data-noti-canal="${escapHtml_(n.canal)}" data-noti-emisor="${escapHtml_(n.empEmisor)}"
-                    class="w-full text-left p-3 rounded-xl border transition-all hover:border-[#249444] cursor-pointer ${estiloCard}">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="inline-flex items-center gap-1.5 text-[11px] font-black uppercase text-stone-800 truncate">
-                            ${esIA ? iconoSemillaInifap_(14) : ''}
-                            <span>${escapHtml_(n.nombreEmisor || (esIA ? 'Asistente INIFAP' : 'Mensaje interno'))}</span>
-                        </span>
-                        <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(formatearHoraCorta_(n.fecha))}</span>
-                    </div>
-                    <p class="text-xs text-stone-700 mt-1 line-clamp-2">${escapHtml_(n.texto)}</p>
-                </button>
-            `;
-        }).join('');
-
-        cuerpo.innerHTML = `
-            <div class="mb-2.5 flex items-center justify-end">
-                <button id="btn-marcar-todas-leidas" type="button" class="text-[11px] font-bold text-[#249444] hover:underline cursor-pointer">Marcar leídas</button>
-            </div>
-            <div class="space-y-2 max-h-[310px] overflow-y-auto pr-1">${listaHtml}</div>
-        `;
-
-        document.getElementById('btn-marcar-todas-leidas')?.addEventListener('click', async () => {
-            try {
-                await llamarAccion_('marcarChatLeidoSQL', {});
-                await sincronizarTodo_(false);
-                renderizarCentro_();
-            } catch (e) { }
-        });
-
-        cuerpo.querySelectorAll('[data-noti-canal]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                const canal = btn.getAttribute('data-noti-canal');
-                const emisor = btn.getAttribute('data-noti-emisor');
-                if (canal === 'IA') {
-                    await abrirAsistenteFlotante();
-                } else {
-                    const contacto = estado.contactos.find(c => String(c.empNum) === String(emisor)) || {
-                        empNum: emisor,
-                        nombre: `Empleado ${emisor}`,
-                        puesto: ''
-                    };
-                    estado.tabActiva = 'chat';
-                    await abrirConversacionContacto_(contacto);
-                }
-            });
-        });
-    }
-
     function renderizarAsistenteFlotante_() {
         const cont = document.getElementById('sri-asistente-mensajes');
         if (!cont) return;
@@ -1427,7 +1585,7 @@
             }
 
             if (estado.esIndex) {
-                if (!inputDetalleActivo && (cambioActivos || estado.tabActiva === 'notificaciones' || !estado.contactoSeleccionado)) {
+                if (!inputDetalleActivo && (cambioActivos || (estado.tabActiva === 'chat' && !estado.contactoSeleccionado))) {
                     renderizarCentro_();
                 }
             }
@@ -1471,6 +1629,7 @@
         if (window.location.pathname.toLowerCase().includes('login.html')) return;
         engancharLogoutPresencia_();
         cargarChatsAbiertosStorage_();
+        cargarPendientes_();
         montarLayoutPrincipal_();
         renderizarBurbujasFlotantes_();
         if (estado.esIndex) renderizarCentro_();
@@ -1497,7 +1656,8 @@
 
     window.SriComunicacionPanel = {
         abrirChat: () => mostrarCentroComunicacion('chat'),
-        abrirNotificaciones: () => mostrarCentroComunicacion('notificaciones'),
+        abrirPendientes: () => mostrarCentroComunicacion('pendientes'),
+        abrirNotificaciones: mostrarModalNotificaciones_,
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
         abrirBurbuja: abrirBurbujaChat_,
@@ -1511,6 +1671,3 @@
         iniciar_();
     }
 })();
-```[cite: 2, 3, 4]
-
-Con esto ya queda resuelta la edición del estado y su detalle sin que te rebote o pierda foco al escribir. ¿Cómo se comporta ahora al elegir **Ocupado** y guardar el detalle?
