@@ -1,21 +1,24 @@
 // ========================================================
-// PANEL LATERAL DE CHAT, ASISTENTE (SEMILLA INIFAP) Y NOTIS
+// CENTRO DE COMUNICACIÓN (CHAT + NOTIS) Y ASISTENTE FLOTANTE
 // ========================================================
 (function () {
     const POLL_INTERVAL_MS = 20000;
     const SEMILLA_ICON_SRC = './favicon.ico';
 
     const estado = {
-        abierto: false,
-        tabActiva: 'chat', // 'chat' | 'asistente' | 'notificaciones'
+        panelVisible: true,
+        tabActiva: 'chat', // 'chat' | 'notificaciones'
+        asistenteAbierto: false,
         contactos: [],
         notificaciones: [],
+        mensajesIA: [],
         contadores: { chat: 0, asistente: 0, notificaciones: 0 },
         contactoSeleccionado: null,
-        mensajesActivos: [],
+        mensajesChat: [],
         ultimoTotalNotis: null,
         cargando: false,
-        enviando: false,
+        enviandoChat: false,
+        enviandoIA: false,
         pollTimer: null
     };
 
@@ -53,11 +56,11 @@
         });
     }
 
-    function iconoSemillaInifap_(size = 18) {
+    function iconoSemillaInifap_(size = 24) {
         return `<img src="${SEMILLA_ICON_SRC}" alt="Asistente INIFAP" width="${size}" height="${size}" style="width:${size}px;height:${size}px;" class="object-contain shrink-0 select-none pointer-events-none">`;
     }
 
-    function svgChat_(size = 17) {
+    function svgChat_(size = 16) {
         return `
             <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
@@ -65,7 +68,7 @@
         `;
     }
 
-    function svgCampana_(size = 17) {
+    function svgCampana_(size = 16) {
         return `
             <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
@@ -79,7 +82,7 @@
         if (!stack) {
             stack = document.createElement('div');
             stack.id = 'sri-toast-stack';
-            stack.className = 'fixed bottom-5 right-5 z-[140] flex flex-col gap-2 max-w-xs w-full pointer-events-none';
+            stack.className = 'fixed bottom-24 right-6 z-[140] flex flex-col gap-2 max-w-xs w-full pointer-events-none';
             document.body.appendChild(stack);
         }
 
@@ -121,38 +124,28 @@
             }
         };
 
-        setBadge('badge-btn-asistente', estado.contadores.asistente);
         setBadge('badge-btn-chat', estado.contadores.chat);
         setBadge('badge-btn-notis', estado.contadores.notificaciones);
-
-        setBadge('badge-tab-asistente', estado.contadores.asistente);
         setBadge('badge-tab-chat', estado.contadores.chat);
         setBadge('badge-tab-notis', estado.contadores.notificaciones);
+        setBadge('badge-flotante-ia', estado.contadores.asistente);
     }
 
-    function inyectarControlesHeaderYDrawer_() {
+    function montarLayoutPrincipal_() {
         const btnEngrane = document.getElementById('btn-menu-salir');
-        if (!btnEngrane || !btnEngrane.parentElement) return;
+        if (btnEngrane && btnEngrane.parentElement && !document.getElementById('sri-header-comm-tools')) {
+            const contenedorEngrane = btnEngrane.parentElement;
+            const barraDerecha = contenedorEngrane.parentElement;
 
-        const contenedorEngrane = btnEngrane.parentElement;
-        const barraDerecha = contenedorEngrane.parentElement;
+            if (barraDerecha) {
+                barraDerecha.classList.remove('gap-4');
+                barraDerecha.classList.add('gap-3', 'shrink-0');
+            }
 
-        if (barraDerecha) {
-            barraDerecha.classList.remove('gap-4');
-            barraDerecha.classList.add('gap-3', 'shrink-0');
-        }
-
-        if (!document.getElementById('sri-header-comm-tools')) {
             const grupo = document.createElement('div');
             grupo.id = 'sri-header-comm-tools';
             grupo.className = 'inline-flex items-center gap-1 shrink-0 border-l border-stone-200 pl-2.5';
             grupo.innerHTML = `
-                <button id="btn-abrir-asistente" type="button" title="Asistente INIFAP"
-                    class="relative w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-700 hover:bg-amber-50/90 transition-all cursor-pointer shrink-0">
-                    ${iconoSemillaInifap_(18)}
-                    <span id="badge-btn-asistente" class="hidden absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-amber-600 text-white text-[9px] font-black flex items-center justify-center leading-none"></span>
-                </button>
-
                 <button id="btn-abrir-chat" type="button" title="Chat Interno"
                     class="relative w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-600 hover:text-[#249444] hover:bg-emerald-50 transition-all cursor-pointer shrink-0">
                     ${svgChat_(16)}
@@ -175,125 +168,165 @@
             btnEngrane.classList.remove('px-3', 'py-2', 'flex-col', 'md:flex-row');
             btnEngrane.classList.add('w-8', 'h-8', 'inline-flex', 'items-center', 'justify-center', 'p-0');
 
-            document.getElementById('btn-abrir-asistente')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                abrirPanel('asistente');
-            });
             document.getElementById('btn-abrir-chat')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                abrirPanel('chat');
+                mostrarCentroComunicacion('chat');
             });
             document.getElementById('btn-abrir-notis')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                abrirPanel('notificaciones');
+                mostrarCentroComunicacion('notificaciones');
             });
         }
 
-        if (!document.getElementById('sri-lateral-drawer')) {
-            const drawer = document.createElement('aside');
-            drawer.id = 'sri-lateral-drawer';
-            drawer.className = 'hidden fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl border-l-4 border-[#249444] z-[125] flex flex-col';
-            drawer.innerHTML = `
-                <div class="px-4 py-3 bg-white border-b border-stone-200 flex items-center justify-between">
-                    <div class="flex items-center gap-2.5">
-                        <span class="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
-                            ${iconoSemillaInifap_(19)}
-                        </span>
-                        <div>
-                            <h4 class="text-xs font-black uppercase tracking-wider text-stone-800">Centro de Comunicación</h4>
-                            <p class="text-[10px] text-stone-400 font-semibold">Chat • Asistente • Notificaciones</p>
-                        </div>
+        const mainEl = document.querySelector('main');
+        const panelPrincipal = mainEl ? mainEl.querySelector('section.bg-white') : null;
+
+        if (mainEl && panelPrincipal && !document.getElementById('sri-layout-workspace')) {
+            let workspace = document.getElementById('sri-layout-workspace');
+            if (!workspace) {
+                workspace = document.createElement('div');
+                workspace.id = 'sri-layout-workspace';
+                workspace.className = 'grid grid-cols-1 xl:grid-cols-12 gap-6 items-start';
+                mainEl.insertBefore(workspace, panelPrincipal);
+            }
+
+            panelPrincipal.classList.remove('mb-8');
+            panelPrincipal.classList.add('xl:col-span-8', 'mb-0');
+            workspace.appendChild(panelPrincipal);
+
+            const centroCom = document.createElement('section');
+            centroCom.id = 'sri-centro-comunicacion';
+            centroCom.className = 'xl:col-span-4 bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 flex flex-col min-h-[460px]';
+            centroCom.innerHTML = `
+                <div class="flex items-center justify-between gap-2 pb-4 mb-4 border-b border-stone-100">
+                    <div>
+                        <h3 class="text-base font-black text-[#249444] tracking-wide uppercase">Centro de Comunicación</h3>
+                        <p class="text-xs text-stone-500">Mensajes internos y avisos de tu regional</p>
                     </div>
-                    <button id="btn-cerrar-drawer-sri" type="button" title="Cerrar"
-                        class="w-8 h-8 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 flex items-center justify-center text-lg font-bold cursor-pointer">&times;</button>
+                    <button id="btn-refrescar-centro-sri" type="button" title="Actualizar"
+                        class="px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-emerald-50 border border-stone-200 hover:border-[#249444] text-[11px] font-bold text-stone-600 hover:text-[#249444] transition-all cursor-pointer">
+                        Actualizar
+                    </button>
                 </div>
 
-                <div class="grid grid-cols-3 border-b border-stone-200 bg-stone-50/70 text-[11px] font-bold uppercase tracking-wide">
-                    <button id="tab-sri-chat" type="button"
-                        class="py-2.5 px-2 flex items-center justify-center gap-1.5 border-b-2 border-[#249444] text-[#249444] bg-white cursor-pointer">
+                <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-stone-100 mb-4 text-xs font-bold uppercase tracking-wide">
+                    <button id="tab-centro-chat" type="button"
+                        class="py-2 px-3 rounded-lg bg-white text-[#249444] shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-all">
                         <span>Chat</span>
-                        <span id="badge-tab-chat" class="hidden px-1.5 py-0.2 rounded-full bg-[#249444] text-white text-[9px] font-black"></span>
+                        <span id="badge-tab-chat" class="hidden px-1.5 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black leading-none"></span>
                     </button>
-                    <button id="tab-sri-asistente" type="button"
-                        class="py-2.5 px-2 flex items-center justify-center gap-1.5 border-b-2 border-transparent text-stone-500 hover:text-stone-800 cursor-pointer">
-                        ${iconoSemillaInifap_(14)}
-                        <span>Asistente</span>
-                        <span id="badge-tab-asistente" class="hidden px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[9px] font-black"></span>
-                    </button>
-                    <button id="tab-sri-notis" type="button"
-                        class="py-2.5 px-2 flex items-center justify-center gap-1.5 border-b-2 border-transparent text-stone-500 hover:text-stone-800 cursor-pointer">
-                        <span>Notis</span>
-                        <span id="badge-tab-notis" class="hidden px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[9px] font-black"></span>
+                    <button id="tab-centro-notis" type="button"
+                        class="py-2 px-3 rounded-lg text-stone-600 hover:text-stone-800 flex items-center justify-center gap-1.5 cursor-pointer transition-all">
+                        <span>Notificaciones</span>
+                        <span id="badge-tab-notis" class="hidden px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none"></span>
                     </button>
                 </div>
 
-                <div id="sri-drawer-cuerpo" class="flex-1 overflow-y-auto p-4 bg-stone-50/40"></div>
+                <div id="sri-centro-cuerpo" class="flex-1 flex flex-col"></div>
             `;
 
-            document.body.appendChild(drawer);
+            workspace.appendChild(centroCom);
 
-            document.getElementById('btn-cerrar-drawer-sri')?.addEventListener('click', cerrarPanel);
-            document.getElementById('tab-sri-chat')?.addEventListener('click', () => cambiarTab('chat'));
-            document.getElementById('tab-sri-asistente')?.addEventListener('click', () => cambiarTab('asistente'));
-            document.getElementById('tab-sri-notis')?.addEventListener('click', () => cambiarTab('notificaciones'));
+            document.getElementById('tab-centro-chat')?.addEventListener('click', () => cambiarTabCentro('chat'));
+            document.getElementById('tab-centro-notis')?.addEventListener('click', () => cambiarTabCentro('notificaciones'));
+            document.getElementById('btn-refrescar-centro-sri')?.addEventListener('click', () => sincronizarTodo_(false));
+        }
+
+        if (!document.getElementById('sri-asistente-flotante-root')) {
+            const rootIA = document.createElement('div');
+            rootIA.id = 'sri-asistente-flotante-root';
+            rootIA.className = 'fixed bottom-6 right-6 z-[130] flex flex-col items-end gap-3';
+            rootIA.innerHTML = `
+                <div id="sri-asistente-popover"
+                    class="hidden w-[340px] sm:w-[380px] h-[470px] bg-white rounded-2xl shadow-2xl border border-[#249444]/15 border-t-4 border-t-amber-500 flex flex-col overflow-hidden">
+                    <div class="px-4 py-3 bg-white border-b border-stone-100 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
+                                ${iconoSemillaInifap_(22)}
+                            </span>
+                            <div class="min-w-0">
+                                <p class="text-xs font-black uppercase tracking-wide text-stone-800 truncate">Asistente INIFAP</p>
+                                <p class="text-[10px] text-amber-700 font-semibold truncate">Asistente personal • En preparación</p>
+                            </div>
+                        </div>
+                        <button id="btn-cerrar-asistente-flotante" type="button" title="Minimizar"
+                            class="w-7 h-7 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 flex items-center justify-center text-base font-bold cursor-pointer">&times;</button>
+                    </div>
+
+                    <div id="sri-asistente-mensajes" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-stone-50/50"></div>
+
+                    <form id="form-enviar-asistente-sri" class="p-3 bg-white border-t border-stone-200 flex items-center gap-2">
+                        <input id="input-texto-asistente-sri" type="text" autocomplete="off"
+                            placeholder="Escribe una nota o pendiente..."
+                            class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
+                        <button type="submit"
+                            class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
+                            Enviar
+                        </button>
+                    </form>
+                </div>
+
+                <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP"
+                    class="relative w-14 h-14 rounded-full bg-white hover:bg-amber-50/70 border-2 border-amber-400/70 shadow-xl flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
+                    ${iconoSemillaInifap_(28)}
+                    <span id="badge-flotante-ia"
+                        class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
+                </button>
+            `;
+
+            document.body.appendChild(rootIA);
+
+            document.getElementById('btn-asistente-flotante')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                alternarAsistenteFlotante();
+            });
+            document.getElementById('btn-cerrar-asistente-flotante')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                cerrarAsistenteFlotante();
+            });
+            document.getElementById('form-enviar-asistente-sri')?.addEventListener('submit', manejarEnvioAsistente_);
         }
     }
 
-    function estilosTabs_() {
-        const tabs = [
-            { id: 'tab-sri-chat', key: 'chat' },
-            { id: 'tab-sri-asistente', key: 'asistente' },
-            { id: 'tab-sri-notis', key: 'notificaciones' }
-        ];
-        tabs.forEach(t => {
-            const btn = document.getElementById(t.id);
-            if (!btn) return;
-            const activa = estado.tabActiva === t.key;
-            btn.classList.toggle('border-[#249444]', activa);
-            btn.classList.toggle('text-[#249444]', activa);
-            btn.classList.toggle('bg-white', activa);
-            btn.classList.toggle('border-transparent', !activa);
-            btn.classList.toggle('text-stone-500', !activa);
-        });
+    function estilosTabsCentro_() {
+        const btnChat = document.getElementById('tab-centro-chat');
+        const btnNotis = document.getElementById('tab-centro-notis');
+        const esChat = estado.tabActiva === 'chat';
+
+        if (btnChat) {
+            btnChat.className = esChat
+                ? 'py-2 px-3 rounded-lg bg-white text-[#249444] shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-all'
+                : 'py-2 px-3 rounded-lg text-stone-600 hover:text-stone-800 flex items-center justify-center gap-1.5 cursor-pointer transition-all';
+        }
+        if (btnNotis) {
+            btnNotis.className = !esChat
+                ? 'py-2 px-3 rounded-lg bg-white text-[#249444] shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-all'
+                : 'py-2 px-3 rounded-lg text-stone-600 hover:text-stone-800 flex items-center justify-center gap-1.5 cursor-pointer transition-all';
+        }
     }
 
-    function renderizarCuerpo_() {
-        const cuerpo = document.getElementById('sri-drawer-cuerpo');
+    function renderizarCentro_() {
+        const cuerpo = document.getElementById('sri-centro-cuerpo');
         if (!cuerpo) return;
-        estilosTabs_();
+        estilosTabsCentro_();
 
         if (estado.tabActiva === 'notificaciones') {
-            renderizarNotificaciones_(cuerpo);
-            return;
-        }
-
-        if (estado.tabActiva === 'asistente') {
-            renderizarConversacion_(cuerpo, {
-                esIA: true,
-                titulo: 'Asistente INIFAP',
-                subtitulo: 'Asistente personal en preparación',
-                bienvenida: 'Hola, soy tu Asistente INIFAP. Aquí podrás consultar pendientes, notas y avisos directamente en el sistema.'
-            });
+            renderizarNotificacionesCentro_(cuerpo);
             return;
         }
 
         if (estado.contactoSeleccionado) {
-            renderizarConversacion_(cuerpo, {
-                esIA: false,
-                titulo: estado.contactoSeleccionado.nombre || `Empleado ${estado.contactoSeleccionado.empNum}`,
-                subtitulo: estado.contactoSeleccionado.puesto || `No. ${estado.contactoSeleccionado.empNum}`,
-                bienvenida: 'Inicia una conversación directa con este compañero de tu regional.'
-            });
+            renderizarConversacionCentro_(cuerpo, estado.contactoSeleccionado);
             return;
         }
 
-        renderizarListaContactos_(cuerpo);
+        renderizarContactosCentro_(cuerpo);
     }
 
-    function renderizarListaContactos_(cuerpo) {
+    function renderizarContactosCentro_(cuerpo) {
         if (!estado.contactos || estado.contactos.length === 0) {
             cuerpo.innerHTML = `
-                <div class="text-center py-10 text-xs text-stone-400">
+                <div class="flex-1 flex items-center justify-center text-center py-10 text-xs text-stone-400">
                     No hay compañeros activos disponibles para chat en tu regional.
                 </div>
             `;
@@ -310,7 +343,7 @@
 
             return `
                 <button type="button" data-emp-chat="${escapHtml_(c.empNum)}"
-                    class="w-full text-left p-3 rounded-xl bg-white border border-stone-200/80 hover:border-[#249444] hover:bg-emerald-50/30 transition-all flex items-center justify-between gap-3 cursor-pointer shadow-2xs">
+                    class="w-full text-left p-3 rounded-xl bg-stone-50/70 hover:bg-emerald-50/60 border border-stone-200/80 hover:border-[#249444] transition-all flex items-center justify-between gap-3 cursor-pointer">
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
                             <span class="text-xs font-bold text-stone-800 truncate">${escapHtml_(c.nombre)}</span>
@@ -323,13 +356,7 @@
             `;
         }).join('');
 
-        cuerpo.innerHTML = `
-            <div class="mb-3 flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-stone-500">Compañeros de Regional</span>
-                <button id="btn-refrescar-chat-sri" type="button" class="text-[11px] font-bold text-[#249444] hover:underline cursor-pointer">Actualizar</button>
-            </div>
-            <div class="space-y-2">${itemsHtml}</div>
-        `;
+        cuerpo.innerHTML = `<div class="space-y-2 max-h-[340px] overflow-y-auto pr-1">${itemsHtml}</div>`;
 
         cuerpo.querySelectorAll('[data-emp-chat]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -338,24 +365,18 @@
                 if (contacto) abrirConversacionContacto_(contacto);
             });
         });
-
-        document.getElementById('btn-refrescar-chat-sri')?.addEventListener('click', () => {
-            sincronizarTodo_(false);
-        });
     }
 
-    function renderizarConversacion_(cuerpo, cfg) {
-        const burbujasHtml = (estado.mensajesActivos && estado.mensajesActivos.length > 0)
-            ? estado.mensajesActivos.map(m => {
+    function renderizarConversacionCentro_(cuerpo, contacto) {
+        const burbujasHtml = (estado.mensajesChat && estado.mensajesChat.length > 0)
+            ? estado.mensajesChat.map(m => {
                 const claseBurbuja = m.esMio
                     ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
-                    : (cfg.esIA
-                        ? 'mr-auto bg-amber-50/90 border border-amber-200/80 text-stone-800 rounded-2xl rounded-bl-xs'
-                        : 'mr-auto bg-white border border-stone-200 text-stone-800 rounded-2xl rounded-bl-xs');
+                    : 'mr-auto bg-stone-100 text-stone-800 rounded-2xl rounded-bl-xs';
                 const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
 
                 return `
-                    <div class="max-w-[85%] px-3.5 py-2 shadow-2xs ${claseBurbuja}">
+                    <div class="max-w-[85%] px-3.5 py-2 ${claseBurbuja}">
                         <p class="text-xs whitespace-pre-wrap break-words">${escapHtml_(m.texto)}</p>
                         <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
                     </div>
@@ -363,43 +384,29 @@
             }).join('')
             : `
                 <div class="text-center py-8 px-4 text-xs text-stone-400">
-                    ${escapHtml_(cfg.bienvenida)}
-                </div>
-            `;
-
-        const barraSuperior = cfg.esIA
-            ? `
-                <div class="pb-2.5 mb-3 border-b border-stone-200 flex items-center gap-2.5">
-                    <span class="w-8 h-8 rounded-full bg-amber-100 border border-amber-300/70 flex items-center justify-center shrink-0">
-                        ${iconoSemillaInifap_(19)}
-                    </span>
-                    <div class="min-w-0">
-                        <p class="text-xs font-black text-stone-800 truncate">${escapHtml_(cfg.titulo)}</p>
-                        <p class="text-[10px] text-amber-700 font-semibold truncate">${escapHtml_(cfg.subtitulo)}</p>
-                    </div>
-                </div>
-            `
-            : `
-                <div class="pb-2.5 mb-3 border-b border-stone-200 flex items-center gap-2">
-                    <button id="btn-volver-contactos-sri" type="button"
-                        class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700 cursor-pointer">&larr;</button>
-                    <div class="min-w-0">
-                        <p class="text-xs font-black text-stone-800 truncate">${escapHtml_(cfg.titulo)}</p>
-                        <p class="text-[10px] text-stone-400 font-semibold truncate">${escapHtml_(cfg.subtitulo)}</p>
-                    </div>
+                    Inicia una conversación directa con este compañero de tu regional.
                 </div>
             `;
 
         cuerpo.innerHTML = `
-            <div class="h-full flex flex-col">
-                ${barraSuperior}
-                <div id="sri-lista-mensajes" class="flex-1 overflow-y-auto space-y-2.5 pr-1 mb-3">
+            <div class="flex-1 flex flex-col min-h-[320px]">
+                <div class="pb-2.5 mb-3 border-b border-stone-100 flex items-center gap-2">
+                    <button id="btn-volver-contactos-centro" type="button"
+                        class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700 cursor-pointer">&larr;</button>
+                    <div class="min-w-0">
+                        <p class="text-xs font-black text-stone-800 truncate">${escapHtml_(contacto.nombre || `Empleado ${contacto.empNum}`)}</p>
+                        <p class="text-[10px] text-stone-400 font-semibold truncate">${escapHtml_(contacto.puesto || `No. ${contacto.empNum}`)}</p>
+                    </div>
+                </div>
+
+                <div id="sri-centro-mensajes" class="flex-1 max-h-[230px] overflow-y-auto space-y-2 pr-1 mb-3">
                     ${burbujasHtml}
                 </div>
-                <form id="form-enviar-chat-sri" class="flex items-center gap-2 pt-2 border-t border-stone-200">
-                    <input id="input-texto-chat-sri" type="text" autocomplete="off"
-                        placeholder="${cfg.esIA ? 'Escribe un pendiente o mensaje para el asistente...' : 'Escribe un mensaje...'}"
-                        class="flex-1 px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:border-[#249444]">
+
+                <form id="form-enviar-centro-sri" class="flex items-center gap-2 pt-2 border-t border-stone-100">
+                    <input id="input-texto-centro-sri" type="text" autocomplete="off"
+                        placeholder="Escribe un mensaje..."
+                        class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
                     <button type="submit"
                         class="px-3.5 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
                         Enviar
@@ -408,38 +415,34 @@
             </div>
         `;
 
-        const listaEl = document.getElementById('sri-lista-mensajes');
+        const listaEl = document.getElementById('sri-centro-mensajes');
         if (listaEl) listaEl.scrollTop = listaEl.scrollHeight;
 
-        document.getElementById('btn-volver-contactos-sri')?.addEventListener('click', () => {
+        document.getElementById('btn-volver-contactos-centro')?.addEventListener('click', () => {
             estado.contactoSeleccionado = null;
-            estado.mensajesActivos = [];
-            renderizarCuerpo_();
+            estado.mensajesChat = [];
+            renderizarCentro_();
             sincronizarTodo_(false);
         });
 
-        document.getElementById('form-enviar-chat-sri')?.addEventListener('submit', async (ev) => {
+        document.getElementById('form-enviar-centro-sri')?.addEventListener('submit', async (ev) => {
             ev.preventDefault();
-            const inp = document.getElementById('input-texto-chat-sri');
+            const inp = document.getElementById('input-texto-centro-sri');
             const txt = (inp?.value || '').trim();
-            if (!txt || estado.enviando) return;
+            if (!txt || estado.enviandoChat) return;
 
-            estado.enviando = true;
+            estado.enviandoChat = true;
             if (inp) inp.value = '';
 
             try {
-                const payloadEnvio = cfg.esIA
-                    ? { canal: 'IA', texto: txt }
-                    : { canal: 'HUMANO', empDestino: estado.contactoSeleccionado.empNum, texto: txt };
-
-                const res = await llamarAccion_('enviarMensajeChatSQL', payloadEnvio);
+                const res = await llamarAccion_('enviarMensajeChatSQL', {
+                    canal: 'HUMANO',
+                    empDestino: estado.contactoSeleccionado.empNum,
+                    texto: txt
+                });
                 if (res && res.success) {
-                    if (cfg.esIA) {
-                        await cargarConversacionIA_();
-                    } else {
-                        await cargarConversacionHumana_(estado.contactoSeleccionado.empNum);
-                    }
-                    renderizarCuerpo_();
+                    await cargarConversacionHumana_(estado.contactoSeleccionado.empNum);
+                    renderizarCentro_();
                     await sincronizarTodo_(false);
                 } else {
                     mostrarToastNotificacion_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
@@ -447,15 +450,15 @@
             } catch (e) {
                 mostrarToastNotificacion_('Error', 'No hubo comunicación para enviar el mensaje.');
             } finally {
-                estado.enviando = false;
+                estado.enviandoChat = false;
             }
         });
     }
 
-    function renderizarNotificaciones_(cuerpo) {
+    function renderizarNotificacionesCentro_(cuerpo) {
         if (!estado.notificaciones || estado.notificaciones.length === 0) {
             cuerpo.innerHTML = `
-                <div class="text-center py-10 text-xs text-stone-400">
+                <div class="flex-1 flex items-center justify-center text-center py-10 text-xs text-stone-400">
                     No tienes notificaciones registradas por ahora.
                 </div>
             `;
@@ -484,18 +487,17 @@
         }).join('');
 
         cuerpo.innerHTML = `
-            <div class="mb-3 flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-stone-500">Avisos Recientes</span>
+            <div class="mb-2.5 flex items-center justify-end">
                 <button id="btn-marcar-todas-leidas" type="button" class="text-[11px] font-bold text-[#249444] hover:underline cursor-pointer">Marcar leídas</button>
             </div>
-            <div class="space-y-2">${listaHtml}</div>
+            <div class="space-y-2 max-h-[310px] overflow-y-auto pr-1">${listaHtml}</div>
         `;
 
         document.getElementById('btn-marcar-todas-leidas')?.addEventListener('click', async () => {
             try {
                 await llamarAccion_('marcarChatLeidoSQL', {});
                 await sincronizarTodo_(false);
-                renderizarCuerpo_();
+                renderizarCentro_();
             } catch (e) { }
         });
 
@@ -504,7 +506,7 @@
                 const canal = btn.getAttribute('data-noti-canal');
                 const emisor = btn.getAttribute('data-noti-emisor');
                 if (canal === 'IA') {
-                    await cambiarTab('asistente');
+                    await abrirAsistenteFlotante();
                 } else {
                     const contacto = estado.contactos.find(c => String(c.empNum) === String(emisor)) || {
                         empNum: emisor,
@@ -518,66 +520,128 @@
         });
     }
 
+    function renderizarAsistenteFlotante_() {
+        const cont = document.getElementById('sri-asistente-mensajes');
+        if (!cont) return;
+
+        if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
+            cont.innerHTML = `
+                <div class="bg-amber-50/90 border border-amber-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
+                    Hola, soy tu <strong>Asistente INIFAP</strong>. Déjame aquí notas o pendientes mientras terminamos de conectar mis funciones.
+                </div>
+            `;
+            return;
+        }
+
+        cont.innerHTML = estado.mensajesIA.map(m => {
+            const claseBurbuja = m.esMio
+                ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
+                : 'mr-auto bg-amber-50 border border-amber-200/80 text-stone-800 rounded-2xl rounded-bl-xs';
+            const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
+
+            return `
+                <div class="max-w-[86%] px-3.5 py-2 shadow-2xs ${claseBurbuja}">
+                    <p class="text-xs whitespace-pre-wrap break-words">${escapHtml_(m.texto)}</p>
+                    <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
+                </div>
+            `;
+        }).join('');
+
+        cont.scrollTop = cont.scrollHeight;
+    }
+
+    async function manejarEnvioAsistente_(ev) {
+        ev.preventDefault();
+        const inp = document.getElementById('input-texto-asistente-sri');
+        const txt = (inp?.value || '').trim();
+        if (!txt || estado.enviandoIA) return;
+
+        estado.enviandoIA = true;
+        if (inp) inp.value = '';
+
+        try {
+            const res = await llamarAccion_('enviarMensajeChatSQL', {
+                canal: 'IA',
+                texto: txt
+            });
+            if (res && res.success) {
+                await cargarConversacionIA_();
+                renderizarAsistenteFlotante_();
+                await sincronizarTodo_(false);
+            } else {
+                mostrarToastNotificacion_('Asistente INIFAP', res?.message || 'No se pudo enviar tu nota.');
+            }
+        } catch (e) {
+            mostrarToastNotificacion_('Asistente INIFAP', 'Error de comunicación con el asistente.');
+        } finally {
+            estado.enviandoIA = false;
+        }
+    }
+
     async function cargarConversacionHumana_(empDestino) {
         const res = await llamarAccion_('obtenerConversacionChatSQL', {
             canal: 'HUMANO',
             empDestino: empDestino
         });
-        estado.mensajesActivos = (res && res.success && Array.isArray(res.mensajes)) ? res.mensajes : [];
+        estado.mensajesChat = (res && res.success && Array.isArray(res.mensajes)) ? res.mensajes : [];
     }
 
     async function cargarConversacionIA_() {
         const res = await llamarAccion_('obtenerConversacionChatSQL', {
             canal: 'IA'
         });
-        estado.mensajesActivos = (res && res.success && Array.isArray(res.mensajes)) ? res.mensajes : [];
+        estado.mensajesIA = (res && res.success && Array.isArray(res.mensajes)) ? res.mensajes : [];
     }
 
     async function abrirConversacionContacto_(contacto) {
         estado.contactoSeleccionado = contacto;
         await cargarConversacionHumana_(contacto.empNum);
-        renderizarCuerpo_();
+        renderizarCentro_();
         await sincronizarTodo_(false);
     }
 
-    async function cambiarTab(tab) {
+    async function cambiarTabCentro(tab) {
         estado.tabActiva = tab;
-        if (tab === 'asistente') {
-            estado.contactoSeleccionado = null;
-            await cargarConversacionIA_();
-            await sincronizarTodo_(false);
-        } else if (tab === 'chat') {
-            if (estado.contactoSeleccionado) {
-                await cargarConversacionHumana_(estado.contactoSeleccionado.empNum);
-            }
-            await sincronizarTodo_(false);
-        } else {
-            await sincronizarTodo_(false);
+        if (tab === 'chat' && estado.contactoSeleccionado) {
+            await cargarConversacionHumana_(estado.contactoSeleccionado.empNum);
         }
-        renderizarCuerpo_();
+        renderizarCentro_();
+        await sincronizarTodo_(false);
     }
 
-    function abrirPanel(tabInicial = null) {
-        inyectarControlesHeaderYDrawer_();
-        const drawer = document.getElementById('sri-lateral-drawer');
-        if (!drawer) return;
-
-        document.getElementById('dropdown-salir')?.classList.add('hidden');
-        estado.abierto = true;
-        drawer.classList.remove('hidden');
-
-        if (tabInicial) {
-            cambiarTab(tabInicial);
-        } else {
-            renderizarCuerpo_();
-            sincronizarTodo_(false);
+    function mostrarCentroComunicacion(tab = 'chat') {
+        montarLayoutPrincipal_();
+        estado.tabActiva = tab;
+        const centro = document.getElementById('sri-centro-comunicacion');
+        if (centro) {
+            centro.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
+        cambiarTabCentro(tab);
     }
 
-    function cerrarPanel() {
-        const drawer = document.getElementById('sri-lateral-drawer');
-        if (drawer) drawer.classList.add('hidden');
-        estado.abierto = false;
+    async function abrirAsistenteFlotante() {
+        montarLayoutPrincipal_();
+        const pop = document.getElementById('sri-asistente-popover');
+        if (!pop) return;
+        estado.asistenteAbierto = true;
+        pop.classList.remove('hidden');
+        await cargarConversacionIA_();
+        renderizarAsistenteFlotante_();
+        await sincronizarTodo_(false);
+    }
+
+    function cerrarAsistenteFlotante() {
+        const pop = document.getElementById('sri-asistente-popover');
+        if (pop) pop.classList.add('hidden');
+        estado.asistenteAbierto = false;
+    }
+
+    function alternarAsistenteFlotante() {
+        if (estado.asistenteAbierto) {
+            cerrarAsistenteFlotante();
+        } else {
+            abrirAsistenteFlotante();
+        }
     }
 
     async function sincronizarTodo_(permitirToastNuevo = true) {
@@ -601,7 +665,13 @@
                     mostrarToastNotificacion_(
                         reciente.nombreEmisor || 'Nueva notificación',
                         reciente.texto || 'Tienes un aviso nuevo.',
-                        () => abrirPanel(reciente.canal === 'IA' ? 'asistente' : 'notificaciones')
+                        () => {
+                            if (reciente.canal === 'IA') {
+                                abrirAsistenteFlotante();
+                            } else {
+                                mostrarCentroComunicacion('notificaciones');
+                            }
+                        }
                     );
                 }
             }
@@ -609,10 +679,8 @@
 
             actualizarBadges_();
 
-            if (estado.abierto && estado.tabActiva !== 'asistente' && !estado.contactoSeleccionado) {
-                renderizarCuerpo_();
-            } else if (estado.abierto && estado.tabActiva === 'notificaciones') {
-                renderizarCuerpo_();
+            if (estado.tabActiva === 'notificaciones' || !estado.contactoSeleccionado) {
+                renderizarCentro_();
             }
         } catch (e) {
             // Silencioso en polling para no interrumpir la vista
@@ -623,7 +691,9 @@
 
     function iniciar_() {
         if (window.location.pathname.toLowerCase().includes('login.html')) return;
-        inyectarControlesHeaderYDrawer_();
+        montarLayoutPrincipal_();
+        renderizarCentro_();
+        renderizarAsistenteFlotante_();
         sincronizarTodo_(false);
 
         if (estado.pollTimer) clearInterval(estado.pollTimer);
@@ -635,8 +705,10 @@
     }
 
     window.SriComunicacionPanel = {
-        abrir: abrirPanel,
-        cerrar: cerrarPanel,
+        abrirChat: () => mostrarCentroComunicacion('chat'),
+        abrirNotificaciones: () => mostrarCentroComunicacion('notificaciones'),
+        abrirAsistente: abrirAsistenteFlotante,
+        cerrarAsistente: cerrarAsistenteFlotante,
         refrescar: () => sincronizarTodo_(false)
     };
 
