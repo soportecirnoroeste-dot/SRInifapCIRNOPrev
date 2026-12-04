@@ -9,6 +9,7 @@
         panelVisible: true,
         tabActiva: 'chat', // 'chat' | 'notificaciones'
         asistenteAbierto: false,
+        hintAsistenteVisible: true,
         contactos: [],
         notificaciones: [],
         mensajesIA: [],
@@ -19,7 +20,8 @@
         cargando: false,
         enviandoChat: false,
         enviandoIA: false,
-        pollTimer: null
+        pollTimer: null,
+        hintTimer: null
     };
 
     function escapHtml_(str) {
@@ -73,6 +75,17 @@
             <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
                 <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+        `;
+    }
+
+    function svgRefrescar_(girando = false) {
+        return `
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" class="${girando ? 'animate-spin' : ''}" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                <path d="M16 16h5v5"></path>
             </svg>
         `;
     }
@@ -131,6 +144,50 @@
         setBadge('badge-flotante-ia', estado.contadores.asistente);
     }
 
+    function actualizarHintAsistente_() {
+        const hint = document.getElementById('sri-asistente-hint');
+        if (!hint) return;
+        const mostrar = estado.hintAsistenteVisible && !estado.asistenteAbierto;
+        hint.classList.toggle('hidden', !mostrar);
+        hint.classList.toggle('flex', mostrar);
+    }
+
+    function programarOcultadoHint_(ms = 7000) {
+        if (estado.hintTimer) clearTimeout(estado.hintTimer);
+        estado.hintTimer = setTimeout(() => {
+            estado.hintAsistenteVisible = false;
+            actualizarHintAsistente_();
+        }, ms);
+    }
+
+    function establecerEstadoBotonActualizar_(modo) {
+        const btn = document.getElementById('btn-refrescar-centro-sri');
+        if (!btn) return;
+
+        if (modo === 'cargando') {
+            btn.disabled = true;
+            btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-[#249444]/40 text-[11px] font-bold text-[#249444] transition-all cursor-wait';
+            btn.innerHTML = `${svgRefrescar_(true)}<span>Actualizando...</span>`;
+        } else if (modo === 'listo') {
+            btn.disabled = false;
+            btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-[#249444] text-[11px] font-bold text-[#249444] transition-all cursor-pointer';
+            btn.innerHTML = `${svgRefrescar_(false)}<span>Listo</span>`;
+        } else {
+            btn.disabled = false;
+            btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-emerald-50 border border-stone-200 hover:border-[#249444] text-[11px] font-bold text-stone-600 hover:text-[#249444] transition-all cursor-pointer';
+            btn.innerHTML = `${svgRefrescar_(false)}<span>Actualizar</span>`;
+        }
+    }
+
+    async function refrescarManualCentro_() {
+        establecerEstadoBotonActualizar_('cargando');
+        await sincronizarTodo_(false);
+        establecerEstadoBotonActualizar_('listo');
+        setTimeout(() => {
+            establecerEstadoBotonActualizar_('normal');
+        }, 1200);
+    }
+
     function montarLayoutPrincipal_() {
         const btnEngrane = document.getElementById('btn-menu-salir');
         if (btnEngrane && btnEngrane.parentElement && !document.getElementById('sri-header-comm-tools')) {
@@ -182,13 +239,10 @@
         const panelPrincipal = mainEl ? mainEl.querySelector('section.bg-white') : null;
 
         if (mainEl && panelPrincipal && !document.getElementById('sri-layout-workspace')) {
-            let workspace = document.getElementById('sri-layout-workspace');
-            if (!workspace) {
-                workspace = document.createElement('div');
-                workspace.id = 'sri-layout-workspace';
-                workspace.className = 'grid grid-cols-1 xl:grid-cols-12 gap-6 items-start';
-                mainEl.insertBefore(workspace, panelPrincipal);
-            }
+            const workspace = document.createElement('div');
+            workspace.id = 'sri-layout-workspace';
+            workspace.className = 'grid grid-cols-1 xl:grid-cols-12 gap-6 items-start';
+            mainEl.insertBefore(workspace, panelPrincipal);
 
             panelPrincipal.classList.remove('mb-8');
             panelPrincipal.classList.add('xl:col-span-8', 'mb-0');
@@ -196,16 +250,17 @@
 
             const centroCom = document.createElement('section');
             centroCom.id = 'sri-centro-comunicacion';
-            centroCom.className = 'xl:col-span-4 bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 flex flex-col min-h-[460px]';
+            centroCom.className = 'xl:col-span-4 bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 flex flex-col min-h-[460px] transition-all';
             centroCom.innerHTML = `
                 <div class="flex items-center justify-between gap-2 pb-4 mb-4 border-b border-stone-100">
                     <div>
                         <h3 class="text-base font-black text-[#249444] tracking-wide uppercase">Centro de Comunicación</h3>
                         <p class="text-xs text-stone-500">Mensajes internos y avisos de tu regional</p>
                     </div>
-                    <button id="btn-refrescar-centro-sri" type="button" title="Actualizar"
-                        class="px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-emerald-50 border border-stone-200 hover:border-[#249444] text-[11px] font-bold text-stone-600 hover:text-[#249444] transition-all cursor-pointer">
-                        Actualizar
+                    <button id="btn-refrescar-centro-sri" type="button" title="Actualizar mensajes y avisos"
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-emerald-50 border border-stone-200 hover:border-[#249444] text-[11px] font-bold text-stone-600 hover:text-[#249444] transition-all cursor-pointer">
+                        ${svgRefrescar_(false)}
+                        <span>Actualizar</span>
                     </button>
                 </div>
 
@@ -229,7 +284,7 @@
 
             document.getElementById('tab-centro-chat')?.addEventListener('click', () => cambiarTabCentro('chat'));
             document.getElementById('tab-centro-notis')?.addEventListener('click', () => cambiarTabCentro('notificaciones'));
-            document.getElementById('btn-refrescar-centro-sri')?.addEventListener('click', () => sincronizarTodo_(false));
+            document.getElementById('btn-refrescar-centro-sri')?.addEventListener('click', refrescarManualCentro_);
         }
 
         if (!document.getElementById('sri-asistente-flotante-root')) {
@@ -266,12 +321,25 @@
                     </form>
                 </div>
 
-                <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP"
-                    class="relative w-14 h-14 rounded-full bg-white hover:bg-amber-50/70 border-2 border-amber-400/70 shadow-xl flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
-                    ${iconoSemillaInifap_(28)}
-                    <span id="badge-flotante-ia"
-                        class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
-                </button>
+                <div class="flex items-center gap-2.5">
+                    <div id="sri-asistente-hint"
+                        class="hidden items-center gap-2 bg-white border border-amber-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
+                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                        <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
+                            Asistente INIFAP aquí
+                        </button>
+                        <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
+                            class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer">&times;</button>
+                    </div>
+
+                    <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP"
+                        class="relative w-14 h-14 rounded-full bg-white hover:bg-amber-50/70 border-2 border-amber-400/70 shadow-xl flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
+                        <span class="absolute inset-0 rounded-full border-2 border-amber-400/40 animate-ping pointer-events-none" style="animation-duration: 2.8s;"></span>
+                        ${iconoSemillaInifap_(28)}
+                        <span id="badge-flotante-ia"
+                            class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
+                    </button>
+                </div>
             `;
 
             document.body.appendChild(rootIA);
@@ -280,11 +348,23 @@
                 e.stopPropagation();
                 alternarAsistenteFlotante();
             });
+            document.getElementById('btn-hint-abrir-ia')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                abrirAsistenteFlotante();
+            });
+            document.getElementById('btn-hint-cerrar-ia')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                estado.hintAsistenteVisible = false;
+                actualizarHintAsistente_();
+            });
             document.getElementById('btn-cerrar-asistente-flotante')?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 cerrarAsistenteFlotante();
             });
             document.getElementById('form-enviar-asistente-sri')?.addEventListener('submit', manejarEnvioAsistente_);
+
+            actualizarHintAsistente_();
+            programarOcultadoHint_(7000);
         }
     }
 
@@ -615,6 +695,8 @@
         const centro = document.getElementById('sri-centro-comunicacion');
         if (centro) {
             centro.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            centro.classList.add('ring-2', 'ring-[#249444]/40');
+            setTimeout(() => centro.classList.remove('ring-2', 'ring-[#249444]/40'), 900);
         }
         cambiarTabCentro(tab);
     }
@@ -624,6 +706,8 @@
         const pop = document.getElementById('sri-asistente-popover');
         if (!pop) return;
         estado.asistenteAbierto = true;
+        estado.hintAsistenteVisible = false;
+        actualizarHintAsistente_();
         pop.classList.remove('hidden');
         await cargarConversacionIA_();
         renderizarAsistenteFlotante_();
@@ -634,6 +718,7 @@
         const pop = document.getElementById('sri-asistente-popover');
         if (pop) pop.classList.add('hidden');
         estado.asistenteAbierto = false;
+        actualizarHintAsistente_();
     }
 
     function alternarAsistenteFlotante() {
@@ -657,6 +742,12 @@
             estado.contactos = Array.isArray(res.contactos) ? res.contactos : [];
             estado.notificaciones = Array.isArray(res.notificaciones) ? res.notificaciones : [];
             estado.contadores = res.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
+
+            if ((Number(estado.contadores.asistente) || 0) > 0 && !estado.asistenteAbierto) {
+                estado.hintAsistenteVisible = true;
+                actualizarHintAsistente_();
+                programarOcultadoHint_(8000);
+            }
 
             const totalActual = Number(estado.contadores.notificaciones) || 0;
             if (permitirToastNuevo && estado.ultimoTotalNotis !== null && totalActual > estado.ultimoTotalNotis) {
@@ -709,7 +800,7 @@
         abrirNotificaciones: () => mostrarCentroComunicacion('notificaciones'),
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
-        refrescar: () => sincronizarTodo_(false)
+        refrescar: refrescarManualCentro_
     };
 
     if (document.readyState === 'loading') {
