@@ -123,7 +123,7 @@
                     <div>
                         <label class="block font-bold text-stone-700 mb-1">ID Módulo (SRIModId)</label>
                         <input type="number" name="SRIModId" value="${escapeAttr_(item.SRIModId)}" ${esEdicion ? 'readonly' : 'required'}
-                            class="w-full p-2.5 border border-stone-300 rounded-xl bg-white ${esEdicion ? 'bg-stone-100 text-stone-500' : ''}">
+                            class="w-full p-2.5 border border-stone-300 rounded-xl ${esEdicion ? 'bg-stone-100 text-stone-500 cursor-not-allowed' : 'bg-white'}">
                     </div>
                     <div>
                         <label class="block font-bold text-stone-700 mb-1">Nombre del Módulo</label>
@@ -168,6 +168,10 @@
             const cont = document.getElementById('contenedor-formulario-menu');
             if (!cont) return;
 
+            const bloquearModulo = esEdicion || Boolean(item.SRIModId);
+            const bloquearIdSub = true;
+            const bloquearEstatus = !esEdicion;
+
             cont.className = 'bg-stone-50 p-5 rounded-2xl border border-stone-200 space-y-4 animate-fade-in';
             cont.innerHTML = `
                 <div class="flex items-center justify-between pb-2 border-b border-stone-200/80">
@@ -180,22 +184,24 @@
                 <form onsubmit="window.SisCMnuForm.guardarSubmodulo(event)" class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                     <div>
                         <label class="block font-bold text-stone-700 mb-1">Módulo Padre</label>
-                        <select id="select-menu-depto" name="SRIModId" ${esEdicion ? 'disabled' : 'required'}
+                        <select id="select-menu-depto" name="SRIModId" ${bloquearModulo ? 'disabled' : 'required'}
                             onchange="window.SisCMnuForm.alCambiarModuloEnForm(this.value)"
-                            class="w-full p-2.5 border border-stone-300 rounded-xl bg-white ${esEdicion ? 'bg-stone-100 text-stone-500' : ''}"></select>
-                        ${esEdicion ? `<input type="hidden" name="SRIModIdHidden" value="${escapeAttr_(item.SRIModId)}">` : ''}
+                            class="w-full p-2.5 border border-stone-300 rounded-xl ${bloquearModulo ? 'bg-stone-100 text-stone-500 cursor-not-allowed' : 'bg-white'}"></select>
+                        ${bloquearModulo ? `<input type="hidden" name="SRIModIdHidden" value="${escapeAttr_(item.SRIModId)}">` : ''}
                     </div>
                     <div>
                         <label class="block font-bold text-stone-700 mb-1">ID Submódulo (SRISubMId)</label>
-                        <input type="number" id="input-SRISubMId" name="SRISubMId" value="${escapeAttr_(item.SRISubMId)}" ${esEdicion ? 'readonly' : 'required'}
-                            class="w-full p-2.5 border border-stone-300 rounded-xl bg-white ${esEdicion ? 'bg-stone-100 text-stone-500' : ''}">
+                        <input type="number" id="input-SRISubMId" name="SRISubMId" value="${escapeAttr_(item.SRISubMId)}" ${bloquearIdSub ? 'readonly' : 'required'}
+                            class="w-full p-2.5 border border-stone-300 rounded-xl ${bloquearIdSub ? 'bg-stone-100 text-stone-500 cursor-not-allowed' : 'bg-white'}">
                     </div>
                     <div>
                         <label class="block font-bold text-stone-700 mb-1">Estatus</label>
-                        <select name="SRISubMSts" class="w-full p-2.5 border border-stone-300 rounded-xl bg-white">
+                        <select name="SRISubMSts" ${bloquearEstatus ? 'disabled' : ''}
+                            class="w-full p-2.5 border border-stone-300 rounded-xl ${bloquearEstatus ? 'bg-stone-100 text-stone-500 cursor-not-allowed' : 'bg-white'}">
                             <option value="ACTIVO" ${item.SRISubMSts !== 'BAJA' ? 'selected' : ''}>ACTIVO</option>
                             <option value="BAJA" ${item.SRISubMSts === 'BAJA' ? 'selected' : ''}>BAJA</option>
                         </select>
+                        ${bloquearEstatus ? `<input type="hidden" name="SRISubMStsHidden" value="${escapeAttr_(item.SRISubMSts || 'ACTIVO')}">` : ''}
                     </div>
                     <div>
                         <label class="block font-bold text-stone-700 mb-1">Nombre del Submódulo</label>
@@ -289,12 +295,13 @@
 
             const empAutor = obtenerEmpAutor_();
             const modId = String(form.SRIModIdHidden?.value || form.SRIModId?.value || '').trim();
+            const stsVal = String(form.SRISubMStsHidden?.value || form.SRISubMSts?.value || 'ACTIVO').trim().toUpperCase();
             const payload = {
                 SRIModId: modId,
                 SRISubMId: String(form.SRISubMId?.value || '').trim(),
                 SRISubMDes: String(form.SRISubMDes?.value || '').trim(),
                 SRISubMIco: String(form.SRISubMIco?.value || '').trim(),
-                SRISubMSts: String(form.SRISubMSts?.value || 'ACTIVO').trim().toUpperCase(),
+                SRISubMSts: stsVal,
                 ...(empAutor ? { empAutor, noEmpleadoSesion: empAutor, usuario: empAutor } : {})
             };
 
