@@ -9,48 +9,19 @@ window.manejarAccionSeccionCirnosis = function (idOpt) {
     manejarAccionSeccionSis(idOpt);
 };
 
-const ROUTE_PREFIX_SIS_ = 'sri_';
-const ROUTE_SALT_SIS_ = 'CIRNO2026';
-
 function cifrarRutaInternaSis_(claveDep, subId = '') {
     const depLimpio = String(claveDep || window.cirnosisConfig?.claveDep || '7').trim();
-    const subLimpio = subId ? String(subId).trim() : '';
-    const crudo = subLimpio ? `${depLimpio}:${subLimpio}` : `${depLimpio}`;
-
-    const bytes = new TextEncoder().encode(crudo);
-    const keyBytes = new TextEncoder().encode(ROUTE_SALT_SIS_);
-    const xorBytes = bytes.map((b, i) => b ^ keyBytes[i % keyBytes.length]);
-
-    let bin = '';
-    xorBytes.forEach(b => { bin += String.fromCharCode(b); });
-    const b64Url = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    return `${ROUTE_PREFIX_SIS_}${b64Url}`;
+    if (window.SriRutaSegura && typeof window.SriRutaSegura.cifrar === 'function') {
+        return window.SriRutaSegura.cifrar(depLimpio, subId);
+    }
+    return `sri_${btoa(subId ? `${depLimpio}:${subId}` : depLimpio)}`;
 }
 
 function descifrarRutaInternaSis_(tokenHash) {
-    try {
-        const limpio = String(tokenHash || '').replace(/^#\/?/, '').trim();
-        if (!limpio.startsWith(ROUTE_PREFIX_SIS_)) return null;
-
-        let b64 = limpio.slice(ROUTE_PREFIX_SIS_.length).replace(/-/g, '+').replace(/_/g, '/');
-        while (b64.length % 4) b64 += '=';
-
-        const bin = atob(b64);
-        const xorBytes = Uint8Array.from(bin, c => c.charCodeAt(0));
-        const keyBytes = new TextEncoder().encode(ROUTE_SALT_SIS_);
-        const origBytes = xorBytes.map((b, i) => b ^ keyBytes[i % keyBytes.length]);
-
-        const texto = new TextDecoder().decode(origBytes);
-        const [claveDep, subId] = texto.split(':');
-        if (!claveDep) return null;
-
-        return {
-            claveDep: String(claveDep).trim(),
-            seccion: subId ? String(subId).trim() : ''
-        };
-    } catch (e) {
-        return null;
+    if (window.SriRutaSegura && typeof window.SriRutaSegura.descifrar === 'function') {
+        return window.SriRutaSegura.descifrar(tokenHash);
     }
+    return null;
 }
 
 function construirUrlProtegidaSis_(subId = '') {
@@ -467,17 +438,3 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 120);
 });
 
-function cifrarRutaInternaSis_(claveDep, subId = '') {
-    const depLimpio = String(claveDep || window.cirnosisConfig?.claveDep || '7').trim();
-    if (window.SriRutaSegura && typeof window.SriRutaSegura.cifrar === 'function') {
-        return window.SriRutaSegura.cifrar(depLimpio, subId);
-    }
-    return `sri_${btoa(subId ? `${depLimpio}:${subId}` : depLimpio)}`;
-}
-
-function descifrarRutaInternaSis_(tokenHash) {
-    if (window.SriRutaSegura && typeof window.SriRutaSegura.descifrar === 'function') {
-        return window.SriRutaSegura.descifrar(tokenHash);
-    }
-    return null;
-}
