@@ -466,3 +466,18 @@ document.addEventListener('DOMContentLoaded', () => {
         procesarCargaInicialSeccionSis({ state: { depto: 'cirnosis', seccion: estado.seccion || null } });
     }, 120);
 });
+
+function cifrarRutaInternaSis_(claveDep, subId = '') {
+    const depLimpio = String(claveDep || window.cirnosisConfig?.claveDep || '7').trim();
+    if (window.SriRutaSegura && typeof window.SriRutaSegura.cifrar === 'function') {
+        return window.SriRutaSegura.cifrar(depLimpio, subId);
+    }
+    return `sri_${btoa(subId ? `${depLimpio}:${subId}` : depLimpio)}`;
+}
+
+function descifrarRutaInternaSis_(tokenHash) {
+    if (window.SriRutaSegura && typeof window.SriRutaSegura.descifrar === 'function') {
+        return window.SriRutaSegura.descifrar(tokenHash);
+    }
+    return null;
+}
