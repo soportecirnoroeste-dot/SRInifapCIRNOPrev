@@ -11,15 +11,63 @@
         return `menu_${emp}_${reg}`;
     }
 
+    function normalizarObjetoPermiso_(entrada) {
+        if (!entrada || typeof entrada !== 'object') return null;
+        const niv = Number(entrada.nivper ?? entrada.nivPer ?? 0) || 0;
+        const ver = entrada.ver !== undefined ? Number(entrada.ver) === 1 : niv >= 1;
+        return {
+            ver,
+            agregar: entrada.agregar !== undefined ? Number(entrada.agregar) === 1 : niv >= 2,
+            editar: entrada.editar !== undefined ? Number(entrada.editar) === 1 : niv >= 3,
+            eliminar: entrada.eliminar !== undefined ? Number(entrada.eliminar) === 1 : niv >= 4,
+            esAdmin: entrada.esAdmin !== undefined ? Number(entrada.esAdmin) === 1 : niv >= 4,
+            poderTotal: entrada.poderTotal !== undefined ? Number(entrada.poderTotal) === 1 : niv >= 5,
+            nivper: niv
+        };
+    }
+
     function obtenerPermisoMenu_() {
-        if (!window.AppPermisos || typeof window.AppPermisos.obtenerPermiso !== 'function') {
+        if (!window.AppPermisos || typeof window.AppPermisos.obtenerMapa !== 'function') {
             return { ver: 1, agregar: 1, editar: 1, eliminar: 1, esAdmin: 1, poderTotal: 1, nivper: 5 };
         }
-        const mapa = typeof window.AppPermisos.obtenerMapa === 'function' ? window.AppPermisos.obtenerMapa() : {};
-        if (!mapa || Object.keys(mapa).length === 0) {
+
+        const mapa = window.AppPermisos.obtenerMapa();
+        if (!mapa || typeof mapa !== 'object' || Object.keys(mapa).length === 0) {
             return { ver: 0, agregar: 0, editar: 0, eliminar: 0, esAdmin: 0, poderTotal: 0, nivper: 0 };
         }
-        return window.AppPermisos.obtenerPermiso('7', 'menu');
+
+        if (typeof window.AppPermisos.obtenerPermiso === 'function') {
+            const directo = normalizarObjetoPermiso_(window.AppPermisos.obtenerPermiso('7', 'menu'));
+            if (directo && directo.ver) return directo;
+
+            const confDirecto = normalizarObjetoPermiso_(window.AppPermisos.obtenerPermiso('7', 'confmenu'));
+            if (confDirecto && confDirecto.ver) return confDirecto;
+        }
+
+        const modSis = mapa['7'] || mapa['cirnosis'] || {};
+        for (const [claveSub, valSub] of Object.entries(modSis)) {
+            const c = String(claveSub || '').toLowerCase();
+            if (c.includes('menu') || c.includes('mnu') || c.includes('conf')) {
+                const permObj = normalizarObjetoPermiso_(valSub);
+                if (permObj && permObj.ver) return permObj;
+            }
+        }
+
+        const subs = Array.isArray(window.allSubModulosData) ? window.allSubModulosData : [];
+        for (const sub of subs) {
+            const idDep = String(sub.SRIModId ?? sub.ClaveDep ?? sub.claveDep ?? '').trim();
+            if (idDep && idDep !== '7') continue;
+            const nombreSub = String(sub.SRISubMDes ?? sub.SModNom ?? sub.nombre ?? '').toLowerCase();
+            if (nombreSub.includes('menú') || nombreSub.includes('menu')) {
+                const idSub = String(sub.SRISubMId ?? sub.SModClave ?? sub.id ?? '').trim();
+                if (idSub && modSis[idSub]) {
+                    const permObj = normalizarObjetoPermiso_(modSis[idSub]);
+                    if (permObj) return permObj;
+                }
+            }
+        }
+
+        return { ver: 0, agregar: 0, editar: 0, eliminar: 0, esAdmin: 0, poderTotal: 0, nivper: 0 };
     }
 
     window.SisCMnuCore = {
