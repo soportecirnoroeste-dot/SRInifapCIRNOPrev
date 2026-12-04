@@ -4,7 +4,6 @@
 (function () {
     const POLL_INTERVAL_MS = 10000;
     const PROTECCION_ESTADO_MS = 3500;
-    const LOGOUT_TIMEOUT_MS = 1400;
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
     const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
 
@@ -1675,34 +1674,8 @@
         }
     }
 
-    function engancharLogoutPresencia_() {
-        const originalLogout = window.logout;
-        if (typeof originalLogout !== 'function' || originalLogout.__sriChatHooked) return;
-
-        const wrapperLogout = function (...args) {
-            const payload = obtenerPayloadSesion_();
-            try { sessionStorage.removeItem(STORAGE_CHATS_ABIERTOS); } catch (e) { }
-
-            if (payload.usuario && typeof window.callAppsScript === 'function') {
-                Promise.race([
-                    window.callAppsScript('cerrarSesionChatSQL', payload),
-                    new Promise(resolve => setTimeout(resolve, LOGOUT_TIMEOUT_MS))
-                ])
-                    .catch(() => { })
-                    .finally(() => originalLogout.apply(this, args));
-                return;
-            }
-
-            return originalLogout.apply(this, args);
-        };
-
-        wrapperLogout.__sriChatHooked = true;
-        window.logout = wrapperLogout;
-    }
-
     function iniciar_() {
         if (window.location.pathname.toLowerCase().includes('login.html')) return;
-        engancharLogoutPresencia_();
         cargarChatsAbiertosStorage_();
         cargarPendientes_();
         montarLayoutPrincipal_();
