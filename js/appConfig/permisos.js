@@ -10,7 +10,7 @@ window.AppPermisos = (function () {
             return { ver: 0, agregar: 0, editar: 0, eliminar: 0, esAdmin: 0, poderTotal: 0, nivper: 0 };
         }
         if (typeof raw === 'object') {
-            const niv = Number(raw.nivper !== undefined ? raw.nivper : (raw.nivPer || 0)) || 0;
+            const niv = Number(raw.nivper !== undefined ? raw.nivper : (raw.nivPer || raw.nivel || 0)) || 0;
             const ver = raw.ver !== undefined ? Number(raw.ver) : (niv >= 1 ? 1 : 0);
             return {
                 ver,
@@ -32,6 +32,26 @@ window.AppPermisos = (function () {
             poderTotal: n >= 5 ? 1 : 0,
             nivper: n
         };
+    }
+
+    function tieneNivelCincoEnMapa_(mapa, entrada) {
+        const normEntrada = normalizar(entrada);
+        if (normEntrada.poderTotal === 1 || normEntrada.nivper >= 5) return true;
+
+        if (!mapa || typeof mapa !== 'object') return false;
+        for (const kDep of Object.keys(mapa)) {
+            const valDep = mapa[kDep];
+            const normDep = normalizar(valDep);
+            if (normDep.poderTotal === 1 || normDep.nivper >= 5) return true;
+
+            if (valDep && typeof valDep === 'object') {
+                for (const kSub of Object.keys(valDep)) {
+                    const normSub = normalizar(valDep[kSub]);
+                    if (normSub.poderTotal === 1 || normSub.nivper >= 5) return true;
+                }
+            }
+        }
+        return false;
     }
 
     function cargarDesdeStorage() {
@@ -68,12 +88,42 @@ window.AppPermisos = (function () {
             return mapaActual || {};
         },
 
+        esAdminNivelCinco() {
+            const mapa = this.obtenerMapa();
+            return tieneNivelCincoEnMapa_(mapa, null);
+        },
+
         obtenerPermiso(claveDep, claveSubMod) {
             const mapa = this.obtenerMapa();
             const dep = String(claveDep || '').trim();
             const sub = String(claveSubMod || '').trim();
-            const entrada = (mapa[dep] && mapa[dep][sub]) || mapa[sub] || null;
-            return normalizar(entrada);
+
+            const depObj =
+                mapa[dep] ||
+                mapa[dep.toUpperCase()] ||
+                mapa[dep.toLowerCase()] ||
+                null;
+
+            const entrada =
+                (depObj && (depObj[sub] ?? depObj[Number(sub)] ?? depObj[String(sub)])) ||
+                mapa[sub] ||
+                depObj ||
+                null;
+
+            const base = normalizar(entrada);
+            if (tieneNivelCincoEnMapa_(mapa, entrada)) {
+                return {
+                    ...base,
+                    ver: 1,
+                    agregar: 1,
+                    editar: 1,
+                    eliminar: 1,
+                    esAdmin: 1,
+                    poderTotal: 1,
+                    nivper: Math.max(base.nivper, 5)
+                };
+            }
+            return base;
         },
 
         puedeVerSubmodulo(claveDep, claveSubMod) {
@@ -88,12 +138,15 @@ window.AppPermisos = (function () {
                 const depItem = String(sub.ClaveDep ?? sub.claveDep ?? sub.SRIModId ?? '').trim();
                 if (depObjetivo && depItem !== depObjetivo) return false;
 
+                if (this.esAdminNivelCinco()) return true;
+
                 const idSub = String(sub.SModClave ?? sub.sModClave ?? sub.SRISubMId ?? sub.id ?? '').trim();
                 return this.puedeVerSubmodulo(depObjetivo || depItem, idSub);
             });
         },
 
         puedeVerModulo(claveDep, submodulos) {
+            if (this.esAdminNivelCinco()) return true;
             return this.filtrarSubmodulos(submodulos, claveDep).length > 0;
         }
     };
