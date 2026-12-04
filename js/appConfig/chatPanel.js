@@ -19,6 +19,7 @@
         hintAsistenteVisible: true,
         miEstado: 'DISPONIBLE',
         miDetalle: '',
+        estadoPendienteCola: null,
         contactos: [],
         conectados: [],
         noConectados: [],
@@ -51,6 +52,13 @@
             .replace(/'/g, '&#39;');
     }
 
+    function normalizarEstadoDia_(val) {
+        const k = String(val || 'DISPONIBLE').trim().toUpperCase();
+        if (k === 'EN_JUNTA') return 'OCUPADO';
+        if (k === 'AUSENTE' || k === 'INDISPUESTO') return 'NO_DISPONIBLE';
+        return ESTADOS_DIA[k] ? k : 'DISPONIBLE';
+    }
+
     function obtenerIniciales_(nombre, empNum) {
         const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
         if (!limpio) return String(empNum || 'CH').slice(0, 2).toUpperCase();
@@ -75,6 +83,33 @@
         } catch (e) { }
     }
 
+    function sincronizarDatosBurbujasDesdeContactos_() {
+        if (!Array.isArray(estado.chatsAbiertos) || estado.chatsAbiertos.length === 0) return;
+        let cambio = false;
+        estado.chatsAbiertos = estado.chatsAbiertos.map(item => {
+            const live = estado.contactos.find(c => String(c.empNum) === String(item.empNum));
+            if (!live) return item;
+            const actualizado = {
+                ...item,
+                nombre: live.nombre || item.nombre,
+                puesto: live.puesto || item.puesto || '',
+                estadoDia: normalizarEstadoDia_(live.estadoDia),
+                detalleEstado: live.detalleEstado || '',
+                conectado: Boolean(live.conectado)
+            };
+            if (
+                actualizado.nombre !== item.nombre ||
+                actualizado.estadoDia !== item.estadoDia ||
+                actualizado.detalleEstado !== item.detalleEstado ||
+                actualizado.conectado !== item.conectado
+            ) {
+                cambio = true;
+            }
+            return actualizado;
+        });
+        if (cambio) guardarChatsAbiertosStorage_();
+    }
+
     function registrarChatEnBurbujas_(contacto, abrirPopover = true) {
         if (!contacto || !contacto.empNum) return;
         const empId = String(contacto.empNum).trim();
@@ -83,7 +118,7 @@
             empNum: empId,
             nombre: contacto.nombre || `Empleado ${empId}`,
             puesto: contacto.puesto || '',
-            estadoDia: contacto.estadoDia || 'DISPONIBLE',
+            estadoDia: normalizarEstadoDia_(contacto.estadoDia),
             detalleEstado: contacto.detalleEstado || '',
             conectado: Boolean(contacto.conectado)
         };
@@ -119,9 +154,7 @@
     }
 
     function infoEstado_(estKey) {
-        const k = String(estKey || 'DISPONIBLE').toUpperCase();
-        if (k === 'EN_JUNTA') return ESTADOS_DIA.OCUPADO;
-        if (k === 'AUSENTE' || k === 'INDISPUESTO') return ESTADOS_DIA.NO_DISPONIBLE;
+        const k = normalizarEstadoDia_(estKey);
         return ESTADOS_DIA[k] || ESTADOS_DIA.DISPONIBLE;
     }
 
@@ -215,7 +248,6 @@
         }, 5000);
     }
 
-    // Aviso efímero detrás del asistente (recorriendo el botón flotante a un lado)
     function ocultarAvisoConexionAsistente_() {
         if (estado.conexionAvisoTimer) {
             clearTimeout(estado.conexionAvisoTimer);
@@ -238,7 +270,6 @@
         const colFlotante = document.getElementById('sri-columna-flotante-derecha');
         if (!aviso || !colFlotante) return;
 
-        // Ocultar el hint amarillo temporal si estaba visible para que no se encimen
         estado.hintAsistenteVisible = false;
         actualizarHintAsistente_();
 
@@ -256,7 +287,6 @@
         aviso.classList.remove('opacity-0', 'scale-95', 'pointer-events-none');
         aviso.classList.add('opacity-100', 'scale-100');
 
-        // Recorrer el asistente y las burbujas hacia la izquierda para dejar visible el mensaje detrás
         const anchoAviso = aviso.offsetWidth || 215;
         colFlotante.style.transform = `translateX(-${anchoAviso + 10}px)`;
 
@@ -342,15 +372,44 @@
         }, 1200);
     }
 
+    function actualizarBarraMiEstadoVisual_() {
+        const miEstClave = normalizarEstadoDia_(estado.miEstado);
+        const miEst = infoEstado_(miEstClave);
+        const esOcupado = miEstClave === 'OCUPADO';
+
+        const dot = document.getElementById('sri-mi-estado-dot');
+        const sel = document.getElementById('select-mi-estado-dia');
+        const caja = document.getElementById('caja-detalle-ocupado');
+        const inp = document.getElementById('input-detalle-ocupado');
+
+        if (dot) {
+            dot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${miEst.dotClass}`;
+        }
+        if (sel && sel.value !== miEstClave) {
+            sel.value = miEstClave;
+        }
+        if (caja) {
+            caja.classList.toggle('hidden', !esOcupado);
+            caja.classList.toggle('flex', esOcupado);
+        }
+        if (inp && document.activeElement !== inp && inp.value !== (estado.miDetalle || '')) {
+            inp.value = estado.miDetalle || '';
+        }
+    }
+
     async function guardarEstadoDia_(nuevoEstado, detalle = '') {
-        const estNorm = String(nuevoEstado || 'DISPONIBLE').toUpperCase();
-        const detNorm = estNorm === 'OCUPADO' ? String(detalle || '').trim() : '';
+        const estNorm = normalizarEstadoDia_(nuevoEstado);
+        const detNorm = estNorm === 'OCUPADO' ? String(detalle || '').trim().slice(0, 120) : '';
 
         estado.miEstado = estNorm;
         estado.miDetalle = detNorm;
-        renderizarCentro_();
+        actualizarBarraMiEstadoVisual_();
 
-        if (estado.cambiandoEstado) return;
+        if (estado.cambiandoEstado) {
+            estado.estadoPendienteCola = { estadoDia: estNorm, detalleEstado: detNorm };
+            return;
+        }
+
         estado.cambiandoEstado = true;
         try {
             const res = await llamarAccion_('cambiarEstadoPresenciaSQL', {
@@ -358,16 +417,24 @@
                 detalleEstado: detNorm
             });
             if (res && res.success) {
-                estado.miEstado = res.estadoDia || estNorm;
-                estado.miDetalle = res.detalleEstado !== undefined ? res.detalleEstado : detNorm;
+                estado.miEstado = normalizarEstadoDia_(res.estadoDia || estNorm);
+                estado.miDetalle = estado.miEstado === 'OCUPADO'
+                    ? String(res.detalleEstado !== undefined ? res.detalleEstado : detNorm).trim()
+                    : '';
+                actualizarBarraMiEstadoVisual_();
                 await sincronizarTodo_(false);
             } else {
-                mostrarToastNotificacion_('Aviso de estado', res?.message || 'Actualiza la implementación en Apps Script para guardar el estado.');
+                mostrarToastNotificacion_('Aviso de estado', res?.message || 'No se pudo guardar el estado.');
             }
         } catch (e) {
             mostrarToastNotificacion_('Estado', 'No se pudo conectar para guardar el estado.');
         } finally {
             estado.cambiandoEstado = false;
+            if (estado.estadoPendienteCola) {
+                const sig = estado.estadoPendienteCola;
+                estado.estadoPendienteCola = null;
+                guardarEstadoDia_(sig.estadoDia, sig.detalleEstado);
+            }
         }
     }
 
@@ -490,12 +557,10 @@
             rootIA.id = 'sri-asistente-flotante-root';
             rootIA.className = 'fixed bottom-6 right-6 z-[130] flex items-end gap-3 pointer-events-none';
             rootIA.innerHTML = `
-                <!-- Popover de chat rápido de burbuja -->
                 <div id="sri-burbuja-chat-popover"
                     class="hidden pointer-events-auto w-[330px] sm:w-[360px] h-[430px] bg-white rounded-2xl shadow-2xl border border-[#249444]/20 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
                 </div>
 
-                <!-- Popover del Asistente INIFAP -->
                 <div id="sri-asistente-popover"
                     class="hidden pointer-events-auto w-[340px] sm:w-[380px] h-[470px] bg-white rounded-2xl shadow-2xl border border-[#249444]/15 border-t-4 border-t-amber-500 flex flex-col overflow-hidden">
                     <div class="px-4 py-3 bg-white border-b border-stone-100 flex items-center justify-between gap-2">
@@ -525,14 +590,11 @@
                     </form>
                 </div>
 
-                <!-- Contenedor relativo de esquina derecha: aviso detrás + columna que se recorre a la izquierda -->
                 <div class="relative flex items-end justify-end">
-                    <!-- Mensaje efímero detrás del asistente cuando alguien se conecta -->
                     <div id="sri-aviso-conexion-detras"
                         class="opacity-0 scale-95 pointer-events-none transition-all duration-300 ease-out absolute right-0 bottom-1 z-10 max-w-[225px] bg-white border border-emerald-200 shadow-lg rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-emerald-50/40">
                     </div>
 
-                    <!-- Columna derecha que se recorre suavemente a la izquierda al mostrar el aviso -->
                     <div id="sri-columna-flotante-derecha"
                         class="relative z-20 flex flex-col items-end gap-2.5 pointer-events-auto transition-transform duration-300 ease-out"
                         style="transform: translateX(0px);">
@@ -818,7 +880,7 @@
 
     function renderizarFilaActivo_(c) {
         const est = infoEstado_(c.estadoDia);
-        const esOcupado = String(c.estadoDia || '').toUpperCase() === 'OCUPADO' || String(c.estadoDia || '').toUpperCase() === 'EN_JUNTA';
+        const esOcupado = normalizarEstadoDia_(c.estadoDia) === 'OCUPADO';
         const badge = c.noLeidos > 0
             ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${c.noLeidos}</span>`
             : '';
@@ -873,9 +935,9 @@
     }
 
     function renderizarContactosSeparados_(cuerpo) {
-        const miEst = infoEstado_(estado.miEstado);
-        const miEstClave = String(estado.miEstado || 'DISPONIBLE').toUpperCase();
-        const esMiOcupado = miEstClave === 'OCUPADO' || miEstClave === 'EN_JUNTA';
+        const miEstClave = normalizarEstadoDia_(estado.miEstado);
+        const miEst = infoEstado_(miEstClave);
+        const esMiOcupado = miEstClave === 'OCUPADO';
 
         const opcionesSelect = Object.keys(ESTADOS_DIA).map(k => {
             const sel = miEstClave === k ? 'selected' : '';
@@ -886,7 +948,7 @@
             <div class="mb-3.5 p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="w-2.5 h-2.5 rounded-full shrink-0 ${miEst.dotClass}"></span>
+                        <span id="sri-mi-estado-dot" class="w-2.5 h-2.5 rounded-full shrink-0 ${miEst.dotClass}"></span>
                         <span class="text-[11px] font-bold uppercase tracking-wide text-stone-600 truncate">Mi estado:</span>
                     </div>
                     <select id="select-mi-estado-dia"
@@ -940,15 +1002,17 @@
         `;
 
         document.getElementById('select-mi-estado-dia')?.addEventListener('change', (e) => {
-            const val = e.target.value;
+            const val = normalizarEstadoDia_(e.target.value);
             const caja = document.getElementById('caja-detalle-ocupado');
+            const inp = document.getElementById('input-detalle-ocupado');
             if (val === 'OCUPADO') {
                 if (caja) {
                     caja.classList.remove('hidden');
                     caja.classList.add('flex');
                 }
-                const detActual = document.getElementById('input-detalle-ocupado')?.value || estado.miDetalle || '';
+                const detActual = (inp?.value ?? estado.miDetalle ?? '').trim();
                 guardarEstadoDia_('OCUPADO', detActual);
+                if (inp) inp.focus();
             } else {
                 if (caja) {
                     caja.classList.add('hidden');
@@ -967,6 +1031,13 @@
             if (e.key === 'Enter') {
                 e.preventDefault();
                 guardarEstadoDia_('OCUPADO', e.target.value || '');
+            }
+        });
+
+        document.getElementById('input-detalle-ocupado')?.addEventListener('blur', (e) => {
+            const detActual = String(e.target.value || '').trim();
+            if (normalizarEstadoDia_(estado.miEstado) === 'OCUPADO' && detActual !== String(estado.miDetalle || '').trim()) {
+                guardarEstadoDia_('OCUPADO', detActual);
             }
         });
 
@@ -1281,15 +1352,20 @@
             const res = await llamarAccion_('obtenerResumenChatYNotisSQL', {});
             if (!res || !res.success) return;
 
-            if (!estado.cambiandoEstado) {
-                estado.miEstado = res.miEstado || 'DISPONIBLE';
-                estado.miDetalle = res.miDetalle || '';
+            const inputDetalleActivo = document.activeElement && document.activeElement.id === 'input-detalle-ocupado';
+            if (!estado.cambiandoEstado && !estado.estadoPendienteCola && !inputDetalleActivo) {
+                estado.miEstado = normalizarEstadoDia_(res.miEstado || 'DISPONIBLE');
+                estado.miDetalle = estado.miEstado === 'OCUPADO' ? String(res.miDetalle || '').trim() : '';
+                actualizarBarraMiEstadoVisual_();
             }
+
             estado.contactos = Array.isArray(res.contactos) ? res.contactos : [];
             estado.conectados = Array.isArray(res.conectados) ? res.conectados : [];
             estado.noConectados = Array.isArray(res.noConectados) ? res.noConectados : [];
             estado.notificaciones = Array.isArray(res.notificaciones) ? res.notificaciones : [];
             estado.contadores = res.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
+
+            sincronizarDatosBurbujasDesdeContactos_();
 
             estado.contactos.forEach(c => {
                 if ((Number(c.noLeidos) || 0) > 0) {
@@ -1297,7 +1373,6 @@
                 }
             });
 
-            // Detectar si alguien nuevo inició sesión y mostrar el aviso efímero detrás del asistente
             const idsActivosAhora = estado.conectados.map(c => String(c.empNum)).sort().join(',');
             const cambioActivos = (estado.idsActivosPrevios !== null && estado.idsActivosPrevios !== idsActivosAhora);
 
@@ -1352,7 +1427,6 @@
             }
 
             if (estado.esIndex) {
-                const inputDetalleActivo = document.activeElement && document.activeElement.id === 'input-detalle-ocupado';
                 if (!inputDetalleActivo && (cambioActivos || estado.tabActiva === 'notificaciones' || !estado.contactoSeleccionado)) {
                     renderizarCentro_();
                 }
@@ -1368,21 +1442,25 @@
         const originalLogout = window.logout;
         if (typeof originalLogout !== 'function' || originalLogout.__sriChatHooked) return;
 
-        const wrapperLogout = function (...args) {
+        const wrapperLogout = async function (...args) {
             const payload = obtenerPayloadSesion_();
             try { sessionStorage.removeItem(STORAGE_CHATS_ABIERTOS); } catch (e) { }
 
             if (payload.usuario && typeof window.callAppsScript === 'function') {
-                Promise.race([
-                    window.callAppsScript('cerrarSesionChatSQL', payload),
-                    new Promise(resolve => setTimeout(resolve, 1400))
-                ])
-                    .catch(() => { })
-                    .finally(() => originalLogout.apply(this, args));
-                return;
+                try {
+                    await Promise.race([
+                        window.callAppsScript('cerrarSesionChatSQL', {
+                            empNum: payload.usuario,
+                            empAutor: payload.usuario,
+                            noEmpleadoSesion: payload.usuario,
+                            usuario: payload.usuario
+                        }),
+                        new Promise(resolve => setTimeout(resolve, 1800))
+                    ]);
+                } catch (e) { }
             }
 
-            return originalLogout.apply(this, args);
+            return await originalLogout.apply(this, args);
         };
 
         wrapperLogout.__sriChatHooked = true;
@@ -1433,3 +1511,6 @@
         iniciar_();
     }
 })();
+```[cite: 2, 3, 4]
+
+Con esto ya queda resuelta la edición del estado y su detalle sin que te rebote o pierda foco al escribir. ¿Cómo se comporta ahora al elegir **Ocupado** y guardar el detalle?
