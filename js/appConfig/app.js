@@ -601,15 +601,10 @@ const SistemaGlobal = {
         }
     },
 
-    filtrarPorCampo(claveCentroSeleccionado) {
+    filtrarPorCampo() {
         const departamentosBase = this.datos?.departamentos || this.datos?.modulos || window.allModulosData || [];
         if (!departamentosBase.length) return;
-
-        if (!claveCentroSeleccionado) {
-            this.pintarTarjetasDepartamentos(departamentosBase);
-        } else {
-            this.pintarTarjetasDepartamentos(departamentosBase);
-        }
+        this.pintarTarjetasDepartamentos(departamentosBase);
     },
 
     seleccionarDepartamento(NomCorDep, elementoBtn) {
@@ -1036,11 +1031,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const logoHeader = document.querySelector('header .inifap-logo-wrapperIndex');
     if (!logoHeader) return;
 
-    // Evita duplicar listeners si el script se evalúa más de una vez
     if (logoHeader.dataset.sriNavBound === 'true') return;
     logoHeader.dataset.sriNavBound = 'true';
 
-    // Si no estamos ya en index.html, lo hacemos interactivo y accesible
     if (!window.location.pathname.toLowerCase().includes('index.html')) {
         logoHeader.style.cursor = 'pointer';
         logoHeader.setAttribute('role', 'button');
@@ -1128,7 +1121,6 @@ document.addEventListener('DOMContentLoaded', () => {
     function marcarTitulosClicables_(raiz = document) {
         if (!raiz || typeof raiz.querySelectorAll !== 'function') return;
 
-        // 1. Cualquier elemento con onclick, role="button" o enlace que sea título o contenga título
         const candidatos = raiz.querySelectorAll(
             'h1, h2, h3, h4, h5, h6, [onclick], [role="button"], a[href]'
         );
@@ -1155,7 +1147,6 @@ document.addEventListener('DOMContentLoaded', () => {
         inyectarEstilosCursor_();
         marcarTitulosClicables_(document);
 
-        // Observa vistas o tarjetas renderizadas dinámicamente en main.html / index.html
         if (typeof MutationObserver !== 'undefined') {
             const observer = new MutationObserver((mutations) => {
                 for (const mut of mutations) {
