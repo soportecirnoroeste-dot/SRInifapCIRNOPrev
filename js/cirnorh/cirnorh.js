@@ -306,6 +306,11 @@ window.cargarMenuDepartamento = function () {
     const contenedor = obtenerContenedorRh_();
     if (!contenedor) return;
 
+    const tituloHeader = document.getElementById('header-depto-title');
+    if (tituloHeader) {
+        tituloHeader.textContent = 'SISTEMA REGIONAL INTERNO / RECURSOS HUMANOS';
+    }
+
     const opciones = Array.isArray(window.cirnorhConfig?.options) ? window.cirnorhConfig.options : [];
     const opcionesVisibles = opciones.filter(opt => puedeVerSeccionRh_(opt.id));
 
@@ -314,23 +319,53 @@ window.cargarMenuDepartamento = function () {
         return;
     }
 
-    const tarjetasHtml = opcionesVisibles.map(opt => `
-        <button type="button" onclick="manejarAccionSeccion_cirnorh('${opt.id}')"
-            class="area-btn border-stone-200 flex flex-col items-center justify-center p-6 rounded-xl border hover:border-[#249444] hover:bg-emerald-50/50 transition-all text-center cursor-pointer group shadow-sm bg-white">
-            <div class="w-12 h-12 rounded-xl bg-emerald-50 text-[#249444] flex items-center justify-center group-hover:bg-[#249444] group-hover:text-white transition-all mb-3 shadow-inner [&>svg]:w-6 [&>svg]:h-6">
-                ${opt.icon || ''}
+    const tarjetasHtml = opcionesVisibles.map(opt => {
+        const tituloLimpio = String(opt.title || 'Módulo').trim();
+        const descripcionCorta = `Módulo de gestión para ${tituloLimpio.toLowerCase()}.`;
+        const iconoTarjeta = opt.icon || `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>`;
+
+        return `
+            <div onclick="manejarAccionSeccion_cirnorh('${opt.id}')" role="button" tabindex="0"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();manejarAccionSeccion_cirnorh('${opt.id}');}"
+                class="area-btn bg-white rounded-2xl p-6 border border-stone-200/80 hover:border-[#249444]/60 shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between text-left">
+                <div class="flex items-center gap-3.5 mb-3">
+                    <div class="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200/70 text-[#249444] group-hover:bg-[#249444] group-hover:text-white transition-colors flex items-center justify-center shrink-0 [&>svg]:w-5 [&>svg]:h-5">
+                        ${iconoTarjeta}
+                    </div>
+                    <h4 class="font-bold text-stone-800 text-base group-hover:text-[#249444] transition-colors leading-snug">
+                        ${tituloLimpio}
+                    </h4>
+                </div>
+                <p class="text-xs text-stone-500 leading-relaxed mb-4">
+                    ${descripcionCorta}
+                </p>
+                <div class="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#249444] uppercase tracking-wider group-hover:translate-x-0.5 transition-transform">
+                    <span>ABRIR MÓDULO</span>
+                    <span aria-hidden="true">→</span>
+                </div>
             </div>
-            <span class="uppercase text-xs font-bold text-stone-700 group-hover:text-[#249444] tracking-wide">${opt.title}</span>
-        </button>
-    `).join('');
+        `;
+    }).join('');
+
+    const iconoCabecera = window.cirnorhConfig?.icon || '';
+    const subtituloCabecera = window.cirnorhConfig?.subtitle || 'Gestión de personal, incidencias, nómina y desarrollo humano.';
 
     contenedor.innerHTML = `
-        <section class="bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 mb-8 animate-fade-in">
-            <div class="mb-6 pb-4 border-b border-stone-100">
-                <h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">RECURSOS HUMANOS</h3>
-                <p class="text-xs text-stone-500 mt-0.5">${window.cirnorhConfig.subtitle || ''}</p>
+        <section class="bg-white rounded-3xl p-6 md:p-9 shadow-sm border border-stone-200/70 mb-8 animate-fade-in">
+            <div class="flex items-start gap-4 pb-6 mb-7 border-b border-stone-100">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200/70 text-[#249444] flex items-center justify-center shrink-0 [&>svg]:w-6 [&>svg]:h-6">
+                    ${iconoCabecera}
+                </div>
+                <div>
+                    <h3 class="font-extrabold text-[#16a34a] text-xl md:text-2xl uppercase tracking-wide leading-tight">
+                        MENÚ DEL DEPARTAMENTO
+                    </h3>
+                    <p class="text-sm text-stone-500 mt-1">
+                        ${subtituloCabecera}
+                    </p>
+                </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 ${tarjetasHtml}
             </div>
         </section>
