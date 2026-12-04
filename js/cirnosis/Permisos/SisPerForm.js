@@ -202,6 +202,10 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
 
         const deptos = window._catDepartamentos || [];
         const submodulos = window.allSubModulosData || [];
+        const expandidos = window._deptosPermisosExpandidos || new Set();
+
+        const iconoDeptoFallback = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
+        const iconoSubFallback = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>`;
 
         let filasHTML = "";
         let tieneNivel5Global = false;
@@ -210,12 +214,24 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
             deptos.forEach(dep => {
                 const idMod = String(dep.SRIModId || dep.claveDep || dep.id || '').trim();
                 const nombreDep = dep.SRIModNom || dep.nomDep || dep.nombre || `Departamento ${idMod}`;
+                const iconoDep = String(dep.SRIModIcon || dep.icono || '').trim() || iconoDeptoFallback;
 
                 const subsDelDepto = submodulos.filter(sub => String(sub.SRIModId || sub.ClaveDep || sub.claveDep || '').trim() === idMod);
+                const expandido = expandidos.has(idMod);
 
                 filasHTML += `
-                    <tr class="bg-stone-50 font-bold text-stone-800 border-t border-stone-200">
-                        <td class="p-3 pl-4 uppercase tracking-wider" colspan="5">📁 Departamento: ${nombreDep}</td>
+                    <tr class="bg-amber-50/40 hover:bg-amber-50/80 font-bold text-stone-800 border-t border-stone-200 transition">
+                        <td class="p-3 pl-4 uppercase tracking-wider" colspan="5">
+                            <button type="button" data-depto-toggle="${idMod}" onclick="toggleDeptoPermisosSis('${idMod}')"
+                                class="flex items-center gap-2.5 text-left font-extrabold text-amber-900 uppercase text-[11px] tracking-wide cursor-pointer w-full">
+                                <span id="flecha-depto-perm-${idMod}" class="text-amber-700 font-mono text-xs w-3">${expandido ? '▾' : '▸'}</span>
+                                <span class="w-6 h-6 rounded-md bg-white border border-amber-200/80 text-[#249444] flex items-center justify-center shrink-0 [&>svg]:w-3.5 [&>svg]:h-3.5">
+                                    ${iconoDep}
+                                </span>
+                                <span>DEPARTAMENTO: ${nombreDep}</span>
+                                <span class="text-[10px] font-semibold text-stone-400 normal-case">(${subsDelDepto.length})</span>
+                            </button>
+                        </td>
                     </tr>
                 `;
 
@@ -223,6 +239,7 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
                     subsDelDepto.forEach(sub => {
                         const nombreSub = sub.SRISubMDes || sub.SModNom || sub.sModNom || sub.nombre || 'Submódulo';
                         const idSub = String(sub.SRISubMId || sub.SModClave || sub.sModClave || sub.id || '').trim();
+                        const iconoSub = String(sub.SRISubMIco || sub.SModIcon || sub.icono || '').trim() || iconoSubFallback;
 
                         const pData = permisosMap?.[idMod]?.[idSub] || permisosMap?.[idSub] || null;
 
@@ -243,19 +260,27 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
                         const chkEliminar = nivPer >= 4 ? 'checked' : '';
 
                         filasHTML += `
-                            <tr class="hover:bg-stone-50 transition-all border-b border-stone-100">
-                                <td class="p-3 pl-8 font-medium text-stone-600"><span>↳ ${nombreSub}</span></td>
-                                <td class="p-3 text-center"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="ver" ${chkVer} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
-                                <td class="p-3 text-center"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="agregar" ${chkAgregar} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
-                                <td class="p-3 text-center"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="editar" ${chkEditar} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
-                                <td class="p-3 text-center pr-4"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="eliminar" ${chkEliminar} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
+                            <tr data-depto-grupo="${idMod}" class="fila-sub-permiso ${expandido ? '' : 'hidden'} hover:bg-stone-50 transition-all border-b border-stone-100">
+                                <td class="p-2.5 pl-9 font-medium text-stone-700">
+                                    <div class="flex items-center gap-2 text-[11px] uppercase font-semibold">
+                                        <span class="text-stone-400 font-mono">└</span>
+                                        <span class="w-5 h-5 rounded bg-emerald-50 border border-emerald-200/70 text-[#249444] flex items-center justify-center shrink-0 [&>svg]:w-3 [&>svg]:h-3">
+                                            ${iconoSub}
+                                        </span>
+                                        <span>${nombreSub}</span>
+                                    </div>
+                                </td>
+                                <td class="p-2.5 text-center"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="ver" ${chkVer} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
+                                <td class="p-2.5 text-center"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="agregar" ${chkAgregar} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
+                                <td class="p-2.5 text-center"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="editar" ${chkEditar} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
+                                <td class="p-2.5 text-center pr-4"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="eliminar" ${chkEliminar} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
                             </tr>
                         `;
                     });
                 } else {
                     filasHTML += `
-                        <tr class="border-b border-stone-100 bg-stone-50/40">
-                            <td class="p-3 pl-8 text-stone-400 italic text-xs" colspan="5">Sin submódulos registrados para este departamento.</td>
+                        <tr data-depto-grupo="${idMod}" class="fila-sub-permiso ${expandido ? '' : 'hidden'} border-b border-stone-100 bg-stone-50/40">
+                            <td class="p-3 pl-9 text-stone-400 italic text-xs" colspan="5">└ Sin submódulos registrados para este departamento.</td>
                         </tr>
                     `;
                 }
@@ -265,17 +290,22 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
         window._esAdminGeneralGlobal = tieneNivel5Global;
 
         contenedorDinamico.innerHTML = `
-            <div class="flex items-center justify-between pb-4 border-b border-stone-100">
+            <div class="flex items-center justify-between flex-wrap gap-3 pb-4 border-b border-stone-100">
                 <div class="flex items-center gap-3">
                     <div class="p-2.5 bg-[#f0fdf4] border border-[#c6f6d5] text-[#059669] rounded-xl flex items-center justify-center">
                         <svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M19 11v6'/><path d='M19 13h2'/><path d='M2 21a8 8 0 0 1 12.868-6.349'/><circle cx='10' cy='8' r='5'/><circle cx='19' cy='19' r='2'/></svg>
                     </div>
                     <div><h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">Permisos</h3></div>
                 </div>
-                
-                <div class="flex items-center gap-2 bg-stone-50 px-4 py-2 rounded-xl border border-stone-200">
-                    <input type="checkbox" id="chk-admin-general" ${tieneNivel5Global ? 'checked' : ''} onchange="togglePermisosAdministrador(this)" class="accent-[#249444] w-4 h-4 cursor-pointer">
-                    <label for="chk-admin-general" class="text-xs font-bold text-stone-700 uppercase cursor-pointer select-none">Administrador (Todos los permisos Nivel 5)</label>
+
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" onclick="alternarTodosDeptosPermisosSis()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition cursor-pointer">
+                        Expandir / Contraer
+                    </button>
+                    <div class="flex items-center gap-2 bg-stone-50 px-4 py-2 rounded-xl border border-stone-200">
+                        <input type="checkbox" id="chk-admin-general" ${tieneNivel5Global ? 'checked' : ''} onchange="togglePermisosAdministrador(this)" class="accent-[#249444] w-4 h-4 cursor-pointer">
+                        <label for="chk-admin-general" class="text-xs font-bold text-stone-700 uppercase cursor-pointer select-none">Administrador (Todos los permisos Nivel 5)</label>
+                    </div>
                 </div>
             </div>
 
