@@ -1071,3 +1071,112 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+// ==========================================
+// MANITA (CURSOR POINTER) EN TÍTULOS Y ELEMENTOS CLICABLES
+// ==========================================
+(function activarManitaEnClicables_() {
+    const ESTILO_ID = 'sri-cursor-pointer-style';
+
+    function inyectarEstilosCursor_() {
+        if (document.getElementById(ESTILO_ID)) return;
+        const style = document.createElement('style');
+        style.id = ESTILO_ID;
+        style.textContent = `
+            a[href],
+            button:not(:disabled),
+            [role="button"],
+            [onclick],
+            .area-btn,
+            .area-btn h1,
+            .area-btn h2,
+            .area-btn h3,
+            .area-btn h4,
+            .area-btn h5,
+            .area-btn h6,
+            [onclick] h1,
+            [onclick] h2,
+            [onclick] h3,
+            [onclick] h4,
+            [onclick] h5,
+            [onclick] h6,
+            [role="button"] h1,
+            [role="button"] h2,
+            [role="button"] h3,
+            [role="button"] h4,
+            [role="button"] h5,
+            [role="button"] h6,
+            a[href] h1,
+            a[href] h2,
+            a[href] h3,
+            a[href] h4,
+            a[href] h5,
+            a[href] h6,
+            button h1,
+            button h2,
+            button h3,
+            button h4,
+            button h5,
+            button h6,
+            .sri-titulo-clic {
+                cursor: pointer !important;
+            }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    function marcarTitulosClicables_(raiz = document) {
+        if (!raiz || typeof raiz.querySelectorAll !== 'function') return;
+
+        // 1. Cualquier elemento con onclick, role="button" o enlace que sea título o contenga título
+        const candidatos = raiz.querySelectorAll(
+            'h1, h2, h3, h4, h5, h6, [onclick], [role="button"], a[href]'
+        );
+
+        candidatos.forEach((el) => {
+            const esEncabezado = /^H[1-6]$/.test(el.tagName);
+            const tieneAccionDirecta =
+                el.hasAttribute('onclick') ||
+                el.getAttribute('role') === 'button' ||
+                (el.tagName === 'A' && el.hasAttribute('href'));
+
+            const estaDentroDeClicable = Boolean(
+                el.closest('[onclick], [role="button"], a[href], button, .area-btn')
+            );
+
+            if ((esEncabezado && (tieneAccionDirecta || estaDentroDeClicable)) || tieneAccionDirecta) {
+                el.classList.add('sri-titulo-clic');
+                el.style.cursor = 'pointer';
+            }
+        });
+    }
+
+    function iniciar_() {
+        inyectarEstilosCursor_();
+        marcarTitulosClicables_(document);
+
+        // Observa vistas o tarjetas renderizadas dinámicamente en main.html / index.html
+        if (typeof MutationObserver !== 'undefined') {
+            const observer = new MutationObserver((mutations) => {
+                for (const mut of mutations) {
+                    mut.addedNodes.forEach((nodo) => {
+                        if (nodo && nodo.nodeType === 1) {
+                            marcarTitulosClicables_(nodo);
+                        }
+                    });
+                }
+            });
+
+            observer.observe(document.body || document.documentElement, {
+                childList: true,
+                subtree: true
+            });
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', iniciar_);
+    } else {
+        iniciar_();
+    }
+})();
