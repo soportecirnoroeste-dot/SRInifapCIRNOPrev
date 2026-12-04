@@ -69,12 +69,23 @@ function limpiarCacheSistemaAnterior() {
         localStorage.removeItem('sistema_cache_datos');
         localStorage.removeItem('sistema_cache_tiempo');
         localStorage.removeItem('centro_activo_actual');
+        localStorage.removeItem('depto_activo_actual');
+        localStorage.removeItem('submoduloActivoId');
         sessionStorage.removeItem('depto_activo');
+        sessionStorage.removeItem('submoduloActivoId');
+        sessionStorage.removeItem('seccion_activa_actual');
 
         const llavesLocal = Object.keys(localStorage);
         llavesLocal.forEach((k) => {
             if (k.startsWith('sistema_cache_datos_') || k.startsWith('sistema_cache_tiempo_')) {
                 localStorage.removeItem(k);
+            }
+        });
+
+        const llavesSession = Object.keys(sessionStorage);
+        llavesSession.forEach((k) => {
+            if (k.startsWith('submodulo_activo_')) {
+                sessionStorage.removeItem(k);
             }
         });
     } catch (e) { }
