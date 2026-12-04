@@ -466,6 +466,3 @@ document.addEventListener('DOMContentLoaded', () => {
         procesarCargaInicialSeccionSis({ state: { depto: 'cirnosis', seccion: estado.seccion || null } });
     }, 120);
 });
-```[cite: 11]
-
-¿Me pasas ahora **`cirnoof.js`** (y si quieres también `app.js` o `login.js`) para dejar cubiertos todos los departamentos y la navegación completa?
