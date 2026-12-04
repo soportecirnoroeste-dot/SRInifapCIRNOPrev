@@ -31,7 +31,6 @@ function engancharLogoutPresencia_() {
 // ========================================================
 (function () {
     const POLL_INTERVAL_MS = 10000;
-    const SEMILLA_ICON_SRC = './favicon.ico';
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
     const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
 
@@ -70,7 +69,8 @@ function engancharLogoutPresencia_() {
         cambiandoEstado: false,
         pollTimer: null,
         hintTimer: null,
-        conexionAvisoTimer: null
+        conexionAvisoTimer: null,
+        recordatorioGranitoTimer: null
     };
 
     function escapHtml_(str) {
@@ -289,26 +289,19 @@ function engancharLogoutPresencia_() {
                         animation: granitoParpadeo 4.2s infinite;
                     }
                 </style>
-                <!-- Sombra suave en base -->
                 <ellipse cx="32" cy="57" rx="14" ry="4" fill="#15803d" fill-opacity="0.18"/>
-                <!-- Cuerpo del granito / semilla -->
                 <path d="M32 7C20 18 14 29 14 40C14 50.5 22.1 56 32 56C41.9 56 50 50.5 50 40C50 29 44 18 32 7Z"
                     fill="#249444" stroke="#166534" stroke-width="2.5" stroke-linejoin="round"/>
-                <!-- Brillo lateral -->
                 <path d="M23 23C20.5 29 19.5 34.5 20.5 40" stroke="#86efac" stroke-width="2.6" stroke-linecap="round" stroke-opacity="0.8"/>
-                <!-- Hojita superior -->
                 <path d="M32 9C34 4 41 3 45 7C41 10 36 10 32 9Z" fill="#84cc16" stroke="#3f6212" stroke-width="1.8" stroke-linejoin="round"/>
-                <!-- Ojos animados -->
                 <g class="granito-ojo">
                     <circle cx="26.5" cy="37" r="3.2" fill="#ffffff"/>
                     <circle cx="27.2" cy="37" r="1.6" fill="#1c1917"/>
                     <circle cx="37.5" cy="37" r="3.2" fill="#ffffff"/>
                     <circle cx="38.2" cy="37" r="1.6" fill="#1c1917"/>
                 </g>
-                <!-- Mejillas -->
                 <circle cx="22.5" cy="41.5" r="2.2" fill="#fbbf24" fill-opacity="0.65"/>
                 <circle cx="41.5" cy="41.5" r="2.2" fill="#fbbf24" fill-opacity="0.65"/>
-                <!-- Sonrisa amigable -->
                 <path d="M28.5 42.5C30 45 34 45 35.5 42.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
             </svg>
         `;
@@ -346,8 +339,8 @@ function engancharLogoutPresencia_() {
         const toast = document.createElement('div');
         toast.className = 'pointer-events-auto bg-white border-l-4 border-[#249444] rounded-xl shadow-xl p-3.5 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
         toast.innerHTML = `
-            <div class="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0 mt-0.5">
-                ${iconoSemillaInifap_(18)}
+            <div class="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5">
+                ${iconoGranitoAnimado_(22)}
             </div>
             <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo)}</p>
@@ -390,7 +383,7 @@ function engancharLogoutPresencia_() {
                     <button type="button" data-modal-noti-canal="${escapHtml_(n.canal)}" data-modal-noti-emisor="${escapHtml_(n.empEmisor)}"
                         class="w-full text-left p-3 rounded-xl border transition-all hover:border-[#249444] cursor-pointer ${clase}">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(n.nombreEmisor || (esIA ? 'Asistente INIFAP' : 'Mensaje interno'))}</span>
+                            <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(n.nombreEmisor || (esIA ? 'Granito INIFAP' : 'Mensaje interno'))}</span>
                             <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(formatearHoraCorta_(n.fecha))}</span>
                         </div>
                         <p class="text-xs text-stone-700 mt-1 line-clamp-2">${escapHtml_(n.texto)}</p>
@@ -537,12 +530,54 @@ function engancharLogoutPresencia_() {
         hint.classList.toggle('flex', mostrar);
     }
 
-    function programarOcultadoHint_(ms = 7000) {
+    function programarOcultadoHint_(ms = 8000) {
         if (estado.hintTimer) clearTimeout(estado.hintTimer);
         estado.hintTimer = setTimeout(() => {
             estado.hintAsistenteVisible = false;
             actualizarHintAsistente_();
         }, ms);
+    }
+
+    function dispararRecordatorioGranito_() {
+        const hint = document.getElementById('sri-asistente-hint');
+        if (!hint || estado.asistenteAbierto || estado.burbujaActivaEmp) return;
+
+        const abiertos = (estado.pendientes || []).filter(p => !p.hecho);
+        let frase = '';
+        if (abiertos.length > 0) {
+            const elegido = abiertos[Math.floor(Math.random() * abiertos.length)];
+            frase = `¡Psst! Pendiente: "${elegido.texto}" (${abiertos.length} abierto${abiertos.length > 1 ? 's' : ''})`;
+        } else {
+            frase = '¡Sin pendientes abiertos! ¿Anotamos algo nuevo?';
+        }
+
+        hint.innerHTML = `
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
+            <button id="btn-hint-ir-pendientes" type="button" title="${escapHtml_(frase)}"
+                class="text-left hover:text-[#249444] cursor-pointer truncate max-w-[230px]">
+                ${escapHtml_(frase)}
+            </button>
+            <button id="btn-hint-cerrar-ia" type="button" title="Ocultar"
+                class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer shrink-0">&times;</button>
+        `;
+
+        estado.hintAsistenteVisible = true;
+        actualizarHintAsistente_();
+
+        document.getElementById('btn-hint-ir-pendientes')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            estado.hintAsistenteVisible = false;
+            actualizarHintAsistente_();
+            mostrarCentroComunicacion('pendientes');
+        });
+
+        document.getElementById('btn-hint-cerrar-ia')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            estado.hintAsistenteVisible = false;
+            actualizarHintAsistente_();
+        });
+
+        programarOcultadoHint_(8000);
     }
 
     function establecerEstadoBotonActualizar_(modo) {
@@ -571,6 +606,17 @@ function engancharLogoutPresencia_() {
         setTimeout(() => {
             establecerEstadoBotonActualizar_('normal');
         }, 1200);
+    }
+
+    function mostrarIndicadorEstado_(texto, tipo = 'info') {
+        const el = document.getElementById('sri-estado-feedback');
+        if (!el) return;
+        el.textContent = texto;
+        el.classList.remove('hidden', 'text-emerald-700', 'text-amber-700', 'text-rose-600', 'text-stone-500');
+        if (tipo === 'ok') el.classList.add('text-emerald-700');
+        else if (tipo === 'warn') el.classList.add('text-amber-700');
+        else if (tipo === 'error') el.classList.add('text-rose-600');
+        else el.classList.add('text-stone-500');
     }
 
     function actualizarBarraMiEstadoVisual_() {
@@ -612,25 +658,56 @@ function engancharLogoutPresencia_() {
         }
 
         estado.cambiandoEstado = true;
+        const btnGuardar = document.getElementById('btn-guardar-detalle-ocupado');
+        const textoBtnOriginal = btnGuardar ? btnGuardar.textContent : 'Guardar';
+
+        if (btnGuardar) {
+            btnGuardar.disabled = true;
+            btnGuardar.textContent = 'Guardando...';
+            btnGuardar.classList.add('opacity-75', 'cursor-wait');
+        }
+        mostrarIndicadorEstado_('Guardando estado...', 'info');
+
         try {
             const res = await llamarAccion_('cambiarEstadoPresenciaSQL', {
                 estadoDia: estNorm,
                 detalleEstado: detNorm
             });
+
             if (res && res.success) {
                 estado.miEstado = normalizarEstadoDia_(res.estadoDia || estNorm);
                 estado.miDetalle = estado.miEstado === 'OCUPADO'
                     ? String(res.detalleEstado !== undefined ? res.detalleEstado : detNorm).trim()
                     : '';
                 actualizarBarraMiEstadoVisual_();
+                mostrarIndicadorEstado_(
+                    estado.miEstado === 'OCUPADO'
+                        ? (estado.miDetalle ? `Guardado: Ocupado (${estado.miDetalle})` : 'Guardado: Ocupado')
+                        : `Guardado: ${infoEstado_(estado.miEstado).label}`,
+                    'ok'
+                );
+                if (btnGuardar) {
+                    btnGuardar.textContent = '¡Guardado!';
+                }
                 await sincronizarTodo_(false);
             } else {
-                mostrarToastNotificacion_('Aviso de estado', res?.message || 'No se pudo guardar el estado.');
+                const msg = res?.message || 'Sin respuesta válida al cambiar estado.';
+                mostrarIndicadorEstado_(msg, 'error');
+                mostrarToastNotificacion_('Error de estado', msg);
             }
         } catch (e) {
-            mostrarToastNotificacion_('Estado', 'No se pudo conectar para guardar el estado.');
+            const msgErr = e?.message || 'Error de conexión al guardar estado.';
+            mostrarIndicadorEstado_(msgErr, 'error');
+            mostrarToastNotificacion_('Estado', msgErr);
         } finally {
             estado.cambiandoEstado = false;
+            if (btnGuardar) {
+                setTimeout(() => {
+                    btnGuardar.disabled = false;
+                    btnGuardar.textContent = textoBtnOriginal;
+                    btnGuardar.classList.remove('opacity-75', 'cursor-wait');
+                }, 1200);
+            }
             if (estado.estadoPendienteCola) {
                 const sig = estado.estadoPendienteCola;
                 estado.estadoPendienteCola = null;
@@ -643,7 +720,6 @@ function engancharLogoutPresencia_() {
         const path = window.location.pathname.toLowerCase();
         estado.esIndex = path.endsWith('/') || path.endsWith('/index.html') || (!path.endsWith('/main.html') && Boolean(document.getElementById('menu-dinamico-departamentos')));
 
-        // Header: solo ícono de Notificaciones junto al engrane (se elimina el ícono de chat)
         const btnEngrane = document.getElementById('btn-menu-salir');
         if (btnEngrane && btnEngrane.parentElement && !document.getElementById('sri-header-comm-tools')) {
             const contenedorEngrane = btnEngrane.parentElement;
@@ -744,15 +820,15 @@ function engancharLogoutPresencia_() {
                 </div>
 
                 <div id="sri-asistente-popover"
-                    class="hidden pointer-events-auto w-[340px] sm:w-[380px] h-[470px] bg-white rounded-2xl shadow-2xl border border-[#249444]/15 border-t-4 border-t-amber-500 flex flex-col overflow-hidden">
+                    class="hidden pointer-events-auto w-[340px] sm:w-[380px] h-[470px] bg-white rounded-2xl shadow-2xl border border-[#249444]/15 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
                     <div class="px-4 py-3 bg-white border-b border-stone-100 flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5 min-w-0">
-                            <span class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
-                                ${iconoSemillaInifap_(22)}
+                            <span class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0">
+                                ${iconoGranitoAnimado_(26)}
                             </span>
                             <div class="min-w-0">
-                                <p class="text-xs font-black uppercase tracking-wide text-stone-800 truncate">Asistente INIFAP</p>
-                                <p class="text-[10px] text-amber-700 font-semibold truncate">Asistente personal • En preparación</p>
+                                <p class="text-xs font-black uppercase tracking-wide text-stone-800 truncate">Granito INIFAP</p>
+                                <p class="text-[10px] text-[#249444] font-semibold truncate">Compañero de pendientes • Siempre atento</p>
                             </div>
                         </div>
                         <button id="btn-cerrar-asistente-flotante" type="button" title="Minimizar"
@@ -763,7 +839,7 @@ function engancharLogoutPresencia_() {
 
                     <form id="form-enviar-asistente-sri" class="p-3 bg-white border-t border-stone-200 flex items-center gap-2">
                         <input id="input-texto-asistente-sri" type="text" autocomplete="off"
-                            placeholder="Escribe una nota o pendiente..."
+                            placeholder="Escríbele a Granito una nota o pendiente..."
                             class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
                         <button type="submit"
                             class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
@@ -784,19 +860,19 @@ function engancharLogoutPresencia_() {
 
                         <div class="flex items-center gap-2.5">
                             <div id="sri-asistente-hint"
-                                class="hidden items-center gap-2 bg-white border border-amber-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
-                                <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                                class="hidden items-center gap-2 bg-white border border-emerald-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                                 <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
-                                    Asistente INIFAP aquí
+                                    ¡Hola! Soy Granito INIFAP
                                 </button>
                                 <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
                                     class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer">&times;</button>
                             </div>
 
-                            <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP"
-                                class="relative w-14 h-14 rounded-full bg-white hover:bg-amber-50/70 border-2 border-amber-400/70 shadow-xl flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
-                                <span class="absolute inset-0 rounded-full border-2 border-amber-400/40 animate-ping pointer-events-none" style="animation-duration: 2.8s;"></span>
-                                ${iconoSemillaInifap_(28)}
+                            <button id="btn-asistente-flotante" type="button" title="Granito INIFAP — Recordatorios y pendientes"
+                                class="relative w-14 h-14 rounded-full bg-white hover:bg-emerald-50/70 border-2 border-[#249444]/60 shadow-xl flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
+                                <span class="absolute inset-0 rounded-full border-2 border-[#249444]/35 animate-ping pointer-events-none" style="animation-duration: 2.8s;"></span>
+                                ${iconoGranitoAnimado_(34)}
                                 <span id="badge-flotante-ia"
                                     class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
                             </button>
@@ -1229,6 +1305,7 @@ function engancharLogoutPresencia_() {
                         Guardar
                     </button>
                 </div>
+                <p id="sri-estado-feedback" class="hidden text-[10px] font-bold pt-0.5"></p>
             </div>
         `;
 
@@ -1413,10 +1490,16 @@ function engancharLogoutPresencia_() {
         const cont = document.getElementById('sri-asistente-mensajes');
         if (!cont) return;
 
+        const abiertos = (estado.pendientes || []).filter(p => !p.hecho);
+        const resumenPendientes = abiertos.length > 0
+            ? `<div class="mt-2 pt-2 border-t border-emerald-200/80 text-[11px] font-semibold text-emerald-900">Tienes ${abiertos.length} pendiente${abiertos.length > 1 ? 's' : ''} abierto${abiertos.length > 1 ? 's' : ''}: "${escapHtml_(abiertos[0].texto)}".</div>`
+            : `<div class="mt-2 pt-2 border-t border-emerald-200/80 text-[11px] font-semibold text-emerald-800">No tienes pendientes abiertos por ahora.</div>`;
+
         if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
             cont.innerHTML = `
-                <div class="bg-amber-50/90 border border-amber-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
-                    Hola, soy tu <strong>Asistente INIFAP</strong>. Déjame aquí notas o pendientes mientras terminamos de conectar mis funciones.
+                <div class="bg-emerald-50/80 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
+                    ¡Hola! Soy <strong>Granito INIFAP</strong>. Aquí te echo ojo con tus pendientes y anoto lo que me digas.
+                    ${resumenPendientes}
                 </div>
             `;
             return;
@@ -1425,7 +1508,7 @@ function engancharLogoutPresencia_() {
         cont.innerHTML = estado.mensajesIA.map(m => {
             const claseBurbuja = m.esMio
                 ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
-                : 'mr-auto bg-amber-50 border border-amber-200/80 text-stone-800 rounded-2xl rounded-bl-xs';
+                : 'mr-auto bg-emerald-50/90 border border-emerald-200/80 text-stone-800 rounded-2xl rounded-bl-xs';
             const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
 
             return `
@@ -1458,10 +1541,10 @@ function engancharLogoutPresencia_() {
                 renderizarAsistenteFlotante_();
                 await sincronizarTodo_(false);
             } else {
-                mostrarToastNotificacion_('Asistente INIFAP', res?.message || 'No se pudo enviar tu nota.');
+                mostrarToastNotificacion_('Granito INIFAP', res?.message || 'No se pudo enviar tu nota.');
             }
         } catch (e) {
-            mostrarToastNotificacion_('Asistente INIFAP', 'Error de comunicación con el asistente.');
+            mostrarToastNotificacion_('Granito INIFAP', 'Error de comunicación con Granito.');
         } finally {
             estado.enviandoIA = false;
         }
@@ -1676,6 +1759,15 @@ function engancharLogoutPresencia_() {
         renderizarAsistenteFlotante_();
         sincronizarTodo_(false);
 
+        setTimeout(() => dispararRecordatorioGranito_(), 3500);
+
+        if (estado.recordatorioGranitoTimer) clearInterval(estado.recordatorioGranitoTimer);
+        estado.recordatorioGranitoTimer = setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                dispararRecordatorioGranito_();
+            }
+        }, 45000);
+
         if (estado.pollTimer) clearInterval(estado.pollTimer);
         estado.pollTimer = setInterval(() => {
             if (document.visibilityState === 'visible') {
@@ -1701,6 +1793,7 @@ function engancharLogoutPresencia_() {
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
         abrirBurbuja: abrirBurbujaChat_,
+        recordarPendiente: dispararRecordatorioGranito_,
         probarAvisoConexion: (nombre = 'Compañero de prueba') => mostrarAvisoConexionAsistente_({ empNum: '0', nombre }),
         refrescar: refrescarManualCentro_
     };
