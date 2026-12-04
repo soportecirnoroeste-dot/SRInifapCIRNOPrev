@@ -3,6 +3,7 @@
 // ========================================================
 (function () {
     const POLL_INTERVAL_MS = 20000;
+    const SEMILLA_ICON_SRC = './favicon.ico';
 
     const estado = {
         abierto: false,
@@ -52,13 +53,8 @@
         });
     }
 
-    function svgSemillaInifap_(size = 18) {
-        return `
-            <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <ellipse cx="12" cy="12" rx="6.5" ry="9.5" transform="rotate(-22 12 12)" fill="#D97706" stroke="#B45309" stroke-width="1.5"/>
-                <path d="M8.8 15.8C10.8 13.4 12.8 10.6 15.2 8.2" stroke="#FEF3C7" stroke-width="1.6" stroke-linecap="round"/>
-            </svg>
-        `;
+    function iconoSemillaInifap_(size = 18) {
+        return `<img src="${SEMILLA_ICON_SRC}" alt="Asistente INIFAP" width="${size}" height="${size}" style="width:${size}px;height:${size}px;" class="object-contain shrink-0 select-none pointer-events-none">`;
     }
 
     function svgChat_(size = 17) {
@@ -91,7 +87,7 @@
         toast.className = 'pointer-events-auto bg-white border-l-4 border-[#249444] rounded-xl shadow-xl p-3.5 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
         toast.innerHTML = `
             <div class="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0 mt-0.5">
-                ${svgSemillaInifap_(16)}
+                ${iconoSemillaInifap_(18)}
             </div>
             <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo)}</p>
@@ -138,31 +134,46 @@
         const btnEngrane = document.getElementById('btn-menu-salir');
         if (!btnEngrane || !btnEngrane.parentElement) return;
 
+        const contenedorEngrane = btnEngrane.parentElement;
+        const barraDerecha = contenedorEngrane.parentElement;
+
+        if (barraDerecha) {
+            barraDerecha.classList.remove('gap-4');
+            barraDerecha.classList.add('gap-3', 'shrink-0');
+        }
+
         if (!document.getElementById('sri-header-comm-tools')) {
             const grupo = document.createElement('div');
             grupo.id = 'sri-header-comm-tools';
-            grupo.className = 'flex items-center gap-1 mr-1';
+            grupo.className = 'inline-flex items-center gap-1 shrink-0 border-l border-stone-200 pl-2.5';
             grupo.innerHTML = `
                 <button id="btn-abrir-asistente" type="button" title="Asistente INIFAP"
-                    class="relative p-2 rounded-lg text-stone-700 hover:bg-amber-50/80 transition-all cursor-pointer">
-                    ${svgSemillaInifap_(18)}
-                    <span id="badge-btn-asistente" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-600 text-white text-[9px] font-black flex items-center justify-center"></span>
+                    class="relative w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-700 hover:bg-amber-50/90 transition-all cursor-pointer shrink-0">
+                    ${iconoSemillaInifap_(18)}
+                    <span id="badge-btn-asistente" class="hidden absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-amber-600 text-white text-[9px] font-black flex items-center justify-center leading-none"></span>
                 </button>
 
                 <button id="btn-abrir-chat" type="button" title="Chat Interno"
-                    class="relative p-2 rounded-lg text-stone-600 hover:text-[#249444] hover:bg-emerald-50 transition-all cursor-pointer">
-                    ${svgChat_(17)}
-                    <span id="badge-btn-chat" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#249444] text-white text-[9px] font-black flex items-center justify-center"></span>
+                    class="relative w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-600 hover:text-[#249444] hover:bg-emerald-50 transition-all cursor-pointer shrink-0">
+                    ${svgChat_(16)}
+                    <span id="badge-btn-chat" class="hidden absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#249444] text-white text-[9px] font-black flex items-center justify-center leading-none"></span>
                 </button>
 
                 <button id="btn-abrir-notis" type="button" title="Notificaciones"
-                    class="relative p-2 rounded-lg text-stone-600 hover:text-[#249444] hover:bg-emerald-50 transition-all cursor-pointer">
-                    ${svgCampana_(17)}
-                    <span id="badge-btn-notis" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center"></span>
+                    class="relative w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-600 hover:text-[#249444] hover:bg-emerald-50 transition-all cursor-pointer shrink-0">
+                    ${svgCampana_(16)}
+                    <span id="badge-btn-notis" class="hidden absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center leading-none"></span>
                 </button>
             `;
 
-            btnEngrane.parentElement.insertBefore(grupo, btnEngrane);
+            if (barraDerecha) {
+                barraDerecha.insertBefore(grupo, contenedorEngrane);
+            } else {
+                contenedorEngrane.insertBefore(grupo, btnEngrane);
+            }
+
+            btnEngrane.classList.remove('px-3', 'py-2', 'flex-col', 'md:flex-row');
+            btnEngrane.classList.add('w-8', 'h-8', 'inline-flex', 'items-center', 'justify-center', 'p-0');
 
             document.getElementById('btn-abrir-asistente')?.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -184,9 +195,9 @@
             drawer.className = 'hidden fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl border-l-4 border-[#249444] z-[125] flex flex-col';
             drawer.innerHTML = `
                 <div class="px-4 py-3 bg-white border-b border-stone-200 flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <span class="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center">
-                            ${svgSemillaInifap_(17)}
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
+                            ${iconoSemillaInifap_(19)}
                         </span>
                         <div>
                             <h4 class="text-xs font-black uppercase tracking-wider text-stone-800">Centro de Comunicación</h4>
@@ -205,7 +216,7 @@
                     </button>
                     <button id="tab-sri-asistente" type="button"
                         class="py-2.5 px-2 flex items-center justify-center gap-1.5 border-b-2 border-transparent text-stone-500 hover:text-stone-800 cursor-pointer">
-                        ${svgSemillaInifap_(13)}
+                        ${iconoSemillaInifap_(14)}
                         <span>Asistente</span>
                         <span id="badge-tab-asistente" class="hidden px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[9px] font-black"></span>
                     </button>
@@ -360,7 +371,7 @@
             ? `
                 <div class="pb-2.5 mb-3 border-b border-stone-200 flex items-center gap-2.5">
                     <span class="w-8 h-8 rounded-full bg-amber-100 border border-amber-300/70 flex items-center justify-center shrink-0">
-                        ${svgSemillaInifap_(17)}
+                        ${iconoSemillaInifap_(19)}
                     </span>
                     <div class="min-w-0">
                         <p class="text-xs font-black text-stone-800 truncate">${escapHtml_(cfg.titulo)}</p>
@@ -462,7 +473,7 @@
                     class="w-full text-left p-3 rounded-xl border transition-all hover:border-[#249444] cursor-pointer ${estiloCard}">
                     <div class="flex items-center justify-between gap-2">
                         <span class="inline-flex items-center gap-1.5 text-[11px] font-black uppercase text-stone-800 truncate">
-                            ${esIA ? svgSemillaInifap_(13) : ''}
+                            ${esIA ? iconoSemillaInifap_(14) : ''}
                             <span>${escapHtml_(n.nombreEmisor || (esIA ? 'Asistente INIFAP' : 'Mensaje interno'))}</span>
                         </span>
                         <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(formatearHoraCorta_(n.fecha))}</span>
