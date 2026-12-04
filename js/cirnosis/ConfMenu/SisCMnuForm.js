@@ -1,5 +1,7 @@
 // js/cirnosis/ConfMenu/SisCMnuForm.js
 (function () {
+    const SVG_POR_DEFECTO = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>`;
+
     function obtenerEmpAutor_() {
         if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerNumeroEmpleadoActual === 'function') {
             return window.SistemaGlobal.obtenerNumeroEmpleadoActual();
@@ -15,13 +17,18 @@
             .replace(/>/g, '&gt;');
     }
 
-    const SVG_POR_DEFECTO = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>`;
+    function notificar_(mensaje) {
+        if (typeof window.mostrarAlertaSistema === 'function') {
+            window.mostrarAlertaSistema(mensaje);
+        }
+    }
 
     window.SisCMnuForm = {
         abrirNuevoModulo() {
             const sugerido = window.SisCMnuCasc && typeof window.SisCMnuCasc.sugerirSiguienteModId === 'function'
                 ? window.SisCMnuCasc.sugerirSiguienteModId()
                 : '';
+
             this.renderizarFormularioModulo({
                 SRIModId: sugerido,
                 SRIModNom: '',
@@ -132,8 +139,8 @@
                     </div>
                     <div>
                         <label class="block font-bold text-stone-700 mb-1">Clave Corta (SRIModNomC)</label>
-                        <input type="text" name="SRIModNomC" value="${escapeAttr_(item.SRIModNomC)}" placeholder="ej. cirnosis" required
-                            class="w-full p-2.5 border border-stone-300 rounded-xl bg-white">
+                        <input type="text" name="SRIModNomC" value="${escapeAttr_(item.SRIModNomC)}" placeholder="ej. CIRNOSIS" required
+                            class="w-full p-2.5 border border-stone-300 rounded-xl bg-white uppercase">
                     </div>
                     <div class="md:col-span-2">
                         <label class="block font-bold text-stone-700 mb-1">Ícono SVG (SRIModIcon)</label>
@@ -250,43 +257,43 @@
             };
 
             if (!payload.SRIModId || !payload.SRIModNom || !payload.SRIModNomC) {
-                if (typeof window.mostrarAlertaSistema === 'function') {
-                    window.mostrarAlertaSistema('Completa el ID, nombre y clave corta del módulo.');
-                }
+                notificar_('Completa el ID, nombre y clave corta del módulo.');
                 return;
             }
 
             if (typeof window.callAppsScript === 'function') {
                 const resp = await window.callAppsScript('guardarModuloMenuSQL', payload);
                 if (resp && resp.success === false) {
-                    if (typeof window.mostrarAlertaSistema === 'function') {
-                        window.mostrarAlertaSistema(resp.message || 'No se pudo guardar el módulo.');
-                    }
+                    notificar_(resp.message || 'No se pudo guardar el módulo.');
                     return;
                 }
             }
 
-            if (!Array.isArray(window.allModulosData)) {
-                window.allModulosData = [];
-            }
-            const idx = window.allModulosData.findIndex(
+            const modsActuales = window.SisCMnuCore && typeof window.SisCMnuCore.obtenerModulosCache === 'function'
+                ? [...window.SisCMnuCore.obtenerModulosCache()]
+                : (Array.isArray(window.allModulosData) ? [...window.allModulosData] : []);
+
+            const idx = modsActuales.findIndex(
                 (m) => String(m.SRIModId ?? m.claveDep ?? m.id ?? '').trim() === payload.SRIModId
             );
             if (idx >= 0) {
-                window.allModulosData[idx] = { ...window.allModulosData[idx], ...payload };
+                modsActuales[idx] = { ...modsActuales[idx], ...payload };
             } else {
-                window.allModulosData.push(payload);
+                modsActuales.push(payload);
             }
 
             if (window.SisCMnuCore) {
+                if (typeof window.SisCMnuCore.guardarModulosCache === 'function') {
+                    window.SisCMnuCore.guardarModulosCache(modsActuales);
+                } else {
+                    window.allModulosData = modsActuales;
+                }
                 window.SisCMnuCore.expandirModulo(payload.SRIModId);
                 await window.SisCMnuCore.refrescar();
             }
-            this.cerrar();
 
-            if (typeof window.mostrarAlertaSistema === 'function') {
-                window.mostrarAlertaSistema('Módulo guardado correctamente.');
-            }
+            this.cerrar();
+            notificar_('Módulo guardado correctamente.');
         },
 
         async guardarSubmodulo(event) {
@@ -295,11 +302,22 @@
             if (!form) return;
 
             const empAutor = obtenerEmpAutor_();
-            const modId = String(form.SRIModIdHidden?.value || form.SRIModId?.value || '').trim();
+            const modId = String(
+                form.SRIModIdHidden?.value ||
+                document.getElementById('select-menu-depto')?.value ||
+                form.SRIModId?.value ||
+                ''
+            ).trim();
+            const subMId = String(
+                document.getElementById('input-SRISubMId')?.value ||
+                form.SRISubMId?.value ||
+                ''
+            ).trim();
             const stsVal = String(form.SRISubMStsHidden?.value || form.SRISubMSts?.value || 'ACTIVO').trim().toUpperCase();
+
             const payload = {
                 SRIModId: modId,
-                SRISubMId: String(form.SRISubMId?.value || '').trim(),
+                SRISubMId: subMId,
                 SRISubMDes: String(form.SRISubMDes?.value || '').trim(),
                 SRISubMIco: String(form.SRISubMIco?.value || '').trim(),
                 SRISubMSts: stsVal,
@@ -307,18 +325,14 @@
             };
 
             if (!payload.SRIModId || !payload.SRISubMId || !payload.SRISubMDes) {
-                if (typeof window.mostrarAlertaSistema === 'function') {
-                    window.mostrarAlertaSistema('Completa el módulo, ID y nombre del submódulo.');
-                }
+                notificar_('Completa el módulo, ID y nombre del submódulo.');
                 return;
             }
 
             if (typeof window.callAppsScript === 'function') {
                 const resp = await window.callAppsScript('guardarSubmoduloMenuSQL', payload);
                 if (resp && resp.success === false) {
-                    if (typeof window.mostrarAlertaSistema === 'function') {
-                        window.mostrarAlertaSistema(resp.message || 'No se pudo guardar el submódulo.');
-                    }
+                    notificar_(resp.message || 'No se pudo guardar el submódulo.');
                     return;
                 }
             }
@@ -340,11 +354,9 @@
                 window.SisCMnuCore.expandirModulo(payload.SRIModId);
                 window.SisCMnuCore.pintarListado();
             }
-            this.cerrar();
 
-            if (typeof window.mostrarAlertaSistema === 'function') {
-                window.mostrarAlertaSistema('Submódulo guardado correctamente.');
-            }
+            this.cerrar();
+            notificar_('Submódulo guardado correctamente.');
         }
     };
 })();
