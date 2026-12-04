@@ -352,6 +352,7 @@ function ejecutarCargaSeccionSis(idOpt) {
     const opciones = configDepto?.options || [];
     const optEncontrada = opciones.find(o => String(o.id) === subId);
     const tituloOpt = optEncontrada ? String(optEncontrada.title || '').toLowerCase() : '';
+    const idMinus = subId.toLowerCase();
 
     if (subId === 'permisos' || subId === '1' || tituloOpt.includes('permiso')) {
         if (typeof window.renderizarListadoPermisosSis === 'function') {
@@ -360,6 +361,13 @@ function ejecutarCargaSeccionSis(idOpt) {
             cargarPermisosSis();
         }
         return;
+    }
+
+    if (idMinus.includes('menu') || idMinus.includes('mnu') || tituloOpt.includes('menú') || tituloOpt.includes('menu')) {
+        if (typeof window.cargarConfMenuSis === 'function') {
+            window.cargarConfMenuSis();
+            return;
+        }
     }
 
     if (typeof renderizarVistaModuloSis === 'function') {
