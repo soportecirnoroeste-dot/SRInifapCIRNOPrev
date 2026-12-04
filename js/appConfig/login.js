@@ -74,6 +74,7 @@ function limpiarCacheSistemaAnterior() {
         sessionStorage.removeItem('depto_activo');
         sessionStorage.removeItem('submoduloActivoId');
         sessionStorage.removeItem('seccion_activa_actual');
+        sessionStorage.removeItem('sri_route_nonce');
 
         const llavesLocal = Object.keys(localStorage);
         llavesLocal.forEach((k) => {
