@@ -1,5 +1,5 @@
 // ==========================================
-// PUENTES GLOBALES PARA EL ROUTER DE LA APP (CIRNORH)
+// PUENTES GLOBALES Y ROUTER PROTEGIDO (CIRNORH)
 // ==========================================
 window.manejarAccionSeccion_cirnorh = function (idOpt) {
     manejarAccionSeccionRh(idOpt);
@@ -8,6 +8,106 @@ window.manejarAccionSeccion_cirnorh = function (idOpt) {
 window.manejarAccionSeccionCirnorh = function (idOpt) {
     manejarAccionSeccionRh(idOpt);
 };
+
+const ROUTE_PREFIX_RH_ = 'sri_';
+const ROUTE_SALT_RH_ = 'CIRNO2026';
+
+function cifrarRutaInternaRh_(claveDep, subId = '') {
+    const depLimpio = String(claveDep || window.cirnorhConfig?.claveDep || '5').trim();
+    const subLimpio = subId ? String(subId).trim() : '';
+    const crudo = subLimpio ? `${depLimpio}:${subLimpio}` : `${depLimpio}`;
+
+    const bytes = new TextEncoder().encode(crudo);
+    const keyBytes = new TextEncoder().encode(ROUTE_SALT_RH_);
+    const xorBytes = bytes.map((b, i) => b ^ keyBytes[i % keyBytes.length]);
+
+    let bin = '';
+    xorBytes.forEach(b => { bin += String.fromCharCode(b); });
+    const b64Url = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return `${ROUTE_PREFIX_RH_}${b64Url}`;
+}
+
+function descifrarRutaInternaRh_(tokenHash) {
+    try {
+        const limpio = String(tokenHash || '').replace(/^#\/?/, '').trim();
+        if (!limpio.startsWith(ROUTE_PREFIX_RH_)) return null;
+
+        let b64 = limpio.slice(ROUTE_PREFIX_RH_.length).replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+
+        const bin = atob(b64);
+        const xorBytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+        const keyBytes = new TextEncoder().encode(ROUTE_SALT_RH_);
+        const origBytes = xorBytes.map((b, i) => b ^ keyBytes[i % keyBytes.length]);
+
+        const texto = new TextDecoder().decode(origBytes);
+        const [claveDep, subId] = texto.split(':');
+        if (!claveDep) return null;
+
+        return {
+            claveDep: String(claveDep).trim(),
+            seccion: subId ? String(subId).trim() : ''
+        };
+    } catch (e) {
+        return null;
+    }
+}
+
+function construirUrlProtegidaRh_(subId = '') {
+    const claveDepRh = String(window.cirnorhConfig?.claveDep || '5').trim();
+    return `main.html#${cifrarRutaInternaRh_(claveDepRh, subId)}`;
+}
+
+function leerEstadoRutaRh_(event) {
+    const claveDepRh = String(window.cirnorhConfig?.claveDep || '5').trim();
+
+    if (event && event.state && event.state.depto === 'cirnorh') {
+        return {
+            depto: 'cirnorh',
+            claveDep: claveDepRh,
+            seccion: event.state.seccion ? String(event.state.seccion).trim() : ''
+        };
+    }
+
+    const desdeHash = descifrarRutaInternaRh_(window.location.hash);
+    if (desdeHash && (desdeHash.claveDep === claveDepRh || desdeHash.claveDep.toLowerCase() === 'cirnorh')) {
+        return {
+            depto: 'cirnorh',
+            claveDep: claveDepRh,
+            seccion: desdeHash.seccion ? String(desdeHash.seccion).trim() : ''
+        };
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const deptoQuery = (params.get('depto') || sessionStorage.getItem('depto_activo') || '').toLowerCase().trim();
+    return {
+        depto: deptoQuery || 'cirnorh',
+        claveDep: claveDepRh,
+        seccion: (params.get('seccion') || '').trim()
+    };
+}
+
+function configurarBotonRegresarRh_(haySeccionActiva) {
+    const btnRegresar = document.getElementById('btn-regresar');
+    if (btnRegresar) {
+        if (haySeccionActiva) {
+            const urlMenu = construirUrlProtegidaRh_('');
+            btnRegresar.setAttribute('href', urlMenu);
+            btnRegresar.onclick = function (e) {
+                e.preventDefault();
+                window.history.pushState({ depto: 'cirnorh', seccion: null }, '', urlMenu);
+                procesarCargaInicialSeccionRh({ state: { depto: 'cirnorh', seccion: null } });
+            };
+        } else {
+            btnRegresar.setAttribute('href', 'index.html');
+            btnRegresar.onclick = null;
+        }
+    }
+
+    if (typeof window.actualizarBotonRegresar === 'function') {
+        window.actualizarBotonRegresar(haySeccionActiva ? 'submodulo' : 'principal', 'cirnorh');
+    }
+}
 
 function obtenerClaveCacheRh_() {
     if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerClaveCache_ === 'function') {
@@ -122,57 +222,65 @@ window.cirnorhConfig = {
 window.cirnorh = window.cirnorhConfig;
 
 // ==========================================
-// FUNCIONES DE ACCIÓN Y CARGA DE SECCIONES (RH)
+// FUNCIONES DE ACCIÓN, PERMISOS Y CARGA (RH)
 // ==========================================
 function obtenerContenedorRh_() {
     return document.getElementById('app-container') || document.querySelector('main') || document.body;
 }
 
 function puedeVerSeccionRh_(idOpt) {
+    if (!idOpt) return false;
     if (!window.AppPermisos || typeof window.AppPermisos.puedeVerSubmodulo !== 'function') return true;
     const mapa = typeof window.AppPermisos.obtenerMapa === 'function' ? window.AppPermisos.obtenerMapa() : {};
     if (!mapa || Object.keys(mapa).length === 0) return false;
-    return window.AppPermisos.puedeVerSubmodulo(window.cirnorhConfig.claveDep, idOpt);
+    return window.AppPermisos.puedeVerSubmodulo(String(window.cirnorhConfig.claveDep), String(idOpt));
 }
 
 function manejarAccionSeccionRh(idOpt) {
     if (!idOpt) return;
-    localStorage.setItem('submoduloActivoId', String(idOpt));
-    sessionStorage.setItem('submoduloActivoId', String(idOpt));
+    const subId = String(idOpt).trim();
 
-    if (!puedeVerSeccionRh_(idOpt)) {
+    if (!puedeVerSeccionRh_(subId)) {
         const cont = obtenerContenedorRh_();
-        if (cont) cont.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
+        if (cont) {
+            cont.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
+        }
         return;
     }
 
-    if (typeof window.manejarAccionSeccionGenerica === 'function') {
-        window.manejarAccionSeccionGenerica(idOpt);
-    } else {
-        const urlParams = new URLSearchParams(window.location.search);
-        const deptoActual = urlParams.get('depto') || 'cirnorh';
-        const nuevaUrl = `main.html?depto=${deptoActual}&seccion=${idOpt}`;
+    localStorage.setItem('submoduloActivoId', subId);
+    sessionStorage.setItem('submoduloActivoId', subId);
+    sessionStorage.setItem('submodulo_activo_cirnorh', subId);
 
-        window.history.pushState({ seccion: idOpt }, '', nuevaUrl);
-        sessionStorage.setItem(`submodulo_activo_${deptoActual}`, String(idOpt));
-        ejecutarCargaSeccionRh(idOpt);
+    const urlBaseDepto = construirUrlProtegidaRh_('');
+    const urlSubmodulo = construirUrlProtegidaRh_(subId);
+
+    if (!window.history.state || window.history.state.depto !== 'cirnorh' || window.history.state.seccion !== null) {
+        window.history.replaceState({ depto: 'cirnorh', seccion: null }, '', urlBaseDepto);
     }
+    window.history.pushState({ depto: 'cirnorh', seccion: subId }, '', urlSubmodulo);
+
+    ejecutarCargaSeccionRh(subId);
+    configurarBotonRegresarRh_(true);
 }
 
 function ejecutarCargaSeccionRh(idOpt) {
-    if (!puedeVerSeccionRh_(idOpt)) {
+    const subId = String(idOpt || '').trim();
+    if (!puedeVerSeccionRh_(subId)) {
         const cont = obtenerContenedorRh_();
-        if (cont) cont.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
+        if (cont) {
+            cont.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
+        }
         return;
     }
 
     const configDepto = window.cirnorhConfig;
     const opciones = configDepto.options || [];
-    let optEncontrada = opciones.find(o => String(o.id) === String(idOpt));
+    let optEncontrada = opciones.find(o => String(o.id) === subId);
 
     if (!optEncontrada && window.allSubModulosData && Array.isArray(window.allSubModulosData)) {
         const subModEncontrado = window.allSubModulosData.find(s =>
-            String(s.SRISubMId ?? s.id ?? s.clave ?? s.seccion) === String(idOpt)
+            String(s.SRISubMId ?? s.id ?? s.clave ?? s.seccion) === subId
         );
         if (subModEncontrado) {
             optEncontrada = {
@@ -182,7 +290,7 @@ function ejecutarCargaSeccionRh(idOpt) {
     }
 
     let tituloFallback = "Módulo de Recursos Humanos";
-    const idMinus = String(idOpt).toLowerCase();
+    const idMinus = subId.toLowerCase();
     if (idMinus.includes('personal') || idMinus === 'per' || idMinus === '1') {
         tituloFallback = "Personal";
     } else if (idMinus.includes('asistencia') || idMinus.includes('asis') || idMinus === 'biometrico' || idMinus === '2') {
@@ -199,20 +307,19 @@ function ejecutarCargaSeccionRh(idOpt) {
         if (typeof cargarPersonalRh === 'function') {
             cargarPersonalRh(true);
         } else {
-            renderizarVistaModuloRh(idOpt, tituloFinal);
+            renderizarVistaModuloRh(subId, tituloFinal);
         }
     } else if (idMinus.includes('asistencia') || idMinus.includes('asis') || idMinus === 'biometrico' || idMinus === '2' || tituloFinal.toLowerCase().includes('asistencia')) {
-        cargarAsistenciaRh();
+        cargarAsistenciaRh(subId);
     } else {
-        renderizarVistaModuloRh(idOpt, tituloFinal);
+        renderizarVistaModuloRh(subId, tituloFinal);
     }
 }
 
-function cargarAsistenciaRh() {
-    const urlActual = new URL(window.location);
-    if (urlActual.searchParams.get('seccion') !== 'asistencia') {
-        urlActual.searchParams.set('seccion', 'asistencia');
-        window.history.replaceState({ seccion: 'asistencia' }, '', urlActual);
+function cargarAsistenciaRh(subId = '2') {
+    const urlProtegida = construirUrlProtegidaRh_(subId);
+    if (window.location.hash !== `#${urlProtegida.split('#')[1]}`) {
+        window.history.replaceState({ depto: 'cirnorh', seccion: String(subId) }, '', urlProtegida);
     }
 
     sessionStorage.setItem('seccion_activa_actual', 'asistencia');
@@ -223,84 +330,33 @@ function cargarAsistenciaRh() {
         cargarVistaBiometrico();
     }
 
-    const deptoActual = new URLSearchParams(window.location.search).get('depto') || 'cirnorh';
-    if (typeof window.actualizarBotonRegresar === 'function') {
-        window.actualizarBotonRegresar('submodulo', deptoActual);
-    }
+    configurarBotonRegresarRh_(true);
 }
 
 function renderizarVistaModuloRh(idOpt, tituloModulo) {
     const contenedor = obtenerContenedorRh_();
-    const nombreCortoActual = new URLSearchParams(window.location.search).get('depto') || 'cirnorh';
+    if (!contenedor) return;
 
-    if (contenedor) {
-        if (typeof window.actualizarBotonRegresar === 'function') {
-            window.actualizarBotonRegresar('submodulo', nombreCortoActual);
-        }
+    configurarBotonRegresarRh_(true);
 
-        contenedor.innerHTML = `
-            <section class="bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 mb-8 animate-fade-in">
-                <div class="flex items-center gap-3 mb-6 pb-4 border-b border-stone-100">
-                    <div class="p-2.5 bg-[#f0fdf4] border border-[#c6f6d5] text-[#059669] rounded-xl flex items-center justify-center">
-                        <svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18 21a8 8 0 0 0-16 0'/><circle cx='10' cy='8' r='5'/><path d='M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3'/></svg>
-                    </div>
-                    <div>
-                        <h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">${tituloModulo}</h3>
-                    </div>
+    contenedor.innerHTML = `
+        <section class="bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 mb-8 animate-fade-in">
+            <div class="flex items-center gap-3 mb-6 pb-4 border-b border-stone-100">
+                <div class="p-2.5 bg-[#f0fdf4] border border-[#c6f6d5] text-[#059669] rounded-xl flex items-center justify-center">
+                    <svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18 21a8 8 0 0 0-16 0'/><circle cx='10' cy='8' r='5'/><path d='M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3'/></svg>
                 </div>
-                <div id="contenido-submodulo-dinamico" class="w-full space-y-6">
-                    <div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50 text-center">
-                        <p class="text-xs text-stone-500 font-medium">Área de trabajo para: ${tituloModulo}</p>
-                    </div>
+                <div>
+                    <h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">${tituloModulo}</h3>
                 </div>
-            </section>
-        `;
-    }
+            </div>
+            <div id="contenido-submodulo-dinamico" class="w-full space-y-6">
+                <div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50 text-center">
+                    <p class="text-xs text-stone-500 font-medium">Área de trabajo para: ${tituloModulo}</p>
+                </div>
+            </div>
+        </section>
+    `;
 }
-
-async function procesarCargaInicialSeccionRh(event) {
-    const urlParams = new URLSearchParams(window.location.search);
-    const seccion = event && event.state && 'seccion' in event.state
-        ? event.state.seccion
-        : urlParams.get('seccion');
-    const depto = urlParams.get('depto') || 'cirnorh';
-    const contenedor = obtenerContenedorRh_();
-
-    if (!window.allSubModulosData || window.allSubModulosData.length === 0) {
-        await cargarDatosDelSistema();
-    }
-
-    if (seccion) {
-        sessionStorage.setItem(`submodulo_activo_${depto}`, String(seccion));
-        if (typeof window.actualizarBotonRegresar === 'function') {
-            window.actualizarBotonRegresar('submodulo', depto);
-        }
-        ejecutarCargaSeccionRh(seccion);
-    } else {
-        sessionStorage.removeItem(`submodulo_activo_${depto}`);
-        if (typeof window.actualizarBotonRegresar === 'function') {
-            window.actualizarBotonRegresar('principal', depto);
-        }
-
-        if (contenedor) contenedor.innerHTML = '';
-
-        if (typeof window.cargarMenuDepartamento === 'function') {
-            window.cargarMenuDepartamento();
-        } else if (typeof window.restaurarMenuDepto === 'function') {
-            window.restaurarMenuDepto(depto);
-        }
-    }
-
-    if (contenedor) {
-        contenedor.style.transition = 'opacity 0.2s ease-in';
-        contenedor.style.opacity = '1';
-        contenedor.style.visibility = 'visible';
-    }
-}
-
-window.addEventListener('popstate', (event) => {
-    procesarCargaInicialSeccionRh(event);
-});
 
 window.cargarMenuDepartamento = function () {
     const contenedor = obtenerContenedorRh_();
@@ -376,14 +432,65 @@ window.restaurarMenuDepto = function () {
     window.cargarMenuDepartamento();
 };
 
-document.addEventListener('DOMContentLoaded', () => {
-    const params = new URLSearchParams(window.location.search);
-    const depto = (params.get('depto') || sessionStorage.getItem('depto_activo') || '').toLowerCase();
-    if (window.location.pathname.includes('main.html') && depto === 'cirnorh') {
-        setTimeout(() => {
-            if (typeof procesarCargaInicialSeccionRh === 'function') {
-                procesarCargaInicialSeccionRh({ state: null });
-            }
-        }, 120);
+async function procesarCargaInicialSeccionRh(event) {
+    const estado = leerEstadoRutaRh_(event);
+    if (estado.depto !== 'cirnorh') return;
+
+    const seccion = estado.seccion || '';
+    const contenedor = obtenerContenedorRh_();
+    sessionStorage.setItem('depto_activo', 'cirnorh');
+
+    if (!window.allSubModulosData || window.allSubModulosData.length === 0) {
+        await cargarDatosDelSistema();
     }
+
+    if (seccion) {
+        sessionStorage.setItem('submodulo_activo_cirnorh', seccion);
+        configurarBotonRegresarRh_(true);
+        ejecutarCargaSeccionRh(seccion);
+    } else {
+        sessionStorage.removeItem('submodulo_activo_cirnorh');
+        sessionStorage.removeItem('submoduloActivoId');
+        configurarBotonRegresarRh_(false);
+
+        if (contenedor) contenedor.innerHTML = '';
+        window.cargarMenuDepartamento();
+    }
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (contenedor) {
+        contenedor.style.transition = 'opacity 0.2s ease-in';
+        contenedor.style.opacity = '1';
+        contenedor.style.visibility = 'visible';
+    }
+}
+
+window.addEventListener('popstate', (event) => {
+    procesarCargaInicialSeccionRh(event);
+});
+
+window.addEventListener('hashchange', () => {
+    procesarCargaInicialSeccionRh({ state: null });
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (!window.location.pathname.includes('main.html')) return;
+
+    const estado = leerEstadoRutaRh_(null);
+    if (estado.depto !== 'cirnorh') return;
+
+    const urlMenu = construirUrlProtegidaRh_('');
+    const urlInicial = construirUrlProtegidaRh_(estado.seccion);
+
+    if (estado.seccion) {
+        window.history.replaceState({ depto: 'cirnorh', seccion: null }, '', urlMenu);
+        window.history.pushState({ depto: 'cirnorh', seccion: estado.seccion }, '', urlInicial);
+    } else {
+        window.history.replaceState({ depto: 'cirnorh', seccion: null }, '', urlMenu);
+    }
+
+    setTimeout(() => {
+        procesarCargaInicialSeccionRh({ state: { depto: 'cirnorh', seccion: estado.seccion || null } });
+    }, 120);
 });
