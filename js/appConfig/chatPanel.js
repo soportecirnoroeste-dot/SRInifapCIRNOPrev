@@ -270,8 +270,48 @@ function engancharLogoutPresencia_() {
         });
     }
 
-    function iconoSemillaInifap_(size = 24) {
-        return `<img src="${SEMILLA_ICON_SRC}" alt="Asistente INIFAP" width="${size}" height="${size}" style="width:${size}px;height:${size}px;" class="object-contain shrink-0 select-none pointer-events-none">`;
+    function iconoGranitoAnimado_(size = 34) {
+        return `
+            <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg"
+                class="shrink-0 select-none pointer-events-none" style="animation: granitoFlotar 2.8s ease-in-out infinite;">
+                <style>
+                    @keyframes granitoFlotar {
+                        0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+                        50% { transform: translateY(-3px) rotate(2deg); }
+                    }
+                    @keyframes granitoParpadeo {
+                        0%, 90%, 100% { transform: scaleY(1); }
+                        95% { transform: scaleY(0.1); }
+                    }
+                    .granito-ojo {
+                        transform-box: fill-box;
+                        transform-origin: center;
+                        animation: granitoParpadeo 4.2s infinite;
+                    }
+                </style>
+                <!-- Sombra suave en base -->
+                <ellipse cx="32" cy="57" rx="14" ry="4" fill="#15803d" fill-opacity="0.18"/>
+                <!-- Cuerpo del granito / semilla -->
+                <path d="M32 7C20 18 14 29 14 40C14 50.5 22.1 56 32 56C41.9 56 50 50.5 50 40C50 29 44 18 32 7Z"
+                    fill="#249444" stroke="#166534" stroke-width="2.5" stroke-linejoin="round"/>
+                <!-- Brillo lateral -->
+                <path d="M23 23C20.5 29 19.5 34.5 20.5 40" stroke="#86efac" stroke-width="2.6" stroke-linecap="round" stroke-opacity="0.8"/>
+                <!-- Hojita superior -->
+                <path d="M32 9C34 4 41 3 45 7C41 10 36 10 32 9Z" fill="#84cc16" stroke="#3f6212" stroke-width="1.8" stroke-linejoin="round"/>
+                <!-- Ojos animados -->
+                <g class="granito-ojo">
+                    <circle cx="26.5" cy="37" r="3.2" fill="#ffffff"/>
+                    <circle cx="27.2" cy="37" r="1.6" fill="#1c1917"/>
+                    <circle cx="37.5" cy="37" r="3.2" fill="#ffffff"/>
+                    <circle cx="38.2" cy="37" r="1.6" fill="#1c1917"/>
+                </g>
+                <!-- Mejillas -->
+                <circle cx="22.5" cy="41.5" r="2.2" fill="#fbbf24" fill-opacity="0.65"/>
+                <circle cx="41.5" cy="41.5" r="2.2" fill="#fbbf24" fill-opacity="0.65"/>
+                <!-- Sonrisa amigable -->
+                <path d="M28.5 42.5C30 45 34 45 35.5 42.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+        `;
     }
 
     function svgCampana_(size = 16) {
