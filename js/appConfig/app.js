@@ -157,6 +157,32 @@ const SistemaGlobal = {
         );
     },
 
+    tieneNivelCincoEnMapa_(mapa) {
+        if (window.AppPermisos && typeof window.AppPermisos.esAdminNivelCinco === 'function') {
+            if (window.AppPermisos.esAdminNivelCinco()) return true;
+        }
+        if (!mapa || typeof mapa !== 'object') return false;
+        for (const kDep of Object.keys(mapa)) {
+            const valDep = mapa[kDep];
+            if (valDep && typeof valDep === 'object') {
+                if (Number(valDep.nivper ?? valDep.nivPer ?? valDep.nivel ?? 0) >= 5 || Number(valDep.poderTotal) === 1) {
+                    return true;
+                }
+                for (const kSub of Object.keys(valDep)) {
+                    const valSub = valDep[kSub];
+                    if (valSub && typeof valSub === 'object') {
+                        if (Number(valSub.nivper ?? valSub.nivPer ?? valSub.nivel ?? 0) >= 5 || Number(valSub.poderTotal) === 1) {
+                            return true;
+                        }
+                    }
+                }
+            } else if (Number(valDep) >= 5) {
+                return true;
+            }
+        }
+        return false;
+    },
+
     async inicializarMain() {
         const noEmp = this.obtenerNumeroEmpleadoActual();
         const [permisosUsuario] = await Promise.all([
@@ -387,8 +413,9 @@ const SistemaGlobal = {
     puedeVerEntradaPermiso(entrada) {
         if (entrada === undefined || entrada === null) return false;
         if (typeof entrada === 'object') {
-            if (entrada.ver !== undefined) return Number(entrada.ver) === 1;
             const niv = Number(entrada.nivper ?? entrada.nivPer ?? entrada.SRIPermEm ?? entrada.nivel ?? 0) || 0;
+            if (niv >= 5 || Number(entrada.poderTotal) === 1) return true;
+            if (entrada.ver !== undefined) return Number(entrada.ver) === 1;
             return niv >= 1;
         }
         return Number(entrada) >= 1;
@@ -401,6 +428,8 @@ const SistemaGlobal = {
         const permisosUsuario = this.esMapaPermisosValido(window.userPermisosCache)
             ? window.userPermisosCache
             : ((window.AppPermisos && typeof window.AppPermisos.obtenerMapa === 'function') ? window.AppPermisos.obtenerMapa() : {});
+
+        const esAdminTotal = this.tieneNivelCincoEnMapa_(permisosUsuario);
 
         const submodulosCrudos = window.allSubModulosData || (this.datos && this.datos.submodulos) || [];
         const submodulosTotales = submodulosCrudos.map(sub => ({
@@ -455,20 +484,26 @@ const SistemaGlobal = {
                 permisosUsuario[String(modId).toLowerCase()] ||
                 null;
 
-            const submodulosPermitidos = submodulosDelModulo.filter(sub => {
-                if (window.AppPermisos && typeof window.AppPermisos.puedeVerSubmodulo === 'function') {
-                    return window.AppPermisos.puedeVerSubmodulo(modId, sub.SRISubMId);
-                }
-                if (!permisosMod) return false;
-                if (typeof permisosMod === 'object') {
-                    const entradaSub = permisosMod[sub.SRISubMId] ?? permisosMod[Number(sub.SRISubMId)] ?? permisosMod[String(sub.SRISubMId)];
-                    return this.puedeVerEntradaPermiso(entradaSub);
-                }
-                return this.puedeVerEntradaPermiso(permisosMod);
-            });
+            const submodulosPermitidos = esAdminTotal
+                ? submodulosDelModulo
+                : submodulosDelModulo.filter(sub => {
+                    if (window.AppPermisos && typeof window.AppPermisos.puedeVerSubmodulo === 'function') {
+                        return window.AppPermisos.puedeVerSubmodulo(modId, sub.SRISubMId);
+                    }
+                    if (!permisosMod) return false;
+                    if (typeof permisosMod === 'object') {
+                        const entradaSub = permisosMod[sub.SRISubMId] ?? permisosMod[Number(sub.SRISubMId)] ?? permisosMod[String(sub.SRISubMId)];
+                        return this.puedeVerEntradaPermiso(entradaSub);
+                    }
+                    return this.puedeVerEntradaPermiso(permisosMod);
+                });
 
-            if (submodulosPermitidos.length > 0) {
+            if (esAdminTotal || submodulosPermitidos.length > 0) {
                 const destinoSlug = (claveDep || modId).toLowerCase();
+                const textoSubmodulos = submodulosPermitidos.length > 0
+                    ? `${submodulosPermitidos.length} submódulos disponibles`
+                    : 'Acceso total disponible';
+
                 htmlAcumulado += `
                 <button onclick="seleccionarModulo('${destinoSlug}', '${modId}', this)" 
                     class="area-btn border-stone-200 flex flex-col items-center justify-center p-6 rounded-xl border hover:border-[#249444] hover:bg-emerald-50/50 transition-all text-center cursor-pointer group shadow-sm bg-white">
@@ -476,7 +511,7 @@ const SistemaGlobal = {
                         ${iconoSvgHtml}
                     </div>
                     <span class="uppercase text-xs font-bold text-stone-700 group-hover:text-[#249444] tracking-wide">${nombreDepReal}</span>
-                    <span class="text-[10px] text-stone-400 mt-1">${submodulosPermitidos.length} submódulos disponibles</span>
+                    <span class="text-[10px] text-stone-400 mt-1">${textoSubmodulos}</span>
                 </button>`;
             }
         });
