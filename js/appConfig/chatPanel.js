@@ -1,40 +1,14 @@
 // ========================================================
 // CENTRO DE COMUNICACIÓN, BURBUJAS DE CHAT Y ASISTENTE
 // ========================================================
-function engancharLogoutPresencia_() {
-    const originalLogout = window.logout;
-    if (typeof originalLogout !== 'function' || originalLogout.__sriChatHooked) return;
-
-    const wrapperLogout = function (...args) {
-        const payload = obtenerPayloadSesion_();
-        try { sessionStorage.removeItem(STORAGE_CHATS_ABIERTOS); } catch (e) { }
-
-        if (payload.usuario && typeof window.callAppsScript === 'function') {
-            Promise.race([
-                window.callAppsScript('cerrarSesionChatSQL', payload),
-                new Promise(resolve => setTimeout(resolve, 1200))
-            ])
-                .catch(() => { })
-                .finally(() => originalLogout.apply(this, args));
-            return;
-        }
-
-        return originalLogout.apply(this, args);
-    };
-
-    wrapperLogout.__sriChatHooked = true;
-    window.logout = wrapperLogout;
-}
-
-
 (function () {
     const POLL_INTERVAL_MS = 10000;
     const SEMILLA_ICON_SRC = './favicon.ico';
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
 
     const ESTADOS_DIA = {
-        DISPONIBLE: { label: 'Disponible', dotClass: 'bg-emerald-500' },
-        OCUPADO: { label: 'Ocupado', dotClass: 'bg-amber-400' },
+        DISPONIBLE:    { label: 'Disponible',    dotClass: 'bg-emerald-500' },
+        OCUPADO:       { label: 'Ocupado',       dotClass: 'bg-amber-400' },
         NO_DISPONIBLE: { label: 'No disponible', dotClass: 'bg-rose-500' }
     };
 
@@ -51,7 +25,7 @@ function engancharLogoutPresencia_() {
         notificaciones: [],
         mensajesIA: [],
         contadores: { chat: 0, asistente: 0, notificaciones: 0 },
-        chatsAbiertos: [], // [{ empNum, nombre, puesto, estadoDia, detalleEstado, conectado }]
+        chatsAbiertos: [],
         burbujaActivaEmp: null,
         mensajesBurbuja: [],
         contactoSeleccionado: null,
@@ -64,7 +38,8 @@ function engancharLogoutPresencia_() {
         enviandoIA: false,
         cambiandoEstado: false,
         pollTimer: null,
-        hintTimer: null
+        hintTimer: null,
+        conexionAvisoTimer: null
     };
 
     function escapHtml_(str) {
@@ -240,6 +215,68 @@ function engancharLogoutPresencia_() {
         }, 5000);
     }
 
+    // Aviso efímero detrás del asistente (recorriendo el botón flotante a un lado)
+    function ocultarAvisoConexionAsistente_() {
+        if (estado.conexionAvisoTimer) {
+            clearTimeout(estado.conexionAvisoTimer);
+            estado.conexionAvisoTimer = null;
+        }
+        const aviso = document.getElementById('sri-aviso-conexion-detras');
+        const colFlotante = document.getElementById('sri-columna-flotante-derecha');
+        if (aviso) {
+            aviso.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+            aviso.classList.remove('opacity-100', 'scale-100');
+        }
+        if (colFlotante) {
+            colFlotante.style.transform = 'translateX(0px)';
+        }
+    }
+
+    function mostrarAvisoConexionAsistente_(persona) {
+        if (!persona || !persona.nombre) return;
+        const aviso = document.getElementById('sri-aviso-conexion-detras');
+        const colFlotante = document.getElementById('sri-columna-flotante-derecha');
+        if (!aviso || !colFlotante) return;
+
+        // Ocultar el hint amarillo temporal si estaba visible para que no se encimen
+        estado.hintAsistenteVisible = false;
+        actualizarHintAsistente_();
+
+        const nombreCorto = String(persona.nombre || '').trim();
+        aviso.innerHTML = `
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+            <div class="min-w-0 flex-1">
+                <p class="text-[10px] font-black uppercase tracking-wide text-[#249444] leading-tight">Se conectó</p>
+                <p class="text-[11px] font-bold text-stone-700 truncate leading-tight" title="${escapHtml_(nombreCorto)}">${escapHtml_(nombreCorto)}</p>
+            </div>
+            <button type="button" id="btn-cerrar-aviso-conexion" title="Cerrar aviso"
+                class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer shrink-0">&times;</button>
+        `;
+
+        aviso.classList.remove('opacity-0', 'scale-95', 'pointer-events-none');
+        aviso.classList.add('opacity-100', 'scale-100');
+
+        // Recorrer el asistente y las burbujas hacia la izquierda para dejar visible el mensaje detrás
+        const anchoAviso = aviso.offsetWidth || 215;
+        colFlotante.style.transform = `translateX(-${anchoAviso + 10}px)`;
+
+        document.getElementById('btn-cerrar-aviso-conexion')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            ocultarAvisoConexionAsistente_();
+        });
+
+        aviso.onclick = () => {
+            ocultarAvisoConexionAsistente_();
+            registrarChatEnBurbujas_(persona, true);
+            abrirBurbujaChat_(persona.empNum);
+        };
+
+        if (estado.conexionAvisoTimer) clearTimeout(estado.conexionAvisoTimer);
+        estado.conexionAvisoTimer = setTimeout(() => {
+            ocultarAvisoConexionAsistente_();
+        }, 6000);
+    }
+
     function actualizarBadges_() {
         const setBadge = (id, count) => {
             const el = document.getElementById(id);
@@ -309,7 +346,6 @@ function engancharLogoutPresencia_() {
         const estNorm = String(nuevoEstado || 'DISPONIBLE').toUpperCase();
         const detNorm = estNorm === 'OCUPADO' ? String(detalle || '').trim() : '';
 
-        // Actualización optimista inmediata en la interfaz
         estado.miEstado = estNorm;
         estado.miDetalle = detNorm;
         renderizarCentro_();
@@ -395,7 +431,6 @@ function engancharLogoutPresencia_() {
             });
         }
 
-        // El panel lateral integrado de 8 + 4 columnas se monta únicamente en index.html
         if (estado.esIndex) {
             const mainEl = document.querySelector('main');
             const panelPrincipal = mainEl ? mainEl.querySelector('section.bg-white') : null;
@@ -450,7 +485,6 @@ function engancharLogoutPresencia_() {
             }
         }
 
-        // Stack flotante persistente (tanto en index.html como en toda la navegación de main.html)
         if (!document.getElementById('sri-asistente-flotante-root')) {
             const rootIA = document.createElement('div');
             rootIA.id = 'sri-asistente-flotante-root';
@@ -491,28 +525,38 @@ function engancharLogoutPresencia_() {
                     </form>
                 </div>
 
-                <!-- Columna derecha: burbujas de chats abiertos arriba + botón flotante del asistente abajo -->
-                <div class="flex flex-col items-end gap-2.5 pointer-events-auto">
-                    <div id="sri-burbujas-chat-stack" class="flex flex-col items-center gap-2"></div>
+                <!-- Contenedor relativo de esquina derecha: aviso detrás + columna que se recorre a la izquierda -->
+                <div class="relative flex items-end justify-end">
+                    <!-- Mensaje efímero detrás del asistente cuando alguien se conecta -->
+                    <div id="sri-aviso-conexion-detras"
+                        class="opacity-0 scale-95 pointer-events-none transition-all duration-300 ease-out absolute right-0 bottom-1 z-10 max-w-[225px] bg-white border border-emerald-200 shadow-lg rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-emerald-50/40">
+                    </div>
 
-                    <div class="flex items-center gap-2.5">
-                        <div id="sri-asistente-hint"
-                            class="hidden items-center gap-2 bg-white border border-amber-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
-                            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                            <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
-                                Asistente INIFAP aquí
+                    <!-- Columna derecha que se recorre suavemente a la izquierda al mostrar el aviso -->
+                    <div id="sri-columna-flotante-derecha"
+                        class="relative z-20 flex flex-col items-end gap-2.5 pointer-events-auto transition-transform duration-300 ease-out"
+                        style="transform: translateX(0px);">
+                        <div id="sri-burbujas-chat-stack" class="flex flex-col items-center gap-2"></div>
+
+                        <div class="flex items-center gap-2.5">
+                            <div id="sri-asistente-hint"
+                                class="hidden items-center gap-2 bg-white border border-amber-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
+                                <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                                <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
+                                    Asistente INIFAP aquí
+                                </button>
+                                <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
+                                    class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer">&times;</button>
+                            </div>
+
+                            <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP"
+                                class="relative w-14 h-14 rounded-full bg-white hover:bg-amber-50/70 border-2 border-amber-400/70 shadow-xl flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
+                                <span class="absolute inset-0 rounded-full border-2 border-amber-400/40 animate-ping pointer-events-none" style="animation-duration: 2.8s;"></span>
+                                ${iconoSemillaInifap_(28)}
+                                <span id="badge-flotante-ia"
+                                    class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
                             </button>
-                            <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
-                                class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer">&times;</button>
                         </div>
-
-                        <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP"
-                            class="relative w-14 h-14 rounded-full bg-white hover:bg-amber-50/70 border-2 border-amber-400/70 shadow-xl flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
-                            <span class="absolute inset-0 rounded-full border-2 border-amber-400/40 animate-ping pointer-events-none" style="animation-duration: 2.8s;"></span>
-                            ${iconoSemillaInifap_(28)}
-                            <span id="badge-flotante-ia"
-                                class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
-                        </button>
                     </div>
                 </div>
             `;
@@ -521,6 +565,7 @@ function engancharLogoutPresencia_() {
 
             document.getElementById('btn-asistente-flotante')?.addEventListener('click', (e) => {
                 e.stopPropagation();
+                ocultarAvisoConexionAsistente_();
                 alternarAsistenteFlotante();
             });
             document.getElementById('btn-hint-abrir-ia')?.addEventListener('click', (e) => {
@@ -594,6 +639,7 @@ function engancharLogoutPresencia_() {
         stack.querySelectorAll('[data-burbuja-abrir]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
+                ocultarAvisoConexionAsistente_();
                 const empId = btn.getAttribute('data-burbuja-abrir');
                 if (String(estado.burbujaActivaEmp) === String(empId)) {
                     cerrarPopoverBurbuja_();
@@ -1245,16 +1291,23 @@ function engancharLogoutPresencia_() {
             estado.notificaciones = Array.isArray(res.notificaciones) ? res.notificaciones : [];
             estado.contadores = res.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
 
-            // Si alguien tiene mensajes sin leer y aún no está en burbujas, lo agregamos en burbuja verde
             estado.contactos.forEach(c => {
                 if ((Number(c.noLeidos) || 0) > 0) {
                     registrarChatEnBurbujas_(c, false);
                 }
             });
 
-            // Detectar si alguien más inició sesión para refrescar listados automáticamente
+            // Detectar si alguien nuevo inició sesión y mostrar el aviso efímero detrás del asistente
             const idsActivosAhora = estado.conectados.map(c => String(c.empNum)).sort().join(',');
             const cambioActivos = (estado.idsActivosPrevios !== null && estado.idsActivosPrevios !== idsActivosAhora);
+
+            if (estado.idsActivosPrevios !== null && permitirToastNuevo) {
+                const setPrevio = new Set(estado.idsActivosPrevios.split(',').filter(Boolean));
+                const recienConectado = estado.conectados.find(c => !setPrevio.has(String(c.empNum)));
+                if (recienConectado) {
+                    mostrarAvisoConexionAsistente_(recienConectado);
+                }
+            }
             estado.idsActivosPrevios = idsActivosAhora;
 
             if ((Number(estado.contadores.asistente) || 0) > 0 && !estado.asistenteAbierto) {
@@ -1285,7 +1338,6 @@ function engancharLogoutPresencia_() {
             actualizarBadges_();
             renderizarBurbujasFlotantes_();
 
-            // Si hay una burbuja abierta, refrescar su conversación si llegaron mensajes nuevos
             if (estado.burbujaActivaEmp) {
                 const rBurbuja = await llamarAccion_('obtenerConversacionChatSQL', {
                     canal: 'HUMANO',
@@ -1312,8 +1364,34 @@ function engancharLogoutPresencia_() {
         }
     }
 
+    function engancharLogoutPresencia_() {
+        const originalLogout = window.logout;
+        if (typeof originalLogout !== 'function' || originalLogout.__sriChatHooked) return;
+
+        const wrapperLogout = function (...args) {
+            const payload = obtenerPayloadSesion_();
+            try { sessionStorage.removeItem(STORAGE_CHATS_ABIERTOS); } catch (e) { }
+
+            if (payload.usuario && typeof window.callAppsScript === 'function') {
+                Promise.race([
+                    window.callAppsScript('cerrarSesionChatSQL', payload),
+                    new Promise(resolve => setTimeout(resolve, 1400))
+                ])
+                    .catch(() => { })
+                    .finally(() => originalLogout.apply(this, args));
+                return;
+            }
+
+            return originalLogout.apply(this, args);
+        };
+
+        wrapperLogout.__sriChatHooked = true;
+        window.logout = wrapperLogout;
+    }
+
     function iniciar_() {
         if (window.location.pathname.toLowerCase().includes('login.html')) return;
+        engancharLogoutPresencia_();
         cargarChatsAbiertosStorage_();
         montarLayoutPrincipal_();
         renderizarBurbujasFlotantes_();
@@ -1345,6 +1423,7 @@ function engancharLogoutPresencia_() {
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
         abrirBurbuja: abrirBurbujaChat_,
+        probarAvisoConexion: (nombre = 'Compañero de prueba') => mostrarAvisoConexionAsistente_({ empNum: '0', nombre }),
         refrescar: refrescarManualCentro_
     };
 
