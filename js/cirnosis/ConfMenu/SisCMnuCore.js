@@ -89,11 +89,11 @@
             window.allSubModulosData = _menuItemsCache;
             try {
                 sessionStorage.setItem(obtenerClaveCacheMenu_(), JSON.stringify(_menuItemsCache));
-            } catch (_) {}
+            } catch (_) { }
         },
 
         async cargarDatosMenu(forzarRecarga = false) {
-            if (!forzarRecarga && _menuItemsCache.length > 0) {
+            if (!forzarRecarga && Array.isArray(_menuItemsCache) && _menuItemsCache.length > 0) {
                 return _menuItemsCache;
             }
 
@@ -104,10 +104,11 @@
                         const parsed = JSON.parse(raw);
                         if (Array.isArray(parsed) && parsed.length > 0) {
                             _menuItemsCache = parsed;
+                            window.allSubModulosData = _menuItemsCache;
                             return _menuItemsCache;
                         }
                     }
-                } catch (_) {}
+                } catch (_) { }
             }
 
             const baseSubs = Array.isArray(window.allSubModulosData) ? window.allSubModulosData : [];
@@ -118,17 +119,26 @@
 
             if (typeof window.callAppsScript === 'function') {
                 try {
-                    const noEmp = obtenerEmpSesion_();
+                    const noEmp = typeof obtenerEmpSesion_ === 'function' ? obtenerEmpSesion_() : '';
                     const payload = {
                         estatus: 'TODOS',
                         ...(noEmp ? { empAutor: noEmp, noEmpleadoSesion: noEmp, usuario: noEmp } : {})
                     };
                     const resp = await window.callAppsScript('obtenerDatosSistema', payload);
+
                     if (resp && resp.success) {
-                        if (Array.isArray(resp.departamentos)) {
+                        if (Array.isArray(resp.departamentos) && resp.departamentos.length > 0) {
                             window.allModulosData = resp.departamentos;
                         }
-                        const subs = resp.submodulos || baseSubs || [];
+                        if (window.datosSistema && typeof window.datosSistema === 'object') {
+                            if (Array.isArray(resp.departamentos) && resp.departamentos.length > 0) {
+                                window.datosSistema.departamentos = resp.departamentos;
+                            }
+                            if (Array.isArray(resp.submodulos)) {
+                                window.datosSistema.submodulos = resp.submodulos;
+                            }
+                        }
+                        const subs = Array.isArray(resp.submodulos) ? resp.submodulos : baseSubs;
                         this.setItemsCache(subs);
                         return _menuItemsCache;
                     }
