@@ -1028,3 +1028,46 @@ window.SriRutaSegura = window.SriRutaSegura || (function () {
         }
     };
 })();
+
+// ==========================================
+// NAVEGACIÓN DIRECTA AL MENÚ PRINCIPAL DESDE EL LOGO
+// ==========================================
+document.addEventListener('DOMContentLoaded', () => {
+    const logoHeader = document.querySelector('header .inifap-logo-wrapperIndex');
+    if (!logoHeader) return;
+
+    // Evita duplicar listeners si el script se evalúa más de una vez
+    if (logoHeader.dataset.sriNavBound === 'true') return;
+    logoHeader.dataset.sriNavBound = 'true';
+
+    // Si no estamos ya en index.html, lo hacemos interactivo y accesible
+    if (!window.location.pathname.toLowerCase().includes('index.html')) {
+        logoHeader.style.cursor = 'pointer';
+        logoHeader.setAttribute('role', 'button');
+        logoHeader.setAttribute('tabindex', '0');
+        logoHeader.setAttribute('title', 'Ir al Panel de Menú Principal');
+
+        const irAlMenuPrincipal = (evento) => {
+            if (evento) evento.preventDefault();
+            try {
+                sessionStorage.removeItem('submoduloActivoId');
+                sessionStorage.removeItem('seccion_activa_actual');
+                localStorage.removeItem('submoduloActivoId');
+                Object.keys(sessionStorage).forEach((clave) => {
+                    if (clave.startsWith('submodulo_activo_')) {
+                        sessionStorage.removeItem(clave);
+                    }
+                });
+            } catch (_) {}
+
+            window.location.href = './index.html';
+        };
+
+        logoHeader.addEventListener('click', irAlMenuPrincipal);
+        logoHeader.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                irAlMenuPrincipal(e);
+            }
+        });
+    }
+});
