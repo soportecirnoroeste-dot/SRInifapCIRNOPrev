@@ -2,8 +2,6 @@
 // ambiente.js - Detección automática + respaldo manual (PREV / PROD)
 // ============================================================================
 (function () {
-    // Puedes dejarlo en "AUTO" para que detecte el repo/URL solo,
-    // o forzar "PREV" / "PROD" si alguna vez lo necesitas.
     const MODO_AMBIENTE = "AUTO";
 
     const CONFIG_AMBIENTES = {
