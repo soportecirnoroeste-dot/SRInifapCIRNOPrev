@@ -933,3 +933,98 @@ async function guardarNuevaPassword(event) {
         }
     }
 }
+
+// ==========================================
+// CIFRADO DINÁMICO POR SESIÓN PARA RUTAS (HASH)
+// ==========================================
+window.SriRutaSegura = window.SriRutaSegura || (function () {
+    const PREFIJO = 'sri_';
+    const SAL_BASE = 'CIRNO_2026_SRI_SEGURIDAD';
+    const CLAVE_NONCE = 'sri_route_nonce';
+
+    function obtenerSemillaSesion() {
+        try {
+            let nonce = sessionStorage.getItem(CLAVE_NONCE);
+            if (!nonce) {
+                const rand = Math.random().toString(36).slice(2, 10);
+                nonce = `${Date.now().toString(36)}_${rand}`;
+                sessionStorage.setItem(CLAVE_NONCE, nonce);
+            }
+            return `${SAL_BASE}:${nonce}`;
+        } catch (e) {
+            return SAL_BASE;
+        }
+    }
+
+    function obtenerLlaveBytes(semilla) {
+        const raw = new TextEncoder().encode(semilla);
+        const key = new Uint8Array(32);
+        for (let i = 0; i < 32; i++) {
+            key[i] = raw[i % raw.length] ^ ((i * 31 + 17) & 0xff);
+        }
+        return key;
+    }
+
+    return {
+        cifrar(claveDep, subId = '') {
+            const dep = String(claveDep || '').trim();
+            const sub = subId ? String(subId).trim() : '';
+            const payload = sub ? `${dep}:${sub}` : `${dep}`;
+
+            const s1 = Math.floor(Math.random() * 255) + 1;
+            const s2 = Math.floor(Math.random() * 255) + 1;
+
+            const datos = new TextEncoder().encode(payload);
+            const key = obtenerLlaveBytes(obtenerSemillaSesion());
+
+            const out = new Uint8Array(datos.length + 2);
+            out[0] = s1;
+            out[1] = s2;
+
+            for (let i = 0; i < datos.length; i++) {
+                const mascara = key[i % key.length] ^ ((s1 + i * 13) & 0xff) ^ ((s2 * 7) & 0xff);
+                out[i + 2] = datos[i] ^ mascara;
+            }
+
+            let bin = '';
+            out.forEach(b => { bin += String.fromCharCode(b); });
+            const b64Url = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            return `${PREFIJO}${b64Url}`;
+        },
+
+        descifrar(tokenHash) {
+            try {
+                const limpio = String(tokenHash || '').replace(/^#\/?/, '').trim();
+                if (!limpio.startsWith(PREFIJO)) return null;
+
+                let b64 = limpio.slice(PREFIJO.length).replace(/-/g, '+').replace(/_/g, '/');
+                while (b64.length % 4) b64 += '=';
+
+                const bin = atob(b64);
+                const raw = Uint8Array.from(bin, c => c.charCodeAt(0));
+                if (raw.length < 3) return null;
+
+                const s1 = raw[0];
+                const s2 = raw[1];
+                const key = obtenerLlaveBytes(obtenerSemillaSesion());
+
+                const orig = new Uint8Array(raw.length - 2);
+                for (let i = 0; i < orig.length; i++) {
+                    const mascara = key[i % key.length] ^ ((s1 + i * 13) & 0xff) ^ ((s2 * 7) & 0xff);
+                    orig[i] = raw[i + 2] ^ mascara;
+                }
+
+                const texto = new TextDecoder().decode(orig);
+                const [claveDep, subId] = texto.split(':');
+                if (!claveDep) return null;
+
+                return {
+                    claveDep: String(claveDep).trim(),
+                    seccion: subId ? String(subId).trim() : ''
+                };
+            } catch (e) {
+                return null;
+            }
+        }
+    };
+})();
