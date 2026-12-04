@@ -288,11 +288,6 @@ var AuthModule = {
     }
 };
 
-function cerrarAvisoSistema() {
-    const modal = document.getElementById('modal-aviso-sistema');
-    if (modal) modal.style.display = 'none';
-}
-
 window.AuthModule = AuthModule;
 
 document.addEventListener("DOMContentLoaded", () => {
