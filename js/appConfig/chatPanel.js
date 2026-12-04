@@ -1,36 +1,10 @@
 // ========================================================
-// CENTRO DE COMUNICACIÓN, BURBUJAS DE CHAT Y ASISTENTE
-// ========================================================
-function engancharLogoutPresencia_() {
-    const originalLogout = window.logout;
-    if (typeof originalLogout !== 'function' || originalLogout.__sriChatHooked) return;
-
-    const wrapperLogout = function (...args) {
-        const payload = obtenerPayloadSesion_();
-        try { sessionStorage.removeItem(STORAGE_CHATS_ABIERTOS); } catch (e) { }
-
-        if (payload.usuario && typeof window.callAppsScript === 'function') {
-            Promise.race([
-                window.callAppsScript('cerrarSesionChatSQL', payload),
-                new Promise(resolve => setTimeout(resolve, 1200))
-            ])
-                .catch(() => { })
-                .finally(() => originalLogout.apply(this, args));
-            return;
-        }
-
-        return originalLogout.apply(this, args);
-    };
-
-    wrapperLogout.__sriChatHooked = true;
-    window.logout = wrapperLogout;
-}
-
-// ========================================================
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
     const POLL_INTERVAL_MS = 10000;
+    const PROTECCION_ESTADO_MS = 3500;
+    const LOGOUT_TIMEOUT_MS = 1400;
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
     const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
 
@@ -47,6 +21,7 @@ function engancharLogoutPresencia_() {
         hintAsistenteVisible: true,
         miEstado: 'DISPONIBLE',
         miDetalle: '',
+        ultimoCambioLocalTs: 0,
         estadoPendienteCola: null,
         contactos: [],
         conectados: [],
@@ -317,7 +292,7 @@ function engancharLogoutPresencia_() {
         toast.className = 'pointer-events-auto bg-white border-l-4 border-[#249444] rounded-xl shadow-xl p-3.5 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
         toast.innerHTML = `
             <div class="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5">
-                ${iconoGranitoAnimado_(22)}
+                ${iconoSemillaFlotante_(24)}
             </div>
             <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo)}</p>
@@ -360,7 +335,7 @@ function engancharLogoutPresencia_() {
                     <button type="button" data-modal-noti-canal="${escapHtml_(n.canal)}" data-modal-noti-emisor="${escapHtml_(n.empEmisor)}"
                         class="w-full text-left p-3 rounded-xl border transition-all hover:border-[#249444] cursor-pointer ${clase}">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(n.nombreEmisor || (esIA ? 'Granito INIFAP' : 'Mensaje interno'))}</span>
+                            <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(n.nombreEmisor || (esIA ? 'Asistente INIFAP' : 'Mensaje interno'))}</span>
                             <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(formatearHoraCorta_(n.fecha))}</span>
                         </div>
                         <p class="text-xs text-stone-700 mt-1 line-clamp-2">${escapHtml_(n.texto)}</p>
@@ -507,7 +482,7 @@ function engancharLogoutPresencia_() {
         hint.classList.toggle('flex', mostrar);
     }
 
-    function programarOcultadoHint_(ms = 8000) {
+    function programarOcultadoHint_(ms = 7500) {
         if (estado.hintTimer) clearTimeout(estado.hintTimer);
         estado.hintTimer = setTimeout(() => {
             estado.hintAsistenteVisible = false;
@@ -554,7 +529,7 @@ function engancharLogoutPresencia_() {
             actualizarHintAsistente_();
         });
 
-        programarOcultadoHint_(8000);
+        programarOcultadoHint_(7500);
     }
 
     function establecerEstadoBotonActualizar_(modo) {
@@ -582,7 +557,7 @@ function engancharLogoutPresencia_() {
         establecerEstadoBotonActualizar_('listo');
         setTimeout(() => {
             establecerEstadoBotonActualizar_('normal');
-        }, 1200);
+        }, 1000);
     }
 
     function mostrarIndicadorEstado_(texto, tipo = 'info') {
@@ -625,6 +600,7 @@ function engancharLogoutPresencia_() {
         const estNorm = normalizarEstadoDia_(nuevoEstado);
         const detNorm = estNorm === 'OCUPADO' ? String(detalle || '').trim().slice(0, 120) : '';
 
+        estado.ultimoCambioLocalTs = Date.now();
         estado.miEstado = estNorm;
         estado.miDetalle = detNorm;
         actualizarBarraMiEstadoVisual_();
@@ -652,6 +628,7 @@ function engancharLogoutPresencia_() {
             });
 
             if (res && res.success) {
+                estado.ultimoCambioLocalTs = Date.now();
                 estado.miEstado = normalizarEstadoDia_(res.estadoDia || estNorm);
                 estado.miDetalle = estado.miEstado === 'OCUPADO'
                     ? String(res.detalleEstado !== undefined ? res.detalleEstado : detNorm).trim()
@@ -683,7 +660,7 @@ function engancharLogoutPresencia_() {
                     btnGuardar.disabled = false;
                     btnGuardar.textContent = textoBtnOriginal;
                     btnGuardar.classList.remove('opacity-75', 'cursor-wait');
-                }, 1200);
+                }, 1000);
             }
             if (estado.estadoPendienteCola) {
                 const sig = estado.estadoPendienteCola;
@@ -801,10 +778,10 @@ function engancharLogoutPresencia_() {
                     <div class="px-4 py-3 bg-white border-b border-stone-100 flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <span class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0">
-                                ${iconoGranitoAnimado_(26)}
+                                ${iconoSemillaFlotante_(30)}
                             </span>
                             <div class="min-w-0">
-                                <p class="text-xs font-black uppercase tracking-wide text-stone-800 truncate">Granito INIFAP</p>
+                                <p class="text-xs font-black uppercase tracking-wide text-stone-800 truncate">Asistente INIFAP</p>
                                 <p class="text-[10px] text-[#249444] font-semibold truncate">Compañero de pendientes • Siempre atento</p>
                             </div>
                         </div>
@@ -816,7 +793,7 @@ function engancharLogoutPresencia_() {
 
                     <form id="form-enviar-asistente-sri" class="p-3 bg-white border-t border-stone-200 flex items-center gap-2">
                         <input id="input-texto-asistente-sri" type="text" autocomplete="off"
-                            placeholder="Escríbele a Granito una nota o pendiente..."
+                            placeholder="Escribe una nota o pendiente..."
                             class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
                         <button type="submit"
                             class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
@@ -840,18 +817,17 @@ function engancharLogoutPresencia_() {
                                 class="hidden items-center gap-2 bg-white border border-emerald-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
                                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                                 <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
-                                    ¡Hola! Soy Granito INIFAP
+                                    Asistente INIFAP aquí
                                 </button>
                                 <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
                                     class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer">&times;</button>
                             </div>
 
-                            <button id="btn-asistente-flotante" type="button" title="Granito INIFAP — Recordatorios y pendientes"
-                                class="relative w-14 h-14 rounded-full bg-white hover:bg-emerald-50/70 border-2 border-[#249444]/60 shadow-xl flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
-                                <span class="absolute inset-0 rounded-full border-2 border-[#249444]/35 animate-ping pointer-events-none" style="animation-duration: 2.8s;"></span>
-                                ${iconoGranitoAnimado_(34)}
+                            <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP"
+                                class="relative p-1 bg-transparent border-0 shadow-none hover:scale-105 transition-transform cursor-pointer flex items-center justify-center">
+                                ${iconoSemillaFlotante_(42)}
                                 <span id="badge-flotante-ia"
-                                    class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
+                                    class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
                             </button>
                         </div>
                     </div>
@@ -1322,13 +1298,15 @@ function engancharLogoutPresencia_() {
             const val = normalizarEstadoDia_(e.target.value);
             const caja = document.getElementById('caja-detalle-ocupado');
             const inp = document.getElementById('input-detalle-ocupado');
+            estado.ultimoCambioLocalTs = Date.now();
+            estado.miEstado = val;
+
             if (val === 'OCUPADO') {
                 if (caja) {
                     caja.classList.remove('hidden');
                     caja.classList.add('flex');
                 }
-                const detActual = (inp?.value ?? estado.miDetalle ?? '').trim();
-                guardarEstadoDia_('OCUPADO', detActual);
+                mostrarIndicadorEstado_('Escribe el detalle y presiona Guardar', 'warn');
                 if (inp) inp.focus();
             } else {
                 if (caja) {
@@ -1475,7 +1453,7 @@ function engancharLogoutPresencia_() {
         if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
             cont.innerHTML = `
                 <div class="bg-emerald-50/80 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
-                    ¡Hola! Soy <strong>Granito INIFAP</strong>. Aquí te echo ojo con tus pendientes y anoto lo que me digas.
+                    ¡Hola! Soy tu <strong>Asistente INIFAP</strong>. Aquí te echo ojo con tus pendientes y anoto lo que me digas.
                     ${resumenPendientes}
                 </div>
             `;
@@ -1518,10 +1496,10 @@ function engancharLogoutPresencia_() {
                 renderizarAsistenteFlotante_();
                 await sincronizarTodo_(false);
             } else {
-                mostrarToastNotificacion_('Granito INIFAP', res?.message || 'No se pudo enviar tu nota.');
+                mostrarToastNotificacion_('Asistente INIFAP', res?.message || 'No se pudo enviar tu nota.');
             }
         } catch (e) {
-            mostrarToastNotificacion_('Granito INIFAP', 'Error de comunicación con Granito.');
+            mostrarToastNotificacion_('Asistente INIFAP', 'Error de comunicación con el asistente.');
         } finally {
             estado.enviandoIA = false;
         }
@@ -1610,8 +1588,9 @@ function engancharLogoutPresencia_() {
             const res = await llamarAccion_('obtenerResumenChatYNotisSQL', {});
             if (!res || !res.success) return;
 
+            const proteccionCambioReciente = (Date.now() - (estado.ultimoCambioLocalTs || 0)) < PROTECCION_ESTADO_MS;
             const inputDetalleActivo = document.activeElement && document.activeElement.id === 'input-detalle-ocupado';
-            if (!estado.cambiandoEstado && !estado.estadoPendienteCola && !inputDetalleActivo) {
+            if (!estado.cambiandoEstado && !estado.estadoPendienteCola && !inputDetalleActivo && !proteccionCambioReciente) {
                 estado.miEstado = normalizarEstadoDia_(res.miEstado || 'DISPONIBLE');
                 estado.miDetalle = estado.miEstado === 'OCUPADO' ? String(res.miDetalle || '').trim() : '';
                 actualizarBarraMiEstadoVisual_();
@@ -1646,7 +1625,7 @@ function engancharLogoutPresencia_() {
             if ((Number(estado.contadores.asistente) || 0) > 0 && !estado.asistenteAbierto) {
                 estado.hintAsistenteVisible = true;
                 actualizarHintAsistente_();
-                programarOcultadoHint_(8000);
+                programarOcultadoHint_(7500);
             }
 
             const totalActual = Number(estado.contadores.notificaciones) || 0;
@@ -1700,25 +1679,21 @@ function engancharLogoutPresencia_() {
         const originalLogout = window.logout;
         if (typeof originalLogout !== 'function' || originalLogout.__sriChatHooked) return;
 
-        const wrapperLogout = async function (...args) {
+        const wrapperLogout = function (...args) {
             const payload = obtenerPayloadSesion_();
             try { sessionStorage.removeItem(STORAGE_CHATS_ABIERTOS); } catch (e) { }
 
             if (payload.usuario && typeof window.callAppsScript === 'function') {
-                try {
-                    await Promise.race([
-                        window.callAppsScript('cerrarSesionChatSQL', {
-                            empNum: payload.usuario,
-                            empAutor: payload.usuario,
-                            noEmpleadoSesion: payload.usuario,
-                            usuario: payload.usuario
-                        }),
-                        new Promise(resolve => setTimeout(resolve, 1800))
-                    ]);
-                } catch (e) { }
+                Promise.race([
+                    window.callAppsScript('cerrarSesionChatSQL', payload),
+                    new Promise(resolve => setTimeout(resolve, LOGOUT_TIMEOUT_MS))
+                ])
+                    .catch(() => { })
+                    .finally(() => originalLogout.apply(this, args));
+                return;
             }
 
-            return await originalLogout.apply(this, args);
+            return originalLogout.apply(this, args);
         };
 
         wrapperLogout.__sriChatHooked = true;
@@ -1772,7 +1747,8 @@ function engancharLogoutPresencia_() {
         abrirBurbuja: abrirBurbujaChat_,
         recordarPendiente: dispararRecordatorioGranito_,
         probarAvisoConexion: (nombre = 'Compañero de prueba') => mostrarAvisoConexionAsistente_({ empNum: '0', nombre }),
-        refrescar: refrescarManualCentro_
+        refrescar: refrescarManualCentro_,
+        sincronizar: () => sincronizarTodo_(true)
     };
 
     if (document.readyState === 'loading') {
