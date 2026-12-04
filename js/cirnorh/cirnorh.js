@@ -301,3 +301,54 @@ async function procesarCargaInicialSeccionRh(event) {
 window.addEventListener('popstate', (event) => {
     procesarCargaInicialSeccionRh(event);
 });
+
+window.cargarMenuDepartamento = function () {
+    const contenedor = obtenerContenedorRh_();
+    if (!contenedor) return;
+
+    const opciones = Array.isArray(window.cirnorhConfig?.options) ? window.cirnorhConfig.options : [];
+    const opcionesVisibles = opciones.filter(opt => puedeVerSeccionRh_(opt.id));
+
+    if (opcionesVisibles.length === 0) {
+        contenedor.innerHTML = '<p class="text-xs text-stone-400 text-center py-8">No hay submódulos disponibles para este departamento.</p>';
+        return;
+    }
+
+    const tarjetasHtml = opcionesVisibles.map(opt => `
+        <button type="button" onclick="manejarAccionSeccion_cirnorh('${opt.id}')"
+            class="area-btn border-stone-200 flex flex-col items-center justify-center p-6 rounded-xl border hover:border-[#249444] hover:bg-emerald-50/50 transition-all text-center cursor-pointer group shadow-sm bg-white">
+            <div class="w-12 h-12 rounded-xl bg-emerald-50 text-[#249444] flex items-center justify-center group-hover:bg-[#249444] group-hover:text-white transition-all mb-3 shadow-inner [&>svg]:w-6 [&>svg]:h-6">
+                ${opt.icon || ''}
+            </div>
+            <span class="uppercase text-xs font-bold text-stone-700 group-hover:text-[#249444] tracking-wide">${opt.title}</span>
+        </button>
+    `).join('');
+
+    contenedor.innerHTML = `
+        <section class="bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 mb-8 animate-fade-in">
+            <div class="mb-6 pb-4 border-b border-stone-100">
+                <h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">RECURSOS HUMANOS</h3>
+                <p class="text-xs text-stone-500 mt-0.5">${window.cirnorhConfig.subtitle || ''}</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                ${tarjetasHtml}
+            </div>
+        </section>
+    `;
+};
+
+window.restaurarMenuDepto = function () {
+    window.cargarMenuDepartamento();
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(window.location.search);
+    const depto = (params.get('depto') || sessionStorage.getItem('depto_activo') || '').toLowerCase();
+    if (window.location.pathname.includes('main.html') && depto === 'cirnorh') {
+        setTimeout(() => {
+            if (typeof procesarCargaInicialSeccionRh === 'function') {
+                procesarCargaInicialSeccionRh({ state: null });
+            }
+        }, 120);
+    }
+});
