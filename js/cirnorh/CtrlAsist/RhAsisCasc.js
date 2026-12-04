@@ -3,6 +3,7 @@
     let _camposCargadosEnSesion = false;
     let _permisoActualCache = null;
     let _centroRestringidoActual = "";
+    let _cacheBiometricoPorClave = {};
 
     document.addEventListener("DOMContentLoaded", function () {
         if (document.getElementById('selectCentroCargaAdmin') && typeof RhAsisCasc.cargarCamposPorRegional === "function") {
@@ -17,6 +18,12 @@
         const emp = RhAsisCasc.obtenerNumEmpleadoLogueado() || 'anon';
         const reg = RhAsisCasc.obtenerRegionUsuarioLogueado() || 'sinreg';
         return `${emp}_${reg}`;
+    }
+
+    function obtenerLlaveCacheBiometrico_(nivel, centroUsuario) {
+        const base = obtenerClaveCacheAsis_();
+        const restriccion = (nivel < 3 && centroUsuario) ? RhAsisCasc.normalizarIdCentro(centroUsuario) : 'todos';
+        return `${base}_niv${nivel}_cen${restriccion}`;
     }
 
     window.RhAsisCasc = {
@@ -458,9 +465,12 @@
                 </div>
             `;
 
-            RhAsisCasc.registrosBiometrico = [];
+            const llaveCache = obtenerLlaveCacheBiometrico_(permisoUsuario, centroUsuario);
+            const tieneCache = Array.isArray(_cacheBiometricoPorClave[llaveCache]) && _cacheBiometricoPorClave[llaveCache].length > 0;
 
-            const promesas = [RhAsisCasc.cargarDatosDesdeSheets()];
+            RhAsisCasc.registrosBiometrico = tieneCache ? _cacheBiometricoPorClave[llaveCache] : [];
+
+            const promesas = [RhAsisCasc.cargarDatosDesdeSheets(!tieneCache)];
             if (puedeElegirCentro) {
                 promesas.push(RhAsisCasc.cargarCamposPorRegional());
             }
@@ -645,8 +655,9 @@
                         });
 
                         if (resultado && resultado.success) {
+                            _cacheBiometricoPorClave = {};
                             mostrarAlertaSistema(`✅ ¡Se guardaron ${rowsParaSql.length} registros exitosamente para el centro ${claveCentroSeleccionado}!`);
-                            await RhAsisCasc.cargarDatosDesdeSheets();
+                            await RhAsisCasc.cargarDatosDesdeSheets(true);
                         } else {
                             mostrarAlertaSistema("⚠️ Aviso al guardar: " + (resultado ? resultado.message : "Desconocido"));
                         }
@@ -666,17 +677,24 @@
             }
         },
 
-        cargarDatosDesdeSheets: async function () {
+        cargarDatosDesdeSheets: async function (forzarRecarga = false) {
             try {
-                const apiCall = window.callAppsScript || window.FetchAPI;
-                if (!apiCall) return;
-
                 const numEmpSesion = RhAsisCasc.obtenerNumEmpleadoLogueado();
                 const datosPermiso = _permisoActualCache !== null
                     ? { permiso: _permisoActualCache }
                     : await RhAsisCasc.obtenerPermisoUsuarioDinamico();
                 const nivel = parseInt(datosPermiso.permiso, 10) || 0;
                 const centroUsuario = RhAsisCasc.obtenerCentroUsuarioLogueado();
+                const llaveCache = obtenerLlaveCacheBiometrico_(nivel, centroUsuario);
+
+                if (!forzarRecarga && Array.isArray(_cacheBiometricoPorClave[llaveCache]) && _cacheBiometricoPorClave[llaveCache].length > 0) {
+                    RhAsisCasc.registrosBiometrico = _cacheBiometricoPorClave[llaveCache];
+                    RhAsisCasc.aplicarFiltrosCombinados();
+                    return;
+                }
+
+                const apiCall = window.callAppsScript || window.FetchAPI;
+                if (!apiCall) return;
 
                 const payload = {
                     nivel: nivel,
@@ -699,6 +717,7 @@
                     }
                 }
 
+                _cacheBiometricoPorClave[llaveCache] = listaRegistros;
                 RhAsisCasc.registrosBiometrico = listaRegistros;
                 RhAsisCasc.aplicarFiltrosCombinados();
 
