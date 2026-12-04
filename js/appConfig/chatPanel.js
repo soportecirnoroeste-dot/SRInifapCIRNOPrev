@@ -1,14 +1,40 @@
 // ========================================================
 // CENTRO DE COMUNICACIÓN, BURBUJAS DE CHAT Y ASISTENTE
 // ========================================================
+function engancharLogoutPresencia_() {
+    const originalLogout = window.logout;
+    if (typeof originalLogout !== 'function' || originalLogout.__sriChatHooked) return;
+
+    const wrapperLogout = function (...args) {
+        const payload = obtenerPayloadSesion_();
+        try { sessionStorage.removeItem(STORAGE_CHATS_ABIERTOS); } catch (e) { }
+
+        if (payload.usuario && typeof window.callAppsScript === 'function') {
+            Promise.race([
+                window.callAppsScript('cerrarSesionChatSQL', payload),
+                new Promise(resolve => setTimeout(resolve, 1200))
+            ])
+                .catch(() => { })
+                .finally(() => originalLogout.apply(this, args));
+            return;
+        }
+
+        return originalLogout.apply(this, args);
+    };
+
+    wrapperLogout.__sriChatHooked = true;
+    window.logout = wrapperLogout;
+}
+
+
 (function () {
     const POLL_INTERVAL_MS = 10000;
     const SEMILLA_ICON_SRC = './favicon.ico';
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
 
     const ESTADOS_DIA = {
-        DISPONIBLE:    { label: 'Disponible',    dotClass: 'bg-emerald-500' },
-        OCUPADO:       { label: 'Ocupado',       dotClass: 'bg-amber-400' },
+        DISPONIBLE: { label: 'Disponible', dotClass: 'bg-emerald-500' },
+        OCUPADO: { label: 'Ocupado', dotClass: 'bg-amber-400' },
         NO_DISPONIBLE: { label: 'No disponible', dotClass: 'bg-rose-500' }
     };
 
