@@ -3,6 +3,27 @@
 // ========================================================
 const CLAVE_PERMISOS_SESION = 'sri_permisos_usuario';
 
+async function registrarPresenciaLoginChat_(noEmp, regId) {
+    const empLimpio = String(noEmp || '').trim();
+    const regLimpio = String(regId || '').trim();
+    if (!empLimpio || typeof window.callAppsScript !== 'function') return;
+
+    try {
+        await Promise.race([
+            window.callAppsScript('registrarInicioSesionChatSQL', {
+                empNum: empLimpio,
+                regId: regLimpio ? (parseInt(regLimpio, 10) || 0) : 0,
+                empAutor: empLimpio,
+                noEmpleadoSesion: empLimpio,
+                usuario: empLimpio
+            }),
+            new Promise(resolve => setTimeout(resolve, 900))
+        ]);
+    } catch (e) {
+        // No bloquear el acceso si tarda o falla la presencia
+    }
+}
+
 function extraerMapaPermisos(fuente) {
     if (!fuente || typeof fuente !== 'object' || Array.isArray(fuente)) return null;
     if (fuente.success === false) return null;
@@ -264,6 +285,7 @@ var AuthModule = {
                     guardarPermisosEnSesion(mapaPermisos);
                 }
 
+                await registrarPresenciaLoginChat_(noEmp, regId);
                 window.location.href = "./index.html";
             } else {
                 var msg = res && res.message ? res.message : "Número de empleado o contraseña incorrectos.";
@@ -351,5 +373,6 @@ async function procesarAccesoExitoso(respuestaServidor) {
     ]);
 
     guardarPermisosEnSesion(mapaPermisos);
+    await registrarPresenciaLoginChat_(noEmp, regId);
     window.location.href = "main.html";
 }
