@@ -2,11 +2,14 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 15000;
+    const POLL_INTERVAL_MS = 10000;
     const PROTECCION_ESTADO_MS = 3500;
+    const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
     const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
+    const STORAGE_RESUMEN_PREFIX = 'sri_resumen_chat_v1_';
+    const FLAG_PRESENCIA_DIRTY = 'sri_presencia_dirty_v1';
 
     const ESTADOS_DIA = {
         DISPONIBLE: {
@@ -75,7 +78,9 @@
         mensajesChat: [],
         ultimoTotalNotis: null,
         idsActivosPrevios: null,
+        firmaCentroPrevio: '',
         ultimoEmpIngresoRegistrado: '',
+        ultimoFlagPresenciaVisto: '',
         cargando: false,
         enviandoChat: false,
         enviandoBurbuja: false,
@@ -135,6 +140,54 @@
     function obtenerPayloadSesion_() {
         const empLimpio = obtenerIdUsuarioActual_();
         return empLimpio ? { empAutor: empLimpio, noEmpleadoSesion: empLimpio, usuario: empLimpio } : {};
+    }
+
+    function marcarPresenciaSucia_() {
+        try {
+            const marca = String(Date.now());
+            estado.ultimoFlagPresenciaVisto = marca;
+            localStorage.setItem(FLAG_PRESENCIA_DIRTY, marca);
+        } catch (e) { }
+    }
+
+    function guardarResumenCache_(res) {
+        try {
+            const emp = obtenerIdUsuarioActual_();
+            if (!emp || !res) return;
+            sessionStorage.setItem(STORAGE_RESUMEN_PREFIX + emp, JSON.stringify({
+                ts: Date.now(),
+                miEstado: res.miEstado,
+                miDetalle: res.miDetalle,
+                contactos: res.contactos || [],
+                conectados: res.conectados || [],
+                noConectados: res.noConectados || [],
+                notificaciones: res.notificaciones || [],
+                contadores: res.contadores || { chat: 0, asistente: 0, notificaciones: 0 }
+            }));
+        } catch (e) { }
+    }
+
+    function cargarResumenCache_() {
+        try {
+            const emp = obtenerIdUsuarioActual_();
+            if (!emp) return false;
+            const raw = sessionStorage.getItem(STORAGE_RESUMEN_PREFIX + emp);
+            if (!raw) return false;
+            const cache = JSON.parse(raw);
+            if (!cache || (Date.now() - (cache.ts || 0)) > CACHE_RESUMEN_TTL_MS) return false;
+
+            estado.miEstado = normalizarEstadoDia_(cache.miEstado || 'DISPONIBLE');
+            estado.miDetalle = estado.miEstado === 'OCUPADO' ? String(cache.miDetalle || '').trim() : '';
+            estado.contactos = Array.isArray(cache.contactos) ? cache.contactos.map(normalizarContacto_) : [];
+            estado.conectados = Array.isArray(cache.conectados) ? cache.conectados.map(normalizarContacto_) : [];
+            estado.noConectados = Array.isArray(cache.noConectados) ? cache.noConectados.map(normalizarContacto_) : [];
+            estado.notificaciones = Array.isArray(cache.notificaciones) ? cache.notificaciones : [];
+            estado.contadores = cache.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
+            estado.idsActivosPrevios = estado.conectados.map(c => String(c.empNum)).sort().join(',');
+            return true;
+        } catch (e) {
+            return false;
+        }
     }
 
     function clavePendientesUsuario_() {
@@ -575,6 +628,7 @@
                 try {
                     sessionStorage.setItem(claveSession, '1');
                 } catch (e) { }
+                marcarPresenciaSucia_();
                 await sincronizarTodo_(false);
             }
         } catch (e) { }
@@ -586,8 +640,10 @@
             if (!payload.usuario) return;
             try {
                 sessionStorage.removeItem(`sri_ingreso_registrado_${payload.usuario}`);
+                sessionStorage.removeItem(STORAGE_RESUMEN_PREFIX + payload.usuario);
             } catch (e) { }
             estado.ultimoEmpIngresoRegistrado = '';
+            marcarPresenciaSucia_();
             const res = await llamarAccion_('cerrarSesionChatSQL', payload);
             if (res && res.success) {
                 await sincronizarTodo_(false);
@@ -704,6 +760,7 @@
 
     async function refrescarManualCentro_() {
         establecerEstadoBotonActualizar_('cargando');
+        estado.firmaCentroPrevio = '';
         await sincronizarTodo_(false);
         establecerEstadoBotonActualizar_('listo');
         setTimeout(() => {
@@ -823,6 +880,8 @@
                         : `Guardado: ${infoEstado_(estado.miEstado).label}`,
                     'ok'
                 );
+                marcarPresenciaSucia_();
+                estado.firmaCentroPrevio = '';
                 await sincronizarTodo_(false);
             } else {
                 const msg = res?.message || 'Sin respuesta válida al cambiar estado.';
@@ -1626,14 +1685,6 @@
         }
     }
 
-    async function cargarConversacionHumana_(empDestino) {
-        const res = await llamarAccion_('obtenerConversacionChatSQL', {
-            canal: 'HUMANO',
-            empDestino: empDestino
-        });
-        estado.mensajesChat = (res && res.success && Array.isArray(res.mensajes)) ? res.mensajes : [];
-    }
-
     async function cargarConversacionIA_() {
         const res = await llamarAccion_('obtenerConversacionChatSQL', {
             canal: 'IA'
@@ -1650,6 +1701,7 @@
 
     async function cambiarTabCentro(tab) {
         estado.tabActiva = tab;
+        estado.firmaCentroPrevio = '';
         renderizarCentro_();
         await sincronizarTodo_(false);
     }
@@ -1694,6 +1746,16 @@
         }
     }
 
+    function calcularFirmaCentro_() {
+        const act = (estado.conectados || [])
+            .map(c => `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${c.noLeidos || 0}:${c.ultimoMensaje || ''}`)
+            .join('|');
+        const des = (estado.noConectados || [])
+            .map(c => `${c.empNum}:${c.noLeidos || 0}:${c.ultimoMensaje || ''}`)
+            .join('|');
+        return `${estado.miEstado}::${estado.miDetalle}::${act}::${des}`;
+    }
+
     async function sincronizarTodo_(permitirToastNuevo = true) {
         if (estado.cargando) return;
         const payload = obtenerPayloadSesion_();
@@ -1703,6 +1765,8 @@
         try {
             const res = await llamarAccion_('obtenerResumenChatYNotisSQL', {});
             if (!res || !res.success) return;
+
+            guardarResumenCache_(res);
 
             const proteccionCambioReciente = (Date.now() - (estado.ultimoCambioLocalTs || 0)) < PROTECCION_ESTADO_MS;
             const inputDetalleActivo = document.activeElement && document.activeElement.id === 'input-detalle-ocupado';
@@ -1727,7 +1791,6 @@
             });
 
             const idsActivosAhora = estado.conectados.map(c => String(c.empNum)).sort().join(',');
-            const cambioActivos = (estado.idsActivosPrevios !== null && estado.idsActivosPrevios !== idsActivosAhora);
 
             if (estado.idsActivosPrevios !== null && permitirToastNuevo) {
                 const setPrevio = new Set(estado.idsActivosPrevios.split(',').filter(Boolean));
@@ -1790,8 +1853,10 @@
                 }
             }
 
-            if (estado.esIndex) {
-                if (!inputDetalleActivo && !estado.detalleEditando && (cambioActivos || estado.tabActiva === 'chat')) {
+            if (estado.esIndex && !inputDetalleActivo && !estado.detalleEditando && estado.tabActiva === 'chat') {
+                const firmaActual = calcularFirmaCentro_();
+                if (firmaActual !== estado.firmaCentroPrevio) {
+                    estado.firmaCentroPrevio = firmaActual;
                     renderizarCentro_();
                 }
             }
@@ -1806,13 +1871,18 @@
         if (window.location.pathname.toLowerCase().includes('login.html')) return;
         cargarChatsAbiertosStorage_();
         cargarPendientes_();
+        const hayCache = cargarResumenCache_();
         montarLayoutPrincipal_();
+        actualizarBadges_();
         renderizarBurbujasFlotantes_();
-        if (estado.esIndex) renderizarCentro_();
+        if (estado.esIndex) {
+            if (hayCache) estado.firmaCentroPrevio = calcularFirmaCentro_();
+            renderizarCentro_();
+        }
         renderizarAsistenteFlotante_();
-        registrarIngresoChatInmediato_(false).then(() => {
-            sincronizarTodo_(false);
-        });
+
+        sincronizarTodo_(false);
+        registrarIngresoChatInmediato_(false);
 
         setTimeout(() => dispararRecordatorioGranito_(), 3500);
 
@@ -1836,8 +1906,13 @@
             }
         });
 
+        window.addEventListener('focus', () => {
+            sincronizarTodo_(true);
+        });
+
         window.addEventListener('storage', (ev) => {
-            if (ev.key === 'sri_presencia_dirty_v1' && ev.newValue) {
+            if (ev.key === FLAG_PRESENCIA_DIRTY && ev.newValue && ev.newValue !== estado.ultimoFlagPresenciaVisto) {
+                estado.ultimoFlagPresenciaVisto = ev.newValue;
                 sincronizarTodo_(true);
             }
         });
