@@ -444,7 +444,7 @@
             </style>
             <img src="${SECRETARIA_IMG_SRC}" alt="Norman"
                 style="height:${heightPx}px;width:auto;"
-                class="max-w-none object-contain shrink-0 select-none pointer-events-none drop-shadow-xl ${animClase}">
+                class="max-w-none object-contain shrink-0 select-none pointer-events-none drop-shadow-xl border-0 outline-none ${animClase}">
         `;
     }
 
@@ -1051,12 +1051,11 @@
             });
         }
 
-        if (estado.esIndex && !document.getElementById('sri-centro-comunicacion')) {
-            const mainEl = document.querySelector('main');
+        const mainEl = document.querySelector('main');
         if (mainEl && !document.getElementById('sri-centro-comunicacion')) {
             const panelPrincipal = mainEl.querySelector('section.bg-white');
 
-            if (panelPrincipal) {
+            if (estado.esIndex && panelPrincipal) {
                 let workspace = document.getElementById('sri-layout-workspace');
                 if (!workspace) {
                     workspace = document.createElement('div');
@@ -1076,7 +1075,7 @@
                 centroCom.innerHTML = crearSeccionCentroHtml_();
                 workspace.appendChild(centroCom);
                 enlazarEventosCentro_();
-            } else {
+            } else if (estado.esIndex) {
                 const centroCom = document.createElement('section');
                 centroCom.id = 'sri-centro-comunicacion';
                 centroCom.className = 'bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 flex flex-col min-h-[460px] transition-all mt-6';
@@ -1085,7 +1084,6 @@
                 enlazarEventosCentro_();
             }
         }
-    }
 
         if (!document.getElementById('sri-asistente-flotante-root')) {
             const rootIA = document.createElement('div');
@@ -2078,6 +2076,6 @@
         iniciar_();
     }
 })();
-```[cite: 3, 4]
+```[cite: 1, 12]
 
-Pruébalo y dime si al seleccionar un compañero abre rápido con su historial y si todo lo demás luce como esperabas.
+Con este código ya montado, ¿cómo se comporta la apertura de burbujas y la visualización del centro en pantalla?
