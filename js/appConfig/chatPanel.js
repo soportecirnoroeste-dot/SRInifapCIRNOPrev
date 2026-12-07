@@ -729,7 +729,7 @@
         }
     }
 
-    async function guardarEstadoDia_(nuevoEstado, detalle = '') {
+    async function guardarEstadoDia_(nuevoEstado, detalle = '', reintento = false) {
         const estNorm = normalizarEstadoDia_(nuevoEstado);
         const detNorm = estNorm === 'OCUPADO' ? String(detalle || '').trim().slice(0, 120) : '';
 
@@ -787,9 +787,9 @@
                 mostrarIndicadorEstado_(msg, 'error');
                 mostrarToastNotificacion_('Error de estado', msg);
             }
-        } } catch (e) {
+        } catch (e) {
             const msgErr = e?.message || 'Error de conexión al guardar estado.';
-            if (/demasiadas peticiones/i.test(msgErr) && !paramsReintento) {
+            if (/demasiadas peticiones/i.test(msgErr) && !reintento) {
                 mostrarIndicadorEstado_('SQL ocupado, reintentando...', 'warn');
                 estado.cambiandoEstado = false;
                 setTimeout(() => {
@@ -800,7 +800,18 @@
             estado.detalleEditando = true;
             mostrarIndicadorEstado_(msgErr, 'error');
             mostrarToastNotificacion_('Estado', msgErr);
-            
+        } finally {
+            estado.cambiandoEstado = false;
+            if (btnAccion) {
+                btnAccion.disabled = false;
+                btnAccion.classList.remove('opacity-75', 'cursor-wait');
+            }
+            sincronizarEstadoBotonDetalle_();
+            if (estado.estadoPendienteCola) {
+                const sig = estado.estadoPendienteCola;
+                estado.estadoPendienteCola = null;
+                guardarEstadoDia_(sig.estadoDia, sig.detalleEstado);
+            }
         }
     }
 
