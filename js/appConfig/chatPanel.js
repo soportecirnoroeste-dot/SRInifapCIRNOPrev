@@ -1463,42 +1463,62 @@
         });
     }
 
-    function renderizarFilaActivo_(c) {
-        const est = infoEstado_(c.estadoDia);
-        const estClave = normalizarEstadoDia_(c.estadoDia);
-        const detTexto = String(c.detalleEstado || '').trim();
-        const mostrarDetalle = (estClave === 'NO_DISPONIBLE' || estClave === 'OCUPADO') && Boolean(detTexto);
+    function renderizarAsistenteFlotante_() {
+        const cont = document.getElementById('sri-asistente-mensajes');
+        if (!cont) return;
 
-        const badge = c.noLeidos > 0
-            ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${c.noLeidos}</span>`
-            : '';
+        const abiertos = (estado.pendientes || []).filter(p => !p.hecho);
+        let resumenPendientes = '';
 
-        const claseDetalle = estClave === 'NO_DISPONIBLE'
-            ? 'font-mono italic text-[10.5px] font-medium text-rose-600 truncate shrink-0 max-w-[140px]'
-            : 'font-mono italic text-[10.5px] font-medium text-amber-700 truncate shrink-0 max-w-[140px]';
+        if (abiertos.length > 0) {
+            const topPendientes = abiertos
+                .slice(0, 4)
+                .map(p => `<li class="truncate">&bull; ${escapHtml_(p.texto)}</li>`)
+                .join('');
+            const extraTexto = abiertos.length > 4
+                ? `<p class="text-[10px] text-emerald-700 mt-1">...y ${abiertos.length - 4} más en tu lista.</p>`
+                : '';
 
-        const detalleEnLinea = mostrarDetalle
-            ? `<span class="${claseDetalle}" title="${escapHtml_(detTexto)}">${escapHtml_(detTexto)}</span>`
-            : '';
-
-        const preview = c.ultimoMensaje
-            ? `<p class="text-[11px] text-stone-500 truncate mt-1">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
-            : '';
-
-        return `
-            <button type="button" data-emp-chat="${escapHtml_(c.empNum)}"
-                class="w-full text-left p-3 rounded-xl bg-stone-50/70 hover:bg-emerald-50/60 border border-stone-200/80 hover:border-[#249444] transition-all flex items-center justify-between gap-3 cursor-pointer">
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <span class="w-2.5 h-2.5 rounded-full shrink-0 ${est.dotClass}" title="${escapHtml_(est.label)}"></span>
-                        <span class="text-xs font-bold text-stone-800 truncate">${escapHtml_(c.nombre)}</span>
-                        ${detalleEnLinea}
-                    </div>
-                    ${preview}
+            resumenPendientes = `
+                <div class="mt-2.5 pt-2.5 border-t border-emerald-200/80 text-[11px] text-emerald-950">
+                    <p class="font-bold mb-1">Tienes ${abiertos.length} pendiente${abiertos.length > 1 ? 's' : ''} abierto${abiertos.length > 1 ? 's' : ''}:</p>
+                    <ul class="space-y-0.5 font-medium">${topPendientes}</ul>
+                    ${extraTexto}
                 </div>
-                ${badge ? `<div class="shrink-0">${badge}</div>` : ''}
-            </button>
-        `;
+            `;
+        } else {
+            resumenPendientes = `
+                <div class="mt-2.5 pt-2.5 border-t border-emerald-200/80 text-[11px] font-semibold text-emerald-800">
+                    No tienes pendientes abiertos por ahora. Dicta uno aquí abajo cuando gustes.
+                </div>
+            `;
+        }
+
+        if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
+            cont.innerHTML = `
+                <div class="bg-emerald-50/85 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
+                    ¡Hola, Elena! Soy <strong>Norman</strong>, tu asistente. Aquí te llevo el pulso de tus pendientes y guardo las notas que me escribas.
+                    ${resumenPendientes}
+                </div>
+            `;
+            return;
+        }
+
+        cont.innerHTML = estado.mensajesIA.map(m => {
+            const claseBurbuja = m.esMio
+                ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
+                : 'mr-auto bg-emerald-50/95 border border-emerald-200/80 text-stone-800 rounded-2xl rounded-bl-xs';
+            const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
+
+            return `
+                <div class="max-w-[90%] px-3.5 py-2.5 shadow-2xs ${claseBurbuja}">
+                    <p class="text-xs leading-relaxed whitespace-pre-wrap break-words">${escapHtml_(m.texto)}</p>
+                    <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
+                </div>
+            `;
+        }).join('');
+
+        cont.scrollTop = cont.scrollHeight;
     }
 
     function renderizarFilaDesconectado_(c) {
@@ -1830,6 +1850,11 @@
             estado.notificaciones = Array.isArray(res.notificaciones) ? res.notificaciones : [];
             estado.contadores = res.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
 
+            if (estado.asistenteAbierto && (Number(estado.contadores.asistente) || 0) > 0) {
+                await cargarConversacionIA_();
+                renderizarAsistenteFlotante_();
+            }
+            
             sincronizarDatosBurbujasDesdeContactos_();
 
             estado.contactos.forEach(c => {
