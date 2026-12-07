@@ -65,6 +65,19 @@
         return ESTADOS_DIA[k] ? k : 'DISPONIBLE';
     }
 
+    function normalizarContacto_(c) {
+        const item = c || {};
+        const estRaw = item.estadoDia ?? item.ESTADO_DIA ?? item.estado_dia ?? 'DISPONIBLE';
+        const detRaw = item.detalleEstado ?? item.DETALLE_ESTADO ?? item.detalle_estado ?? '';
+        const estNorm = normalizarEstadoDia_(estRaw);
+        return {
+            ...item,
+            empNum: String(item.empNum ?? item.EMP_NUM ?? item.emp_num ?? '').trim(),
+            estadoDia: estNorm,
+            detalleEstado: estNorm === 'OCUPADO' ? String(detRaw || '').trim() : ''
+        };
+    }
+
     function obtenerIniciales_(nombre, empNum) {
         const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
         if (!limpio) return String(empNum || 'CH').slice(0, 2).toUpperCase();
@@ -246,27 +259,27 @@
         });
     }
 
-function iconoSemillaFlotante_(heightPx = 200, alerta = false) {
+    function iconoSemillaFlotante_(heightPx = 200, alerta = false) {
         const animClase = alerta ? 'sri-secre-alerta' : 'sri-secre-flotar';
         return `
             <style>
                 @keyframes sriSecreFlotar {
                     0%, 100% { transform: translateY(0px) rotate(0deg) scale(1); }
-                    25% { transform: translateY(-4px) rotate(-1.6deg) scale(1.015); }
-                    50% { transform: translateY(-8px) rotate(0.8deg) scale(1.03); }
-                    75% { transform: translateY(-3px) rotate(1.8deg) scale(1.01); }
+                    25% { transform: translateY(-5px) rotate(-1.5deg) scale(1.015); }
+                    50% { transform: translateY(-9px) rotate(0.8deg) scale(1.025); }
+                    75% { transform: translateY(-4px) rotate(1.6deg) scale(1.01); }
                 }
                 @keyframes sriSecreSaludo {
-                    0%, 100% { transform: translateY(-4px) rotate(0deg) scale(1.05); }
-                    30% { transform: translateY(-8px) rotate(-5deg) scale(1.08); }
-                    65% { transform: translateY(-6px) rotate(5deg) scale(1.08); }
+                    0%, 100% { transform: translateY(-5px) rotate(0deg) scale(1.04); }
+                    30% { transform: translateY(-9px) rotate(-4deg) scale(1.06); }
+                    65% { transform: translateY(-7px) rotate(4deg) scale(1.06); }
                 }
                 @keyframes sriSecreAlerta {
                     0%, 100% { transform: translateY(0px) scale(1) rotate(0deg); }
-                    20% { transform: translateY(-10px) scale(1.09) rotate(-4deg); }
-                    40% { transform: translateY(-3px) scale(1.05) rotate(4deg); }
-                    60% { transform: translateY(-9px) scale(1.08) rotate(-3deg); }
-                    80% { transform: translateY(-2px) scale(1.04) rotate(2deg); }
+                    20% { transform: translateY(-11px) scale(1.07) rotate(-3.5deg); }
+                    40% { transform: translateY(-3px) scale(1.04) rotate(3.5deg); }
+                    60% { transform: translateY(-10px) scale(1.06) rotate(-2.5deg); }
+                    80% { transform: translateY(-2px) scale(1.03) rotate(2deg); }
                 }
                 .sri-secre-flotar {
                     transform-origin: bottom center;
@@ -282,17 +295,15 @@ function iconoSemillaFlotante_(heightPx = 200, alerta = false) {
             </style>
             <img src="${SECRETARIA_IMG_SRC}" alt="Asistente INIFAP"
                 style="height:${heightPx}px;width:auto;"
-                class="max-w-none object-contain shrink-0 select-none pointer-events-none drop-shadow-lg ${animClase}">
+                class="max-w-none object-contain shrink-0 select-none pointer-events-none drop-shadow-xl ${animClase}">
         `;
     }
 
     function establecerAlertaSecretaria_(activa) {
-        const btn = document.getElementById('btn-asistente-flotante');
-        if (!btn) return;
-        const badge = btn.querySelector('#badge-flotante-ia');
-        const badgeHtml = badge ? badge.outerHTML : '';
-        btn.innerHTML = `${iconoSemillaFlotante_(104, Boolean(activa))}${badgeHtml}`;
-        actualizarBadges_();
+        const img = document.querySelector('#btn-asistente-flotante img');
+        if (!img) return;
+        img.classList.toggle('sri-secre-alerta', Boolean(activa));
+        img.classList.toggle('sri-secre-flotar', !activa);
     }
 
     function svgCampana_(size = 16) {
@@ -1640,9 +1651,9 @@ function iconoSemillaFlotante_(heightPx = 200, alerta = false) {
                 actualizarBarraMiEstadoVisual_();
             }
 
-            estado.contactos = Array.isArray(res.contactos) ? res.contactos : [];
-            estado.conectados = Array.isArray(res.conectados) ? res.conectados : [];
-            estado.noConectados = Array.isArray(res.noConectados) ? res.noConectados : [];
+            estado.contactos = Array.isArray(res.contactos) ? res.contactos.map(normalizarContacto_) : [];
+            estado.conectados = Array.isArray(res.conectados) ? res.conectados.map(normalizarContacto_) : [];
+            estado.noConectados = Array.isArray(res.noConectados) ? res.noConectados.map(normalizarContacto_) : [];
             estado.notificaciones = Array.isArray(res.notificaciones) ? res.notificaciones : [];
             estado.contadores = res.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
 
