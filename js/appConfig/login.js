@@ -2,11 +2,26 @@
 // MÓDULO DE AUTENTICACIÓN - SISTEMA INIFAP
 // ========================================================
 const CLAVE_PERMISOS_SESION = 'sri_permisos_usuario';
+const FLAG_PRESENCIA_DIRTY = 'sri_presencia_dirty_v1';
+
+function marcarPresenciaDirtyLogin_() {
+    try {
+        localStorage.setItem(FLAG_PRESENCIA_DIRTY, String(Date.now()));
+    } catch (e) { }
+}
 
 async function registrarPresenciaLoginChat_(noEmp, regId) {
     const empLimpio = String(noEmp || '').trim();
     const regLimpio = String(regId || '').trim();
-    if (!empLimpio || typeof window.callAppsScript !== 'function') return;
+    if (!empLimpio) return;
+
+    try {
+        sessionStorage.removeItem(`sri_ingreso_registrado_${empLimpio}`);
+    } catch (e) { }
+
+    marcarPresenciaDirtyLogin_();
+
+    if (typeof window.callAppsScript !== 'function') return;
 
     try {
         await Promise.race([
@@ -17,8 +32,9 @@ async function registrarPresenciaLoginChat_(noEmp, regId) {
                 noEmpleadoSesion: empLimpio,
                 usuario: empLimpio
             }),
-            new Promise(resolve => setTimeout(resolve, 900))
+            new Promise(resolve => setTimeout(resolve, 1500))
         ]);
+        marcarPresenciaDirtyLogin_();
     } catch (e) {
         // No bloquear el acceso si tarda o falla la presencia
     }
@@ -191,6 +207,78 @@ async function obtenerPermisosPostLogin(respuestaLogin, identificadorUsuario, no
     return {};
 }
 
+async function registrarSalidaChat_(noEmp, regId) {
+    const empLimpio = String(noEmp || '').trim();
+    const regLimpio = String(regId || '').trim();
+    if (!empLimpio) return;
+
+    try {
+        sessionStorage.removeItem(`sri_ingreso_registrado_${empLimpio}`);
+    } catch (e) { }
+
+    marcarPresenciaDirtyLogin_();
+
+    if (typeof window.callAppsScript !== 'function') return;
+
+    try {
+        await Promise.race([
+            window.callAppsScript('cerrarSesionChatSQL', {
+                empNum: empLimpio,
+                regId: regLimpio ? (parseInt(regLimpio, 10) || 0) : 0,
+                empAutor: empLimpio,
+                noEmpleadoSesion: empLimpio,
+                usuario: empLimpio
+            }),
+            new Promise(resolve => setTimeout(resolve, 2500))
+        ]);
+        marcarPresenciaDirtyLogin_();
+    } catch (e) {
+        // No bloquear el cierre de sesión si falla la red
+    }
+}
+
+async function logout() {
+    const empActual = String(
+        sessionStorage.getItem('session_noEmp') ||
+        localStorage.getItem('session_noEmp') ||
+        localStorage.getItem('usuario_sesion') ||
+        ''
+    ).trim();
+
+    const regActual = String(
+        sessionStorage.getItem('session_regId') ||
+        localStorage.getItem('session_regId') ||
+        ''
+    ).trim();
+
+    try { sessionStorage.removeItem('sri_chats_abiertos_v1'); } catch (e) { }
+
+    await registrarSalidaChat_(empActual, regActual);
+
+    if (window.SriComunicacionPanel && typeof window.SriComunicacionPanel.sincronizar === 'function') {
+        try {
+            await Promise.race([
+                window.SriComunicacionPanel.sincronizar(),
+                new Promise(resolve => setTimeout(resolve, 1000))
+            ]);
+        } catch (e) { }
+    }
+
+    localStorage.removeItem('usuario_sesion');
+    localStorage.removeItem('session_userName');
+    localStorage.removeItem('session_noEmp');
+    localStorage.removeItem('session_regId');
+    localStorage.removeItem('session_area');
+    localStorage.removeItem('isLoggedIn');
+    localStorage.removeItem('usuarioActivo');
+    sessionStorage.removeItem('session_noEmp');
+    sessionStorage.removeItem('session_regId');
+    sessionStorage.removeItem('usuarioActivo');
+    limpiarPermisosEnSesion();
+    limpiarCacheSistemaAnterior();
+    window.location.href = 'login.html';
+}
+
 var AuthModule = {
 
     togglePasswordVisibility: function () {
@@ -307,10 +395,13 @@ var AuthModule = {
         boton.style.opacity = "1";
         boton.style.cursor = "pointer";
         boton.innerHTML = textoOriginal;
-    }
+    },
+
+    logout: logout
 };
 
 window.AuthModule = AuthModule;
+window.logout = logout;
 
 document.addEventListener("DOMContentLoaded", () => {
     var passInput = document.getElementById('login-pass');
@@ -327,65 +418,6 @@ document.addEventListener("DOMContentLoaded", () => {
         btnToggle.addEventListener('click', AuthModule.togglePasswordVisibility);
     }
 });
-
-async function registrarSalidaChat_(noEmp, regId) {
-    const empLimpio = String(noEmp || '').trim();
-    const regLimpio = String(regId || '').trim();
-    if (!empLimpio || typeof window.callAppsScript !== 'function') return;
-
-    try {
-        await Promise.race([
-            window.callAppsScript('cerrarSesionChatSQL', {
-                empNum: empLimpio,
-                regId: regLimpio ? (parseInt(regLimpio, 10) || 0) : 0,
-                empAutor: empLimpio,
-                noEmpleadoSesion: empLimpio,
-                usuario: empLimpio
-            }),
-            new Promise(resolve => setTimeout(resolve, 2000))
-        ]);
-    } catch (e) {
-        // No bloquear el cierre de sesión si falla la red
-    }
-}
-
-async function logout() {
-    const empActual = String(
-        sessionStorage.getItem('session_noEmp') ||
-        localStorage.getItem('session_noEmp') ||
-        localStorage.getItem('usuario_sesion') ||
-        ''
-    ).trim();
-
-    const regActual = String(
-        sessionStorage.getItem('session_regId') ||
-        localStorage.getItem('session_regId') ||
-        ''
-    ).trim();
-
-    try { sessionStorage.removeItem('sri_chats_abiertos_v1'); } catch (e) { }
-
-    await registrarSalidaChat_(empActual, regActual);
-
-    localStorage.removeItem('usuario_sesion');
-    localStorage.removeItem('session_userName');
-    localStorage.removeItem('session_noEmp');
-    localStorage.removeItem('session_regId');
-    localStorage.removeItem('session_area');
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('usuarioActivo');
-    sessionStorage.removeItem('session_noEmp');
-    sessionStorage.removeItem('session_regId');
-    sessionStorage.removeItem('usuarioActivo');
-    limpiarPermisosEnSesion();
-    limpiarCacheSistemaAnterior();
-    window.location.href = 'login.html';
-}
-
-window.logout = logout;
-if (window.AuthModule) {
-    window.AuthModule.logout = logout;
-}
 
 async function procesarAccesoExitoso(respuestaServidor) {
     limpiarPermisosEnSesion();
