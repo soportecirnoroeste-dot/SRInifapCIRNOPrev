@@ -246,7 +246,7 @@
         });
     }
 
-function iconoSemillaFlotante_(heightPx = 104, alerta = false) {
+function iconoSemillaFlotante_(heightPx = 204, alerta = false) {
         const animClase = alerta ? 'sri-secre-alerta' : 'sri-secre-flotar';
         return `
             <style>
