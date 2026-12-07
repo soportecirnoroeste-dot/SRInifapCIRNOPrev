@@ -114,77 +114,13 @@
         const estRaw = item.estadoDia ?? item.ESTADO_DIA ?? item.estado_dia ?? 'DISPONIBLE';
         const detRaw = item.detalleEstado ?? item.DETALLE_ESTADO ?? item.detalle_estado ?? '';
         const estNorm = normalizarEstadoDia_(estRaw);
+        const detLimpio = String(detRaw || '').trim();
         return {
             ...item,
             empNum: String(item.empNum ?? item.EMP_NUM ?? item.emp_num ?? '').trim(),
             estadoDia: estNorm,
-            detalleEstado: estNorm === 'NO_DISPONIBLE' ? String(detRaw || '').trim() : ''
+            detalleEstado: detLimpio
         };
-    }
-
-    function renderizarFilaActivo_(c) {
-        const est = infoEstado_(c.estadoDia);
-        const esNoDisponibleConDetalle = normalizarEstadoDia_(c.estadoDia) === 'NO_DISPONIBLE' && Boolean(String(c.detalleEstado || '').trim());
-        const badge = c.noLeidos > 0
-            ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${c.noLeidos}</span>`
-            : '';
-
-        const detalleEnLugarDeNum = esNoDisponibleConDetalle
-            ? `<span class="text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200/80 rounded-md px-1.5 py-0.5 truncate max-w-[150px] shrink-0">${escapHtml_(c.detalleEstado)}</span>`
-            : '';
-
-        const preview = c.ultimoMensaje
-            ? `<p class="text-[11px] text-stone-500 truncate mt-1">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
-            : '';
-
-        return `
-            <button type="button" data-emp-chat="${escapHtml_(c.empNum)}"
-                class="w-full text-left p-3 rounded-xl bg-stone-50/70 hover:bg-emerald-50/60 border border-stone-200/80 hover:border-[#249444] transition-all flex items-center justify-between gap-3 cursor-pointer">
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2 min-w-0">
-                            <span class="w-2.5 h-2.5 rounded-full shrink-0 ${est.dotClass}" title="${escapHtml_(est.label)}"></span>
-                            <span class="text-xs font-bold text-stone-800 truncate">${escapHtml_(c.nombre)}</span>
-                        </div>
-                        ${detalleEnLugarDeNum}
-                    </div>
-                    ${preview}
-                </div>
-                ${badge ? `<div class="shrink-0">${badge}</div>` : ''}
-            </button>
-        `;
-    }
-
-    function renderizarFilaDesconectado_(c) {
-        const esNoDisponibleConDetalle = normalizarEstadoDia_(c.estadoDia) === 'NO_DISPONIBLE' && Boolean(String(c.detalleEstado || '').trim());
-        const badge = c.noLeidos > 0
-            ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${c.noLeidos}</span>`
-            : '';
-
-        const detalleEnLugarDeNum = esNoDisponibleConDetalle
-            ? `<span class="text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200/80 rounded-md px-1.5 py-0.5 truncate max-w-[150px] shrink-0">${escapHtml_(c.detalleEstado)}</span>`
-            : '';
-
-        const preview = c.ultimoMensaje
-            ? `<p class="text-[11px] text-stone-500 truncate mt-1">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
-            : '';
-
-        return `
-            <button type="button" data-emp-chat="${escapHtml_(c.empNum)}"
-                class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200/70 hover:border-stone-300 transition-all flex items-center justify-between gap-3 cursor-pointer opacity-85">
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2 min-w-0">
-                            <span class="w-2 h-2 rounded-full shrink-0 bg-stone-300" title="Desconectado"></span>
-                            <span class="text-xs font-semibold text-stone-700 truncate">${escapHtml_(c.nombre)}</span>
-                        </div>
-                        ${detalleEnLugarDeNum}
-                    </div>
-                    ${preview}
-                </div>
-                ${badge ? `<div class="shrink-0">${badge}</div>` : ''}
-            </button>
-        `;
     }
 
     function obtenerIniciales_(nombre, empNum) {
@@ -1495,6 +1431,77 @@
         });
     }
 
+    function renderizarFilaActivo_(c) {
+        const est = infoEstado_(c.estadoDia);
+        const estClave = normalizarEstadoDia_(c.estadoDia);
+        const detTexto = String(c.detalleEstado || '').trim();
+        const mostrarDetalle = (estClave === 'NO_DISPONIBLE' || estClave === 'OCUPADO') && Boolean(detTexto);
+
+        const badge = c.noLeidos > 0
+            ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${c.noLeidos}</span>`
+            : '';
+
+        const claseDetalle = estClave === 'NO_DISPONIBLE'
+            ? 'font-mono italic text-[10.5px] font-medium text-rose-600 truncate shrink-0 max-w-[140px]'
+            : 'font-mono italic text-[10.5px] font-medium text-amber-700 truncate shrink-0 max-w-[140px]';
+
+        const detalleEnLinea = mostrarDetalle
+            ? `<span class="${claseDetalle}" title="${escapHtml_(detTexto)}">${escapHtml_(detTexto)}</span>`
+            : '';
+
+        const preview = c.ultimoMensaje
+            ? `<p class="text-[11px] text-stone-500 truncate mt-1">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
+            : '';
+
+        return `
+            <button type="button" data-emp-chat="${escapHtml_(c.empNum)}"
+                class="w-full text-left p-3 rounded-xl bg-stone-50/70 hover:bg-emerald-50/60 border border-stone-200/80 hover:border-[#249444] transition-all flex items-center justify-between gap-3 cursor-pointer">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0 ${est.dotClass}" title="${escapHtml_(est.label)}"></span>
+                        <span class="text-xs font-bold text-stone-800 truncate">${escapHtml_(c.nombre)}</span>
+                        ${detalleEnLinea}
+                    </div>
+                    ${preview}
+                </div>
+                ${badge ? `<div class="shrink-0">${badge}</div>` : ''}
+            </button>
+        `;
+    }
+
+    function renderizarFilaDesconectado_(c) {
+        const estClave = normalizarEstadoDia_(c.estadoDia);
+        const detTexto = String(c.detalleEstado || '').trim();
+        const mostrarDetalle = estClave === 'NO_DISPONIBLE' && Boolean(detTexto);
+
+        const badge = c.noLeidos > 0
+            ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${c.noLeidos}</span>`
+            : '';
+
+        const detalleEnLinea = mostrarDetalle
+            ? `<span class="font-mono italic text-[10.5px] font-medium text-rose-600 truncate shrink-0 max-w-[140px]" title="${escapHtml_(detTexto)}">${escapHtml_(detTexto)}</span>`
+            : '';
+
+        const preview = c.ultimoMensaje
+            ? `<p class="text-[11px] text-stone-500 truncate mt-1">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
+            : '';
+
+        return `
+            <button type="button" data-emp-chat="${escapHtml_(c.empNum)}"
+                class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200/70 hover:border-stone-300 transition-all flex items-center justify-between gap-3 cursor-pointer opacity-85">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2 h-2 rounded-full shrink-0 bg-stone-300" title="Desconectado"></span>
+                        <span class="text-xs font-semibold text-stone-700 truncate">${escapHtml_(c.nombre)}</span>
+                        ${detalleEnLinea}
+                    </div>
+                    ${preview}
+                </div>
+                ${badge ? `<div class="shrink-0">${badge}</div>` : ''}
+            </button>
+        `;
+    }
+
     function renderizarContactosSeparados_(cuerpo) {
         const miEstClave = normalizarEstadoDia_(estado.miEstado);
         const miEst = infoEstado_(miEstClave);
@@ -1760,7 +1767,7 @@
             .map(c => `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${c.noLeidos || 0}:${c.ultimoMensaje || ''}`)
             .join('|');
         const des = (estado.noConectados || [])
-            .map(c => `${c.empNum}:${c.noLeidos || 0}:${c.ultimoMensaje || ''}`)
+            .map(c => `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${c.noLeidos || 0}:${c.ultimoMensaje || ''}`)
             .join('|');
         return `${estado.miEstado}::${estado.miDetalle}::${act}::${des}`;
     }
@@ -1948,3 +1955,6 @@
         iniciar_();
     }
 })();
+```[cite: 1, 7, 14, 15]
+
+¿Con este ajuste ya te gusta cómo quedó el nombre y el detalle de estado?
