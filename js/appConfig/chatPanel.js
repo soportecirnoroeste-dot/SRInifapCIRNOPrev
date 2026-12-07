@@ -1218,9 +1218,52 @@
         });
     }
 
+    const STORAGE_HIST_PREFIX = 'sri_hist_chat_v1_';
+
+    function claveHistorialChat_(empDestino) {
+        const mio = obtenerIdUsuarioActual_() || 'anon';
+        return `${STORAGE_HIST_PREFIX}${mio}_${String(empDestino || '').trim()}`;
+    }
+
+    function cargarHistorialCache_(empDestino) {
+        try {
+            const raw = sessionStorage.getItem(claveHistorialChat_(empDestino));
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed?.mensajes) ? parsed.mensajes : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function guardarHistorialCache_(empDestino, mensajes) {
+        try {
+            if (!empDestino || !Array.isArray(mensajes)) return;
+            sessionStorage.setItem(claveHistorialChat_(empDestino), JSON.stringify({
+                ts: Date.now(),
+                mensajes: mensajes.slice(-80)
+            }));
+        } catch (e) { }
+    }
+
+    function resolverContactoValido_(empId) {
+        const idStr = String(empId || '').trim();
+        const mio = String(obtenerIdUsuarioActual_() || '').trim();
+        if (!idStr || (mio && idStr === mio)) return null;
+
+        const enContactos = (estado.contactos || []).find(c => String(c.empNum).trim() === idStr);
+        if (enContactos) return enContactos;
+
+        const enBurbujas = (estado.chatsAbiertos || []).find(c => String(c.empNum).trim() === idStr);
+        if (enBurbujas) return enBurbujas;
+
+        return null;
+    }
+
     async function abrirBurbujaChat_(empId) {
         const idStr = String(empId || '').trim();
-        if (!idStr) return;
+        const contactoValido = resolverContactoValido_(idStr);
+        if (!contactoValido) return;
 
         estado.burbujaActivaEmp = idStr;
         estado.asistenteAbierto = false;
@@ -1232,17 +1275,28 @@
         if (!pop) return;
         pop.classList.remove('hidden');
 
-        const info = estado.contactos.find(c => String(c.empNum) === idStr)
-            || estado.chatsAbiertos.find(c => String(c.empNum) === idStr)
-            || { empNum: idStr, nombre: `Empleado ${idStr}`, estadoDia: 'DISPONIBLE', conectado: false };
+        estado.mensajesBurbuja = cargarHistorialCache_(idStr);
+        renderizarPopoverBurbuja_(contactoValido);
 
-        const res = await llamarAccion_('obtenerConversacionChatSQL', {
-            canal: 'HUMANO',
-            empDestino: idStr
-        });
-        estado.mensajesBurbuja = (res && res.success && Array.isArray(res.mensajes)) ? res.mensajes : [];
-        renderizarPopoverBurbuja_(info);
-        await sincronizarTodo_(false);
+        try {
+            const res = await llamarAccion_('obtenerConversacionChatSQL', {
+                canal: 'HUMANO',
+                empDestino: idStr
+            });
+            if (String(estado.burbujaActivaEmp) !== idStr) return;
+
+            if (res && res.success && Array.isArray(res.mensajes)) {
+                estado.mensajesBurbuja = res.mensajes;
+                guardarHistorialCache_(idStr, res.mensajes);
+                const infoActualizada = resolverContactoValido_(idStr) || contactoValido;
+                renderizarPopoverBurbuja_(infoActualizada);
+                if ((Number(contactoValido.noLeidos) || 0) > 0) {
+                    contactoValido.noLeidos = 0;
+                    actualizarBadges_();
+                    renderizarBurbujasFlotantes_();
+                }
+            }
+        } catch (e) { }
     }
 
     function cerrarPopoverBurbuja_() {
@@ -1854,7 +1908,7 @@
                 await cargarConversacionIA_();
                 renderizarAsistenteFlotante_();
             }
-            
+
             sincronizarDatosBurbujasDesdeContactos_();
 
             estado.contactos.forEach(c => {
