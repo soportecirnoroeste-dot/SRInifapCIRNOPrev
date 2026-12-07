@@ -2076,6 +2076,3 @@
         iniciar_();
     }
 })();
-```[cite: 1, 12]
-
-Con este código ya montado, ¿cómo se comporta la apertura de burbujas y la visualización del centro en pantalla?
