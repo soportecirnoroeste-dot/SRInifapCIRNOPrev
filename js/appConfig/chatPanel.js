@@ -1836,8 +1836,10 @@
             }
         });
 
-        window.addEventListener('focus', () => {
-            sincronizarTodo_(true);
+        window.addEventListener('storage', (ev) => {
+            if (ev.key === 'sri_presencia_dirty_v1' && ev.newValue) {
+                sincronizarTodo_(true);
+            }
         });
     }
 
