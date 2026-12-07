@@ -14,28 +14,41 @@
             dotClass: 'bg-emerald-500',
             borderClass: 'border-emerald-500',
             textClass: 'text-emerald-700',
-            ringClass: 'ring-4 ring-emerald-400/35',
-            haloClass: 'border-2 border-emerald-500/65',
-            badgeClass: 'bg-emerald-600 text-white'
+            ringClass: 'ring-4 ring-emerald-400/40',
+            badgeClass: 'bg-emerald-600 text-white',
+            glowColor: 'rgba(16, 185, 129, 0.65)',
+            glowSoft: 'rgba(16, 185, 129, 0.22)'
         },
         OCUPADO: {
             label: 'Ocupado',
             dotClass: 'bg-amber-400',
             borderClass: 'border-amber-500',
             textClass: 'text-amber-700',
-            ringClass: 'ring-4 ring-amber-400/35',
-            haloClass: 'border-2 border-amber-500/65',
-            badgeClass: 'bg-amber-500 text-white'
+            ringClass: 'ring-4 ring-amber-400/40',
+            badgeClass: 'bg-amber-500 text-white',
+            glowColor: 'rgba(245, 158, 11, 0.72)',
+            glowSoft: 'rgba(245, 158, 11, 0.24)'
         },
         NO_DISPONIBLE: {
             label: 'No disponible',
             dotClass: 'bg-rose-500',
             borderClass: 'border-rose-500',
             textClass: 'text-rose-700',
-            ringClass: 'ring-4 ring-rose-400/35',
-            haloClass: 'border-2 border-rose-500/65',
-            badgeClass: 'bg-rose-600 text-white'
+            ringClass: 'ring-4 ring-rose-400/40',
+            badgeClass: 'bg-rose-600 text-white',
+            glowColor: 'rgba(244, 63, 94, 0.68)',
+            glowSoft: 'rgba(244, 63, 94, 0.22)'
         }
+    };
+
+    const ESTADO_DESCONECTADO = {
+        label: 'Desconectado',
+        borderClass: 'border-stone-300',
+        textClass: 'text-stone-600',
+        ringClass: 'ring-2 ring-stone-300/40',
+        badgeClass: 'bg-stone-600 text-white',
+        glowColor: 'rgba(148, 163, 184, 0.45)',
+        glowSoft: 'rgba(148, 163, 184, 0.14)'
     };
 
     const estado = {
@@ -307,6 +320,14 @@
                     60% { transform: translateY(-10px) scale(1.06) rotate(-2.5deg); }
                     80% { transform: translateY(-2px) scale(1.03) rotate(2deg); }
                 }
+                @keyframes sriBurbujaDestello {
+                    0%, 100% {
+                        box-shadow: 0 0 0 0 var(--burbuja-glow-soft), 0 10px 18px -5px rgba(0, 0, 0, 0.15);
+                    }
+                    50% {
+                        box-shadow: 0 0 16px 5px var(--burbuja-glow-color), 0 10px 20px -4px rgba(0, 0, 0, 0.18);
+                    }
+                }
                 .sri-secre-flotar {
                     transform-origin: bottom center;
                     animation: sriSecreFlotar 3.4s ease-in-out infinite;
@@ -317,6 +338,12 @@
                 .sri-secre-alerta {
                     transform-origin: bottom center;
                     animation: sriSecreAlerta 1.15s ease-in-out 2, sriSecreFlotar 3.4s ease-in-out 2.3s infinite;
+                }
+                .sri-burbuja-destello {
+                    animation: sriBurbujaDestello 2.1s ease-in-out infinite;
+                }
+                .sri-burbuja-destello-urgente {
+                    animation: sriBurbujaDestello 1.25s ease-in-out infinite;
                 }
             </style>
             <img src="${SECRETARIA_IMG_SRC}" alt="Norman"
@@ -550,7 +577,7 @@
     function actualizarHintAsistente_() {
         const hint = document.getElementById('sri-asistente-hint');
         if (!hint) return;
-        const mostrar = estado.hintAsistenteVisible && !estado.asistenteAbierto && !estado.burbujaActivaEmp;
+        const mostrar = estado.hintAsistenteVisible && !estado.asistenteAbierto;
         hint.classList.toggle('hidden', !mostrar);
         hint.classList.toggle('flex', mostrar);
     }
@@ -565,7 +592,7 @@
 
     function dispararRecordatorioGranito_() {
         const hint = document.getElementById('sri-asistente-hint');
-        if (!hint || estado.asistenteAbierto || estado.burbujaActivaEmp) return;
+        if (!hint || estado.asistenteAbierto) return;
 
         const abiertos = (estado.pendientes || []).filter(p => !p.hecho);
         let frase = '';
@@ -887,8 +914,6 @@
                     <div id="sri-columna-flotante-derecha"
                         class="relative z-20 flex flex-col items-start gap-2.5 pointer-events-auto transition-transform duration-300 ease-out"
                         style="transform: translateX(0px);">
-                        <div id="sri-burbujas-chat-stack" class="flex flex-col items-center gap-2"></div>
-
                         <div class="flex items-end gap-2.5">
                             <button id="btn-asistente-flotante" type="button" title="Norman • Asistente INIFAP"
                                 class="relative p-1 bg-transparent border-0 shadow-none transition-transform cursor-pointer flex items-center justify-center">
@@ -938,10 +963,6 @@
                         </button>
                     </form>
                 </div>
-
-                <div id="sri-burbuja-chat-popover"
-                    class="hidden pointer-events-auto w-[330px] sm:w-[360px] h-[430px] bg-white rounded-2xl shadow-2xl border border-[#249444]/20 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
-                </div>
             `;
 
             document.body.appendChild(rootIA);
@@ -969,6 +990,21 @@
             actualizarHintAsistente_();
             programarOcultadoHint_(7000);
         }
+
+        if (!document.getElementById('sri-burbujas-flotantes-root')) {
+            const rootBurbujas = document.createElement('div');
+            rootBurbujas.id = 'sri-burbujas-flotantes-root';
+            rootBurbujas.className = 'fixed bottom-4 right-5 z-[131] flex items-end gap-3 pointer-events-none';
+            rootBurbujas.innerHTML = `
+                <div id="sri-burbuja-chat-popover"
+                    class="hidden pointer-events-auto w-[330px] sm:w-[360px] h-[430px] bg-white rounded-2xl shadow-2xl border border-[#249444]/20 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
+                </div>
+                <div id="sri-burbujas-chat-stack"
+                    class="pointer-events-auto flex flex-col items-center gap-2.5">
+                </div>
+            `;
+            document.body.appendChild(rootBurbujas);
+        }
     }
 
     function renderizarBurbujasFlotantes_() {
@@ -986,30 +1022,25 @@
             const contactoLive = estado.contactos.find(c => String(c.empNum) === String(item.empNum));
             const estClave = normalizarEstadoDia_(contactoLive ? contactoLive.estadoDia : item.estadoDia);
             const estaConectado = contactoLive ? Boolean(contactoLive.conectado) : Boolean(item.conectado);
-            const est = infoEstado_(estClave);
+            const estMeta = estaConectado ? infoEstado_(estClave) : ESTADO_DESCONECTADO;
             const noLeidos = contactoLive ? (Number(contactoLive.noLeidos) || 0) : 0;
             const tieneNoLeidos = noLeidos > 0;
             const iniciales = obtenerIniciales_(item.nombre, item.empNum);
             const esActiva = String(estado.burbujaActivaEmp) === String(item.empNum);
 
-            const bordeEstado = estaConectado ? est.borderClass : 'border-stone-300';
-            const textoEstado = estaConectado ? est.textClass : 'text-stone-600';
-            const anilloEstado = (tieneNoLeidos || esActiva) && estaConectado ? est.ringClass : '';
-
-            const haloColor = estaConectado ? est.haloClass : 'border-2 border-stone-300/70';
-            const haloPulsante = tieneNoLeidos
-                ? `<span class="absolute inset-0 rounded-full ${haloColor} animate-ping pointer-events-none" style="animation-duration: 2.2s;"></span>`
-                : '';
+            const anilloEstado = (tieneNoLeidos || esActiva) ? estMeta.ringClass : '';
+            const claseDestello = tieneNoLeidos ? 'sri-burbuja-destello-urgente' : 'sri-burbuja-destello';
 
             const badgeEstado = tieneNoLeidos
-                ? `<span class="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full ${estaConectado ? est.badgeClass : 'bg-stone-600 text-white'} text-[9px] font-black flex items-center justify-center shadow">${noLeidos > 99 ? '99+' : noLeidos}</span>`
+                ? `<span class="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full ${estMeta.badgeClass} text-[9px] font-black flex items-center justify-center shadow">${noLeidos > 99 ? '99+' : noLeidos}</span>`
                 : '';
 
             return `
                 <div class="relative group">
-                    <button type="button" data-burbuja-abrir="${escapHtml_(item.empNum)}" title="${escapHtml_(item.nombre)} • ${escapHtml_(estaConectado ? est.label : 'Desconectado')}"
-                        class="relative w-12 h-12 rounded-full bg-white shadow-lg border-2 flex items-center justify-center text-xs font-black tracking-tight transition-all hover:scale-105 cursor-pointer ${bordeEstado} ${textoEstado} ${anilloEstado}">
-                        ${haloPulsante}
+                    <button type="button" data-burbuja-abrir="${escapHtml_(item.empNum)}"
+                        title="${escapHtml_(item.nombre)} • ${escapHtml_(estMeta.label)}"
+                        style="--burbuja-glow-color:${estMeta.glowColor};--burbuja-glow-soft:${estMeta.glowSoft};"
+                        class="relative w-12 h-12 rounded-full bg-white border-2 flex items-center justify-center text-xs font-black tracking-tight transition-all hover:scale-105 cursor-pointer ${estMeta.borderClass} ${estMeta.textClass} ${anilloEstado} ${claseDestello}">
                         <span>${escapHtml_(iniciales)}</span>
                         ${badgeEstado}
                     </button>
@@ -1586,7 +1617,6 @@
         montarLayoutPrincipal_();
         const pop = document.getElementById('sri-asistente-popover');
         if (!pop) return;
-        cerrarPopoverBurbuja_();
         estado.asistenteAbierto = true;
         estado.hintAsistenteVisible = false;
         actualizarHintAsistente_();
