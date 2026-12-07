@@ -9,9 +9,33 @@
     const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
 
     const ESTADOS_DIA = {
-        DISPONIBLE:    { label: 'Disponible',    dotClass: 'bg-emerald-500' },
-        OCUPADO:       { label: 'Ocupado',       dotClass: 'bg-amber-400' },
-        NO_DISPONIBLE: { label: 'No disponible', dotClass: 'bg-rose-500' }
+        DISPONIBLE: {
+            label: 'Disponible',
+            dotClass: 'bg-emerald-500',
+            borderClass: 'border-emerald-500',
+            textClass: 'text-emerald-700',
+            ringClass: 'ring-4 ring-emerald-400/35',
+            haloClass: 'border-2 border-emerald-500/65',
+            badgeClass: 'bg-emerald-600 text-white'
+        },
+        OCUPADO: {
+            label: 'Ocupado',
+            dotClass: 'bg-amber-400',
+            borderClass: 'border-amber-500',
+            textClass: 'text-amber-700',
+            ringClass: 'ring-4 ring-amber-400/35',
+            haloClass: 'border-2 border-amber-500/65',
+            badgeClass: 'bg-amber-500 text-white'
+        },
+        NO_DISPONIBLE: {
+            label: 'No disponible',
+            dotClass: 'bg-rose-500',
+            borderClass: 'border-rose-500',
+            textClass: 'text-rose-700',
+            ringClass: 'ring-4 ring-rose-400/35',
+            haloClass: 'border-2 border-rose-500/65',
+            badgeClass: 'bg-rose-600 text-white'
+        }
     };
 
     const estado = {
@@ -234,6 +258,7 @@
         if (String(estado.burbujaActivaEmp) === idStr) {
             estado.burbujaActivaEmp = null;
             estado.mensajesBurbuja = [];
+            document.getElementById('sri-burbuja-chat-popover')?.classList.add('hidden');
         }
         renderizarBurbujasFlotantes_();
     }
@@ -294,7 +319,7 @@
                     animation: sriSecreAlerta 1.15s ease-in-out 2, sriSecreFlotar 3.4s ease-in-out 2.3s infinite;
                 }
             </style>
-            <img src="${SECRETARIA_IMG_SRC}" alt="Asistente INIFAP"
+            <img src="${SECRETARIA_IMG_SRC}" alt="Norman"
                 style="height:${heightPx}px;width:auto;"
                 class="max-w-none object-contain shrink-0 select-none pointer-events-none drop-shadow-xl ${animClase}">
         `;
@@ -332,7 +357,7 @@
         if (!stack) {
             stack = document.createElement('div');
             stack.id = 'sri-toast-stack';
-            stack.className = 'fixed bottom-24 right-24 z-[140] flex flex-col gap-2 max-w-xs w-full pointer-events-none';
+            stack.className = 'fixed bottom-28 left-24 z-[140] flex flex-col gap-2 max-w-xs w-full pointer-events-none';
             document.body.appendChild(stack);
         }
 
@@ -383,7 +408,7 @@
                     <button type="button" data-modal-noti-canal="${escapHtml_(n.canal)}" data-modal-noti-emisor="${escapHtml_(n.empEmisor)}"
                         class="w-full text-left p-3 rounded-xl border transition-all hover:border-[#249444] cursor-pointer ${clase}">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(n.nombreEmisor || (esIA ? 'Asistente INIFAP' : 'Mensaje interno'))}</span>
+                            <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(n.nombreEmisor || (esIA ? 'Norman' : 'Mensaje interno'))}</span>
                             <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(formatearHoraCorta_(n.fecha))}</span>
                         </div>
                         <p class="text-xs text-stone-700 mt-1 line-clamp-2">${escapHtml_(n.texto)}</p>
@@ -481,7 +506,7 @@
         aviso.classList.add('opacity-100', 'scale-100');
 
         const anchoAviso = aviso.offsetWidth || 215;
-        colFlotante.style.transform = `translateX(-${anchoAviso + 10}px)`;
+        colFlotante.style.transform = `translateX(${anchoAviso + 10}px)`;
 
         document.getElementById('btn-cerrar-aviso-conexion')?.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -546,9 +571,9 @@
         let frase = '';
         if (abiertos.length > 0) {
             const elegido = abiertos[Math.floor(Math.random() * abiertos.length)];
-            frase = `¡Psst! Pendiente: "${elegido.texto}" (${abiertos.length} abierto${abiertos.length > 1 ? 's' : ''})`;
+            frase = `Norman: "${elegido.texto}" (${abiertos.length} abierto${abiertos.length > 1 ? 's' : ''})`;
         } else {
-            frase = '¡Sin pendientes abiertos! ¿Anotamos algo nuevo?';
+            frase = 'Norman: ¡Sin pendientes abiertos! ¿Anotamos algo?';
         }
 
         hint.innerHTML = `
@@ -852,10 +877,37 @@
         if (!document.getElementById('sri-asistente-flotante-root')) {
             const rootIA = document.createElement('div');
             rootIA.id = 'sri-asistente-flotante-root';
-            rootIA.className = 'fixed bottom-4 right-5 z-[130] flex items-end gap-3 pointer-events-none';
+            rootIA.className = 'fixed bottom-4 left-5 z-[130] flex items-end gap-3 pointer-events-none';
             rootIA.innerHTML = `
-                <div id="sri-burbuja-chat-popover"
-                    class="hidden pointer-events-auto w-[330px] sm:w-[360px] h-[430px] bg-white rounded-2xl shadow-2xl border border-[#249444]/20 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
+                <div class="relative flex items-end justify-start">
+                    <div id="sri-aviso-conexion-detras"
+                        class="opacity-0 scale-95 pointer-events-none transition-all duration-300 ease-out absolute left-0 bottom-2 z-10 max-w-[225px] bg-white border border-emerald-200 shadow-lg rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-emerald-50/40">
+                    </div>
+
+                    <div id="sri-columna-flotante-derecha"
+                        class="relative z-20 flex flex-col items-start gap-2.5 pointer-events-auto transition-transform duration-300 ease-out"
+                        style="transform: translateX(0px);">
+                        <div id="sri-burbujas-chat-stack" class="flex flex-col items-center gap-2"></div>
+
+                        <div class="flex items-end gap-2.5">
+                            <button id="btn-asistente-flotante" type="button" title="Norman • Asistente INIFAP"
+                                class="relative p-1 bg-transparent border-0 shadow-none transition-transform cursor-pointer flex items-center justify-center">
+                                ${iconoSemillaFlotante_(200, false)}
+                                <span id="badge-flotante-ia"
+                                    class="hidden absolute top-2 right-2 min-w-[22px] h-[22px] px-1.5 rounded-full bg-amber-600 text-white text-[11px] font-black flex items-center justify-center shadow"></span>
+                            </button>
+
+                            <div id="sri-asistente-hint"
+                                class="hidden mb-10 items-center gap-2 bg-white border border-emerald-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
+                                    Norman aquí
+                                </button>
+                                <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
+                                    class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer">&times;</button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div id="sri-asistente-popover"
@@ -866,7 +918,7 @@
                                 ${iconoSemillaFlotante_(52, false)}
                             </span>
                             <div class="min-w-0">
-                                <p class="text-xs font-black uppercase tracking-wide text-stone-800 truncate">Asistente INIFAP • IA SRI</p>
+                                <p class="text-xs font-black uppercase tracking-wide text-stone-800 truncate">Norman • Asistente INIFAP</p>
                                 <p class="text-[10px] text-[#249444] font-semibold truncate">Secretaria de pendientes • Siempre atenta</p>
                             </div>
                         </div>
@@ -878,7 +930,7 @@
 
                     <form id="form-enviar-asistente-sri" class="p-3 bg-white border-t border-stone-200 flex items-center gap-2">
                         <input id="input-texto-asistente-sri" type="text" autocomplete="off"
-                            placeholder="Dicta una nota o pendiente a tu secretaria..."
+                            placeholder="Dicta una nota o pendiente a Norman..."
                             class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
                         <button type="submit"
                             class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
@@ -887,35 +939,8 @@
                     </form>
                 </div>
 
-                <div class="relative flex items-end justify-end">
-                    <div id="sri-aviso-conexion-detras"
-                        class="opacity-0 scale-95 pointer-events-none transition-all duration-300 ease-out absolute right-0 bottom-2 z-10 max-w-[225px] bg-white border border-emerald-200 shadow-lg rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-emerald-50/40">
-                    </div>
-
-                    <div id="sri-columna-flotante-derecha"
-                        class="relative z-20 flex flex-col items-end gap-2.5 pointer-events-auto transition-transform duration-300 ease-out"
-                        style="transform: translateX(0px);">
-                        <div id="sri-burbujas-chat-stack" class="flex flex-col items-center gap-2"></div>
-
-                        <div class="flex items-end gap-2.5">
-                            <div id="sri-asistente-hint"
-                                class="hidden mb-10 items-center gap-2 bg-white border border-emerald-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
-                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
-                                    Asistente IA SRI aquí
-                                </button>
-                                <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
-                                    class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer">&times;</button>
-                            </div>
-
-                            <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP • IA SRI"
-                                class="relative p-1 bg-transparent border-0 shadow-none transition-transform cursor-pointer flex items-center justify-center">
-                                ${iconoSemillaFlotante_(200, false)}
-                                <span id="badge-flotante-ia"
-                                    class="hidden absolute top-2 right-2 min-w-[22px] h-[22px] px-1.5 rounded-full bg-amber-600 text-white text-[11px] font-black flex items-center justify-center shadow"></span>
-                            </button>
-                        </div>
-                    </div>
+                <div id="sri-burbuja-chat-popover"
+                    class="hidden pointer-events-auto w-[330px] sm:w-[360px] h-[430px] bg-white rounded-2xl shadow-2xl border border-[#249444]/20 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
                 </div>
             `;
 
@@ -959,32 +984,34 @@
 
         stack.innerHTML = estado.chatsAbiertos.map(item => {
             const contactoLive = estado.contactos.find(c => String(c.empNum) === String(item.empNum));
+            const estClave = normalizarEstadoDia_(contactoLive ? contactoLive.estadoDia : item.estadoDia);
+            const estaConectado = contactoLive ? Boolean(contactoLive.conectado) : Boolean(item.conectado);
+            const est = infoEstado_(estClave);
             const noLeidos = contactoLive ? (Number(contactoLive.noLeidos) || 0) : 0;
             const tieneNoLeidos = noLeidos > 0;
             const iniciales = obtenerIniciales_(item.nombre, item.empNum);
             const esActiva = String(estado.burbujaActivaEmp) === String(item.empNum);
 
-            const claseBorde = tieneNoLeidos
-                ? 'border-2 border-[#249444] ring-4 ring-emerald-400/35 text-[#249444]'
-                : (esActiva
-                    ? 'border-2 border-[#249444] text-[#249444]'
-                    : 'border border-stone-300 text-stone-700 hover:border-[#249444]');
+            const bordeEstado = estaConectado ? est.borderClass : 'border-stone-300';
+            const textoEstado = estaConectado ? est.textClass : 'text-stone-600';
+            const anilloEstado = (tieneNoLeidos || esActiva) && estaConectado ? est.ringClass : '';
 
-            const haloVerde = tieneNoLeidos
-                ? `<span class="absolute inset-0 rounded-full border-2 border-[#249444]/60 animate-ping pointer-events-none" style="animation-duration: 2.2s;"></span>`
+            const haloColor = estaConectado ? est.haloClass : 'border-2 border-stone-300/70';
+            const haloPulsante = tieneNoLeidos
+                ? `<span class="absolute inset-0 rounded-full ${haloColor} animate-ping pointer-events-none" style="animation-duration: 2.2s;"></span>`
                 : '';
 
-            const badgeVerde = tieneNoLeidos
-                ? `<span class="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#249444] text-white text-[9px] font-black flex items-center justify-center shadow">${noLeidos > 99 ? '99+' : noLeidos}</span>`
+            const badgeEstado = tieneNoLeidos
+                ? `<span class="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full ${estaConectado ? est.badgeClass : 'bg-stone-600 text-white'} text-[9px] font-black flex items-center justify-center shadow">${noLeidos > 99 ? '99+' : noLeidos}</span>`
                 : '';
 
             return `
                 <div class="relative group">
-                    <button type="button" data-burbuja-abrir="${escapHtml_(item.empNum)}" title="${escapHtml_(item.nombre)}"
-                        class="relative w-12 h-12 rounded-full bg-white shadow-lg flex items-center justify-center text-xs font-black tracking-tight transition-all hover:scale-105 cursor-pointer ${claseBorde}">
-                        ${haloVerde}
+                    <button type="button" data-burbuja-abrir="${escapHtml_(item.empNum)}" title="${escapHtml_(item.nombre)} • ${escapHtml_(estaConectado ? est.label : 'Desconectado')}"
+                        class="relative w-12 h-12 rounded-full bg-white shadow-lg border-2 flex items-center justify-center text-xs font-black tracking-tight transition-all hover:scale-105 cursor-pointer ${bordeEstado} ${textoEstado} ${anilloEstado}">
+                        ${haloPulsante}
                         <span>${escapHtml_(iniciales)}</span>
-                        ${badgeVerde}
+                        ${badgeEstado}
                     </button>
                     <button type="button" data-burbuja-cerrar="${escapHtml_(item.empNum)}" title="Cerrar burbuja"
                         class="hidden group-hover:flex absolute -top-1 -right-1 w-4 h-4 rounded-full bg-stone-700 hover:bg-rose-600 text-white text-[10px] font-bold items-center justify-center shadow cursor-pointer">
@@ -1073,7 +1100,7 @@
         pop.innerHTML = `
             <div class="px-4 py-3 bg-white border-b border-stone-100 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-8 h-8 rounded-full bg-emerald-50 border border-[#249444]/30 text-[#249444] text-xs font-black flex items-center justify-center shrink-0">
+                    <span class="w-8 h-8 rounded-full bg-white border-2 ${contacto.conectado ? est.borderClass : 'border-stone-300'} ${contacto.conectado ? est.textClass : 'text-stone-600'} text-xs font-black flex items-center justify-center shrink-0">
                         ${escapHtml_(obtenerIniciales_(contacto.nombre, contacto.empNum))}
                     </span>
                     <div class="min-w-0">
@@ -1084,8 +1111,12 @@
                         <p class="text-[10px] text-stone-400 font-semibold truncate">${escapHtml_(contacto.conectado ? (contacto.detalleEstado || est.label) : 'Desconectado')}</p>
                     </div>
                 </div>
-                <button id="btn-minimizar-burbuja-chat" type="button" title="Minimizar"
-                    class="w-7 h-7 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 flex items-center justify-center text-base font-bold cursor-pointer">&minus;</button>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button id="btn-minimizar-burbuja-chat" type="button" title="Minimizar"
+                        class="w-7 h-7 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 flex items-center justify-center text-base font-bold cursor-pointer">&minus;</button>
+                    <button id="btn-cerrar-burbuja-chat-modal" type="button" title="Cerrar"
+                        class="w-7 h-7 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-base font-bold cursor-pointer">&times;</button>
+                </div>
             </div>
 
             <div id="sri-burbuja-mensajes-lista" class="flex-1 overflow-y-auto p-3.5 space-y-2 bg-stone-50/50">
@@ -1109,6 +1140,11 @@
         document.getElementById('btn-minimizar-burbuja-chat')?.addEventListener('click', (e) => {
             e.stopPropagation();
             cerrarPopoverBurbuja_();
+        });
+
+        document.getElementById('btn-cerrar-burbuja-chat-modal')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            cerrarBurbujaChat_(contacto.empNum);
         });
 
         document.getElementById('form-enviar-burbuja-sri')?.addEventListener('submit', async (ev) => {
@@ -1167,11 +1203,7 @@
             return;
         }
 
-        if (estado.contactoSeleccionado) {
-            renderizarConversacionCentro_(cuerpo, estado.contactoSeleccionado);
-            return;
-        }
-
+        estado.contactoSeleccionado = null;
         renderizarContactosSeparados_(cuerpo);
     }
 
@@ -1446,102 +1478,6 @@
         });
     }
 
-    function renderizarConversacionCentro_(cuerpo, contacto) {
-        const est = infoEstado_(contacto.estadoDia);
-        const burbujasHtml = (estado.mensajesChat && estado.mensajesChat.length > 0)
-            ? estado.mensajesChat.map(m => {
-                const claseBurbuja = m.esMio
-                    ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
-                    : 'mr-auto bg-stone-100 text-stone-800 rounded-2xl rounded-bl-xs';
-                const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
-
-                return `
-                    <div class="max-w-[85%] px-3.5 py-2 ${claseBurbuja}">
-                        <p class="text-xs whitespace-pre-wrap break-words">${escapHtml_(m.texto)}</p>
-                        <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
-                    </div>
-                `;
-            }).join('')
-            : `
-                <div class="text-center py-8 px-4 text-xs text-stone-400">
-                    Inicia una conversación directa con este compañero de tu regional.
-                </div>
-            `;
-
-        const subEstado = contacto.conectado
-            ? (contacto.detalleEstado ? `${est.label} • ${contacto.detalleEstado}` : est.label)
-            : 'Desconectado (sin sesión hoy)';
-
-        cuerpo.innerHTML = `
-            <div class="flex-1 flex flex-col min-h-[320px]">
-                <div class="pb-2.5 mb-3 border-b border-stone-100 flex items-center gap-2">
-                    <button id="btn-volver-contactos-centro" type="button"
-                        class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700 cursor-pointer">&larr;</button>
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full shrink-0 ${contacto.conectado ? est.dotClass : 'bg-stone-300'}"></span>
-                            <p class="text-xs font-black text-stone-800 truncate">${escapHtml_(contacto.nombre || `Empleado ${contacto.empNum}`)}</p>
-                        </div>
-                        <p class="text-[10px] text-stone-400 font-semibold truncate">${escapHtml_(subEstado)}</p>
-                    </div>
-                </div>
-
-                <div id="sri-centro-mensajes" class="flex-1 max-h-[230px] overflow-y-auto space-y-2 pr-1 mb-3">
-                    ${burbujasHtml}
-                </div>
-
-                <form id="form-enviar-centro-sri" class="flex items-center gap-2 pt-2 border-t border-stone-100">
-                    <input id="input-texto-centro-sri" type="text" autocomplete="off"
-                        placeholder="Escribe un mensaje..."
-                        class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
-                    <button type="submit"
-                        class="px-3.5 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
-                        Enviar
-                    </button>
-                </form>
-            </div>
-        `;
-
-        const listaEl = document.getElementById('sri-centro-mensajes');
-        if (listaEl) listaEl.scrollTop = listaEl.scrollHeight;
-
-        document.getElementById('btn-volver-contactos-centro')?.addEventListener('click', () => {
-            estado.contactoSeleccionado = null;
-            estado.mensajesChat = [];
-            renderizarCentro_();
-            sincronizarTodo_(false);
-        });
-
-        document.getElementById('form-enviar-centro-sri')?.addEventListener('submit', async (ev) => {
-            ev.preventDefault();
-            const inp = document.getElementById('input-texto-centro-sri');
-            const txt = (inp?.value || '').trim();
-            if (!txt || estado.enviandoChat) return;
-
-            estado.enviandoChat = true;
-            if (inp) inp.value = '';
-
-            try {
-                const res = await llamarAccion_('enviarMensajeChatSQL', {
-                    canal: 'HUMANO',
-                    empDestino: estado.contactoSeleccionado.empNum,
-                    texto: txt
-                });
-                if (res && res.success) {
-                    await cargarConversacionHumana_(estado.contactoSeleccionado.empNum);
-                    renderizarCentro_();
-                    await sincronizarTodo_(false);
-                } else {
-                    mostrarToastNotificacion_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
-                }
-            } catch (e) {
-                mostrarToastNotificacion_('Error', 'No hubo comunicación para enviar el mensaje.');
-            } finally {
-                estado.enviandoChat = false;
-            }
-        });
-    }
-
     function renderizarAsistenteFlotante_() {
         const cont = document.getElementById('sri-asistente-mensajes');
         if (!cont) return;
@@ -1554,7 +1490,7 @@
         if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
             cont.innerHTML = `
                 <div class="bg-emerald-50/80 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
-                    ¡Hola! Soy tu secretaria <strong>IA SRI</strong>. Aquí te llevo el pulso de tus pendientes y anoto lo que me digas.
+                    ¡Hola! Soy <strong>Norman</strong>, tu secretaria. Aquí te llevo el pulso de tus pendientes y anoto lo que me digas.
                     ${resumenPendientes}
                 </div>
             `;
@@ -1597,10 +1533,10 @@
                 renderizarAsistenteFlotante_();
                 await sincronizarTodo_(false);
             } else {
-                mostrarToastNotificacion_('Asistente IA SRI', res?.message || 'No se pudo enviar tu nota.');
+                mostrarToastNotificacion_('Norman', res?.message || 'No se pudo enviar tu nota.');
             }
         } catch (e) {
-            mostrarToastNotificacion_('Asistente IA SRI', 'Error de comunicación con el asistente.');
+            mostrarToastNotificacion_('Norman', 'Error de comunicación con Norman.');
         } finally {
             estado.enviandoIA = false;
         }
@@ -1622,18 +1558,14 @@
     }
 
     async function abrirConversacionContacto_(contacto) {
-        estado.contactoSeleccionado = contacto;
-        registrarChatEnBurbujas_(contacto, false);
-        await cargarConversacionHumana_(contacto.empNum);
-        renderizarCentro_();
-        await sincronizarTodo_(false);
+        if (!contacto || !contacto.empNum) return;
+        estado.contactoSeleccionado = null;
+        registrarChatEnBurbujas_(contacto, true);
+        await abrirBurbujaChat_(contacto.empNum);
     }
 
     async function cambiarTabCentro(tab) {
         estado.tabActiva = tab;
-        if (tab === 'chat' && estado.contactoSeleccionado) {
-            await cargarConversacionHumana_(estado.contactoSeleccionado.empNum);
-        }
         renderizarCentro_();
         await sincronizarTodo_(false);
     }
@@ -1765,7 +1697,7 @@
             }
 
             if (estado.esIndex) {
-                if (!inputDetalleActivo && !estado.detalleEditando && (cambioActivos || (estado.tabActiva === 'chat' && !estado.contactoSeleccionado))) {
+                if (!inputDetalleActivo && !estado.detalleEditando && (cambioActivos || estado.tabActiva === 'chat')) {
                     renderizarCentro_();
                 }
             }
