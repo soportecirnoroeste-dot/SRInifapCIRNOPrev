@@ -8,6 +8,8 @@ const APPS_SCRIPT_URL =
     (window.SRIAmbiente && window.SRIAmbiente.appsScriptUrl) ||
     "https://script.google.com/macros/s/AKfycbxCHnQUUDwzdyxkzY9ZzpzGtdWlfTkfBBS0ht6UdHD-ptwiRM1cP6Ilr_ZpHbDg_RhNTw/exec";
 
+const API_TIMEOUT_MS = 12000;
+
 /**
  * Obtiene la URL activa de Google Apps Script según el ambiente
  */
@@ -47,6 +49,9 @@ function obtenerEmpSesionActual() {
  * Función genérica para enviar peticiones POST a Google Apps Script
  */
 async function callAppsScript(action, payload = {}) {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
     try {
         const urlDestino = obtenerUrlAppsScriptActual_();
         const empSesion = obtenerEmpSesionActual();
@@ -65,6 +70,8 @@ async function callAppsScript(action, payload = {}) {
         const response = await fetch(urlDestino, {
             method: "POST",
             mode: "cors",
+            redirect: "follow",
+            signal: controller.signal,
             headers: {
                 "Content-Type": "text/plain;charset=utf-8"
             },
@@ -75,15 +82,26 @@ async function callAppsScript(action, payload = {}) {
             throw new Error(`Error HTTP: ${response.status}`);
         }
 
-        const result = await response.json();
-        return result;
+        const rawText = await response.text();
+        try {
+            return JSON.parse(rawText);
+        } catch (_) {
+            throw new Error("La respuesta del servidor no es JSON válido.");
+        }
     } catch (error) {
+        const esTimeout = error?.name === "AbortError";
+        const mensajeError = esTimeout
+            ? "Tiempo de espera agotado al conectar con el servidor."
+            : "Error de conexión con el servidor en la nube.";
+
         console.error("Error al comunicarse con Google Apps Script:", error);
         return {
             success: false,
-            message: "Error de conexión con el servidor en la nube.",
-            error: error.message
+            message: mensajeError,
+            error: error?.message || String(error)
         };
+    } finally {
+        clearTimeout(timerId);
     }
 }
 
@@ -104,5 +122,3 @@ const API = {
         return await callAppsScript("login", { usuario, password });
     }
 };
-
-window.API = API;
