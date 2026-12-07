@@ -246,7 +246,7 @@
         });
     }
 
-function iconoSemillaFlotante_(heightPx = 204, alerta = false) {
+function iconoSemillaFlotante_(heightPx = 200, alerta = false) {
         const animClase = alerta ? 'sri-secre-alerta' : 'sri-secre-flotar';
         return `
             <style>
@@ -811,7 +811,7 @@ function iconoSemillaFlotante_(heightPx = 204, alerta = false) {
         if (!document.getElementById('sri-asistente-flotante-root')) {
             const rootIA = document.createElement('div');
             rootIA.id = 'sri-asistente-flotante-root';
-            rootIA.className = 'fixed bottom-5 right-6 z-[130] flex items-end gap-3 pointer-events-none';
+            rootIA.className = 'fixed bottom-4 right-5 z-[130] flex items-end gap-3 pointer-events-none';
             rootIA.innerHTML = `
                 <div id="sri-burbuja-chat-popover"
                     class="hidden pointer-events-auto w-[330px] sm:w-[360px] h-[430px] bg-white rounded-2xl shadow-2xl border border-[#249444]/20 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
@@ -821,8 +821,8 @@ function iconoSemillaFlotante_(heightPx = 204, alerta = false) {
                     class="hidden pointer-events-auto w-[340px] sm:w-[380px] h-[470px] bg-white rounded-2xl shadow-2xl border border-[#249444]/15 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
                     <div class="px-4 py-3 bg-white border-b border-stone-100 flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5 min-w-0">
-                            <span class="w-11 h-12 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 overflow-hidden">
-                                ${iconoSemillaFlotante_(42, false)}
+                            <span class="w-12 h-14 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 overflow-hidden">
+                                ${iconoSemillaFlotante_(52, false)}
                             </span>
                             <div class="min-w-0">
                                 <p class="text-xs font-black uppercase tracking-wide text-stone-800 truncate">Asistente INIFAP • IA SRI</p>
@@ -848,7 +848,7 @@ function iconoSemillaFlotante_(heightPx = 204, alerta = false) {
 
                 <div class="relative flex items-end justify-end">
                     <div id="sri-aviso-conexion-detras"
-                        class="opacity-0 scale-95 pointer-events-none transition-all duration-300 ease-out absolute right-0 bottom-1 z-10 max-w-[225px] bg-white border border-emerald-200 shadow-lg rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-emerald-50/40">
+                        class="opacity-0 scale-95 pointer-events-none transition-all duration-300 ease-out absolute right-0 bottom-2 z-10 max-w-[225px] bg-white border border-emerald-200 shadow-lg rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-emerald-50/40">
                     </div>
 
                     <div id="sri-columna-flotante-derecha"
@@ -858,7 +858,7 @@ function iconoSemillaFlotante_(heightPx = 204, alerta = false) {
 
                         <div class="flex items-end gap-2.5">
                             <div id="sri-asistente-hint"
-                                class="hidden mb-2 items-center gap-2 bg-white border border-emerald-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
+                                class="hidden mb-10 items-center gap-2 bg-white border border-emerald-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
                                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                                 <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
                                     Asistente IA SRI aquí
@@ -868,10 +868,10 @@ function iconoSemillaFlotante_(heightPx = 204, alerta = false) {
                             </div>
 
                             <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP • IA SRI"
-                                class="relative p-1 bg-transparent border-0 shadow-none hover:scale-105 transition-transform cursor-pointer flex items-center justify-center">
-                                ${iconoSemillaFlotante_(74, false)}
+                                class="relative p-1 bg-transparent border-0 shadow-none transition-transform cursor-pointer flex items-center justify-center">
+                                ${iconoSemillaFlotante_(200, false)}
                                 <span id="badge-flotante-ia"
-                                    class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
+                                    class="hidden absolute top-2 right-2 min-w-[22px] h-[22px] px-1.5 rounded-full bg-amber-600 text-white text-[11px] font-black flex items-center justify-center shadow"></span>
                             </button>
                         </div>
                     </div>
