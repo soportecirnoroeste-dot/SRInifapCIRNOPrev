@@ -75,6 +75,7 @@
         mensajesChat: [],
         ultimoTotalNotis: null,
         idsActivosPrevios: null,
+        ultimoEmpIngresoRegistrado: '',
         cargando: false,
         enviandoChat: false,
         enviandoBurbuja: false,
@@ -515,9 +516,6 @@
         const colFlotante = document.getElementById('sri-columna-flotante-derecha');
         if (!aviso || !colFlotante) return;
 
-        estado.hintAsistenteVisible = false;
-        actualizarHintAsistente_();
-
         const esSalida = tipo === 'desconectado';
         const tituloAviso = esSalida ? 'Se desconectó' : 'Se conectó';
         const colorTitulo = esSalida ? 'text-stone-500' : 'text-[#249444]';
@@ -538,7 +536,7 @@
         aviso.classList.add('opacity-100', 'scale-100');
 
         const anchoAviso = aviso.offsetWidth || 215;
-        colFlotante.style.transform = `translateX(${anchoAviso + 10}px)`;
+        colFlotante.style.transform = `translateX(-${anchoAviso + 10}px)`;
 
         document.getElementById('btn-cerrar-aviso-conexion')?.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -559,10 +557,37 @@
         }, 5500);
     }
 
+    async function registrarIngresoChatInmediato_(forzar = false) {
+        try {
+            const payload = obtenerPayloadSesion_();
+            if (!payload.usuario) return;
+
+            const claveSession = `sri_ingreso_registrado_${payload.usuario}`;
+            const yaRegistrado = sessionStorage.getItem(claveSession) === '1';
+
+            if (!forzar && yaRegistrado && estado.ultimoEmpIngresoRegistrado === payload.usuario) {
+                return;
+            }
+
+            const res = await llamarAccion_('registrarInicioSesionChatSQL', payload);
+            if (res && res.success) {
+                estado.ultimoEmpIngresoRegistrado = payload.usuario;
+                try {
+                    sessionStorage.setItem(claveSession, '1');
+                } catch (e) { }
+                await sincronizarTodo_(false);
+            }
+        } catch (e) { }
+    }
+
     async function registrarSalidaChatInmediata_() {
         try {
             const payload = obtenerPayloadSesion_();
             if (!payload.usuario) return;
+            try {
+                sessionStorage.removeItem(`sri_ingreso_registrado_${payload.usuario}`);
+            } catch (e) { }
+            estado.ultimoEmpIngresoRegistrado = '';
             const res = await llamarAccion_('cerrarSesionChatSQL', payload);
             if (res && res.success) {
                 await sincronizarTodo_(false);
@@ -933,13 +958,7 @@
             rootIA.className = 'fixed bottom-4 left-5 z-[130] flex items-end gap-3 pointer-events-none';
             rootIA.innerHTML = `
                 <div class="relative flex items-end justify-start">
-                    <div id="sri-aviso-conexion-detras"
-                        class="opacity-0 scale-95 pointer-events-none transition-all duration-300 ease-out absolute left-0 bottom-2 z-10 max-w-[225px] bg-white border border-emerald-200 shadow-lg rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-emerald-50/40">
-                    </div>
-
-                    <div id="sri-columna-flotante-derecha"
-                        class="relative z-20 flex flex-col items-start gap-2.5 pointer-events-auto transition-transform duration-300 ease-out"
-                        style="transform: translateX(0px);">
+                    <div class="relative z-20 flex flex-col items-start gap-2.5 pointer-events-auto">
                         <div class="flex items-end gap-2.5">
                             <button id="btn-asistente-flotante" type="button" title="Norman • Asistente INIFAP"
                                 class="relative p-1 bg-transparent border-0 shadow-none transition-transform cursor-pointer flex items-center justify-center">
@@ -995,7 +1014,6 @@
 
             document.getElementById('btn-asistente-flotante')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                ocultarAvisoConexionAsistente_();
                 alternarAsistenteFlotante();
             });
             document.getElementById('btn-hint-abrir-ia')?.addEventListener('click', (e) => {
@@ -1025,8 +1043,17 @@
                 <div id="sri-burbuja-chat-popover"
                     class="hidden pointer-events-auto w-[330px] sm:w-[360px] h-[430px] bg-white rounded-2xl shadow-2xl border border-[#249444]/20 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
                 </div>
-                <div id="sri-burbujas-chat-stack"
-                    class="pointer-events-auto flex flex-col items-center gap-2.5">
+
+                <div class="relative flex items-end justify-end">
+                    <div id="sri-aviso-conexion-detras"
+                        class="opacity-0 scale-95 pointer-events-none transition-all duration-300 ease-out absolute right-0 bottom-2 z-10 max-w-[225px] bg-white border border-emerald-200 shadow-lg rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-emerald-50/40">
+                    </div>
+
+                    <div id="sri-columna-flotante-derecha"
+                        class="relative z-20 flex flex-col items-end gap-2.5 pointer-events-auto transition-transform duration-300 ease-out"
+                        style="transform: translateX(0px);">
+                        <div id="sri-burbujas-chat-stack" class="flex flex-col items-center gap-2.5"></div>
+                    </div>
                 </div>
             `;
             document.body.appendChild(rootBurbujas);
@@ -1783,7 +1810,9 @@
         renderizarBurbujasFlotantes_();
         if (estado.esIndex) renderizarCentro_();
         renderizarAsistenteFlotante_();
-        sincronizarTodo_(false);
+        registrarIngresoChatInmediato_(false).then(() => {
+            sincronizarTodo_(false);
+        });
 
         setTimeout(() => dispararRecordatorioGranito_(), 3500);
 
@@ -1821,6 +1850,8 @@
         abrirBurbuja: abrirBurbujaChat_,
         recordarPendiente: dispararRecordatorioGranito_,
         probarAvisoConexion: (nombre = 'Compañero de prueba') => mostrarAvisoConexionAsistente_({ empNum: '0', nombre }),
+        registrarIngreso: () => registrarIngresoChatInmediato_(true),
+        registrarSalida: registrarSalidaChatInmediata_,
         refrescar: refrescarManualCentro_,
         sincronizar: () => sincronizarTodo_(true)
     };
@@ -1831,3 +1862,6 @@
         iniciar_();
     }
 })();
+```[cite: 8]
+
+¿Cómo se comporta ya al probarlo con `Ctrl + F5`?
