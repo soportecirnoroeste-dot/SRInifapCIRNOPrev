@@ -2,13 +2,14 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 10000;
+    const POLL_INTERVAL_MS = 12000;
     const PROTECCION_ESTADO_MS = 3500;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
     const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
     const STORAGE_RESUMEN_PREFIX = 'sri_resumen_chat_v1_';
+    const STORAGE_HIST_PREFIX = 'sri_hist_chat_v1_';
     const FLAG_PRESENCIA_DIRTY = 'sri_presencia_dirty_v1';
 
     const ESTADOS_DIA = {
@@ -189,6 +190,46 @@
         } catch (e) {
             return false;
         }
+    }
+
+    function claveHistorialChat_(empDestino) {
+        const mio = obtenerIdUsuarioActual_() || 'anon';
+        return `${STORAGE_HIST_PREFIX}${mio}_${String(empDestino || '').trim()}`;
+    }
+
+    function cargarHistorialCache_(empDestino) {
+        try {
+            const raw = sessionStorage.getItem(claveHistorialChat_(empDestino));
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed?.mensajes) ? parsed.mensajes : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function guardarHistorialCache_(empDestino, mensajes) {
+        try {
+            if (!empDestino || !Array.isArray(mensajes)) return;
+            sessionStorage.setItem(claveHistorialChat_(empDestino), JSON.stringify({
+                ts: Date.now(),
+                mensajes: mensajes.slice(-80)
+            }));
+        } catch (e) { }
+    }
+
+    function resolverContactoValido_(empId) {
+        const idStr = String(empId || '').trim();
+        const mio = String(obtenerIdUsuarioActual_() || '').trim();
+        if (!idStr || (mio && idStr === mio)) return null;
+
+        const enContactos = (estado.contactos || []).find(c => String(c.empNum).trim() === idStr);
+        if (enContactos) return enContactos;
+
+        const enBurbujas = (estado.chatsAbiertos || []).find(c => String(c.empNum).trim() === idStr);
+        if (enBurbujas) return enBurbujas;
+
+        return null;
     }
 
     function clavePendientesUsuario_() {
@@ -536,7 +577,7 @@
                 if (canal === 'IA') {
                     await abrirAsistenteFlotante();
                 } else {
-                    const contacto = estado.contactos.find(c => String(c.empNum) === String(emisor)) || {
+                    const contacto = resolverContactoValido_(emisor) || {
                         empNum: emisor,
                         nombre: `Empleado ${emisor}`,
                         conectado: false
@@ -1218,48 +1259,6 @@
         });
     }
 
-    const STORAGE_HIST_PREFIX = 'sri_hist_chat_v1_';
-
-    function claveHistorialChat_(empDestino) {
-        const mio = obtenerIdUsuarioActual_() || 'anon';
-        return `${STORAGE_HIST_PREFIX}${mio}_${String(empDestino || '').trim()}`;
-    }
-
-    function cargarHistorialCache_(empDestino) {
-        try {
-            const raw = sessionStorage.getItem(claveHistorialChat_(empDestino));
-            if (!raw) return [];
-            const parsed = JSON.parse(raw);
-            return Array.isArray(parsed?.mensajes) ? parsed.mensajes : [];
-        } catch (e) {
-            return [];
-        }
-    }
-
-    function guardarHistorialCache_(empDestino, mensajes) {
-        try {
-            if (!empDestino || !Array.isArray(mensajes)) return;
-            sessionStorage.setItem(claveHistorialChat_(empDestino), JSON.stringify({
-                ts: Date.now(),
-                mensajes: mensajes.slice(-80)
-            }));
-        } catch (e) { }
-    }
-
-    function resolverContactoValido_(empId) {
-        const idStr = String(empId || '').trim();
-        const mio = String(obtenerIdUsuarioActual_() || '').trim();
-        if (!idStr || (mio && idStr === mio)) return null;
-
-        const enContactos = (estado.contactos || []).find(c => String(c.empNum).trim() === idStr);
-        if (enContactos) return enContactos;
-
-        const enBurbujas = (estado.chatsAbiertos || []).find(c => String(c.empNum).trim() === idStr);
-        if (enBurbujas) return enBurbujas;
-
-        return null;
-    }
-
     async function abrirBurbujaChat_(empId) {
         const idStr = String(empId || '').trim();
         const contactoValido = resolverContactoValido_(idStr);
@@ -1393,7 +1392,15 @@
                     texto: txt
                 });
                 if (res && res.success) {
-                    await abrirBurbujaChat_(contacto.empNum);
+                    const rHist = await llamarAccion_('obtenerConversacionChatSQL', {
+                        canal: 'HUMANO',
+                        empDestino: contacto.empNum
+                    });
+                    if (rHist && rHist.success && Array.isArray(rHist.mensajes)) {
+                        estado.mensajesBurbuja = rHist.mensajes;
+                        guardarHistorialCache_(contacto.empNum, rHist.mensajes);
+                        renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto);
+                    }
                 } else {
                     mostrarToastNotificacion_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
                 }
@@ -1517,62 +1524,42 @@
         });
     }
 
-    function renderizarAsistenteFlotante_() {
-        const cont = document.getElementById('sri-asistente-mensajes');
-        if (!cont) return;
+    function renderizarFilaActivo_(c) {
+        const est = infoEstado_(c.estadoDia);
+        const estClave = normalizarEstadoDia_(c.estadoDia);
+        const detTexto = String(c.detalleEstado || '').trim();
+        const mostrarDetalle = (estClave === 'NO_DISPONIBLE' || estClave === 'OCUPADO') && Boolean(detTexto);
 
-        const abiertos = (estado.pendientes || []).filter(p => !p.hecho);
-        let resumenPendientes = '';
+        const badge = c.noLeidos > 0
+            ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${c.noLeidos}</span>`
+            : '';
 
-        if (abiertos.length > 0) {
-            const topPendientes = abiertos
-                .slice(0, 4)
-                .map(p => `<li class="truncate">&bull; ${escapHtml_(p.texto)}</li>`)
-                .join('');
-            const extraTexto = abiertos.length > 4
-                ? `<p class="text-[10px] text-emerald-700 mt-1">...y ${abiertos.length - 4} más en tu lista.</p>`
-                : '';
+        const claseDetalle = estClave === 'NO_DISPONIBLE'
+            ? 'font-mono italic text-[10.5px] font-medium text-rose-600 truncate shrink-0 max-w-[140px]'
+            : 'font-mono italic text-[10.5px] font-medium text-amber-700 truncate shrink-0 max-w-[140px]';
 
-            resumenPendientes = `
-                <div class="mt-2.5 pt-2.5 border-t border-emerald-200/80 text-[11px] text-emerald-950">
-                    <p class="font-bold mb-1">Tienes ${abiertos.length} pendiente${abiertos.length > 1 ? 's' : ''} abierto${abiertos.length > 1 ? 's' : ''}:</p>
-                    <ul class="space-y-0.5 font-medium">${topPendientes}</ul>
-                    ${extraTexto}
+        const detalleEnLinea = mostrarDetalle
+            ? `<span class="${claseDetalle}" title="${escapHtml_(detTexto)}">${escapHtml_(detTexto)}</span>`
+            : '';
+
+        const preview = c.ultimoMensaje
+            ? `<p class="text-[11px] text-stone-500 truncate mt-1">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
+            : '';
+
+        return `
+            <button type="button" data-emp-chat="${escapHtml_(c.empNum)}"
+                class="w-full text-left p-3 rounded-xl bg-stone-50/70 hover:bg-emerald-50/60 border border-stone-200/80 hover:border-[#249444] transition-all flex items-center justify-between gap-3 cursor-pointer">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0 ${est.dotClass}" title="${escapHtml_(est.label)}"></span>
+                        <span class="text-xs font-bold text-stone-800 truncate">${escapHtml_(c.nombre)}</span>
+                        ${detalleEnLinea}
+                    </div>
+                    ${preview}
                 </div>
-            `;
-        } else {
-            resumenPendientes = `
-                <div class="mt-2.5 pt-2.5 border-t border-emerald-200/80 text-[11px] font-semibold text-emerald-800">
-                    No tienes pendientes abiertos por ahora. Dicta uno aquí abajo cuando gustes.
-                </div>
-            `;
-        }
-
-        if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
-            cont.innerHTML = `
-                <div class="bg-emerald-50/85 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
-                    ¡Hola, Elena! Soy <strong>Norman</strong>, tu asistente. Aquí te llevo el pulso de tus pendientes y guardo las notas que me escribas.
-                    ${resumenPendientes}
-                </div>
-            `;
-            return;
-        }
-
-        cont.innerHTML = estado.mensajesIA.map(m => {
-            const claseBurbuja = m.esMio
-                ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
-                : 'mr-auto bg-emerald-50/95 border border-emerald-200/80 text-stone-800 rounded-2xl rounded-bl-xs';
-            const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
-
-            return `
-                <div class="max-w-[90%] px-3.5 py-2.5 shadow-2xs ${claseBurbuja}">
-                    <p class="text-xs leading-relaxed whitespace-pre-wrap break-words">${escapHtml_(m.texto)}</p>
-                    <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
-                </div>
-            `;
-        }).join('');
-
-        cont.scrollTop = cont.scrollHeight;
+                ${badge ? `<div class="shrink-0">${badge}</div>` : ''}
+            </button>
+        `;
     }
 
     function renderizarFilaDesconectado_(c) {
@@ -1737,7 +1724,7 @@
         cuerpo.querySelectorAll('[data-emp-chat]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const empId = btn.getAttribute('data-emp-chat');
-                const contacto = estado.contactos.find(x => String(x.empNum) === String(empId));
+                const contacto = resolverContactoValido_(empId);
                 if (contacto) abrirConversacionContacto_(contacto);
             });
         });
@@ -1748,14 +1735,36 @@
         if (!cont) return;
 
         const abiertos = (estado.pendientes || []).filter(p => !p.hecho);
-        const resumenPendientes = abiertos.length > 0
-            ? `<div class="mt-2 pt-2 border-t border-emerald-200/80 text-[11px] font-semibold text-emerald-900">Tienes ${abiertos.length} pendiente${abiertos.length > 1 ? 's' : ''} abierto${abiertos.length > 1 ? 's' : ''}: "${escapHtml_(abiertos[0].texto)}".</div>`
-            : `<div class="mt-2 pt-2 border-t border-emerald-200/80 text-[11px] font-semibold text-emerald-800">No tienes pendientes abiertos por ahora.</div>`;
+        let resumenPendientes = '';
+
+        if (abiertos.length > 0) {
+            const topPendientes = abiertos
+                .slice(0, 4)
+                .map(p => `<li class="truncate">&bull; ${escapHtml_(p.texto)}</li>`)
+                .join('');
+            const extraTexto = abiertos.length > 4
+                ? `<p class="text-[10px] text-emerald-700 mt-1">...y ${abiertos.length - 4} más en tu lista.</p>`
+                : '';
+
+            resumenPendientes = `
+                <div class="mt-2.5 pt-2.5 border-t border-emerald-200/80 text-[11px] text-emerald-950">
+                    <p class="font-bold mb-1">Tienes ${abiertos.length} pendiente${abiertos.length > 1 ? 's' : ''} abierto${abiertos.length > 1 ? 's' : ''}:</p>
+                    <ul class="space-y-0.5 font-medium">${topPendientes}</ul>
+                    ${extraTexto}
+                </div>
+            `;
+        } else {
+            resumenPendientes = `
+                <div class="mt-2.5 pt-2.5 border-t border-emerald-200/80 text-[11px] font-semibold text-emerald-800">
+                    No tienes pendientes abiertos por ahora. Dicta uno aquí abajo cuando gustes.
+                </div>
+            `;
+        }
 
         if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
             cont.innerHTML = `
-                <div class="bg-emerald-50/80 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
-                    ¡Hola! Soy <strong>Norman</strong>, tu secretaria. Aquí te llevo el pulso de tus pendientes y anoto lo que me digas.
+                <div class="bg-emerald-50/85 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
+                    ¡Hola, Elena! Soy <strong>Norman</strong>, tu asistente. Aquí te llevo el pulso de tus pendientes y guardo las notas que me escribas.
                     ${resumenPendientes}
                 </div>
             `;
@@ -1765,12 +1774,12 @@
         cont.innerHTML = estado.mensajesIA.map(m => {
             const claseBurbuja = m.esMio
                 ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
-                : 'mr-auto bg-emerald-50/90 border border-emerald-200/80 text-stone-800 rounded-2xl rounded-bl-xs';
+                : 'mr-auto bg-emerald-50/95 border border-emerald-200/80 text-stone-800 rounded-2xl rounded-bl-xs';
             const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
 
             return `
-                <div class="max-w-[86%] px-3.5 py-2 shadow-2xs ${claseBurbuja}">
-                    <p class="text-xs whitespace-pre-wrap break-words">${escapHtml_(m.texto)}</p>
+                <div class="max-w-[90%] px-3.5 py-2.5 shadow-2xs ${claseBurbuja}">
+                    <p class="text-xs leading-relaxed whitespace-pre-wrap break-words">${escapHtml_(m.texto)}</p>
                     <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
                 </div>
             `;
@@ -1904,11 +1913,6 @@
             estado.notificaciones = Array.isArray(res.notificaciones) ? res.notificaciones : [];
             estado.contadores = res.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
 
-            if (estado.asistenteAbierto && (Number(estado.contadores.asistente) || 0) > 0) {
-                await cargarConversacionIA_();
-                renderizarAsistenteFlotante_();
-            }
-
             sincronizarDatosBurbujasDesdeContactos_();
 
             estado.contactos.forEach(c => {
@@ -1945,6 +1949,11 @@
                 programarOcultadoHint_(7500);
             }
 
+            if (estado.asistenteAbierto && (Number(estado.contadores.asistente) || 0) > 0) {
+                await cargarConversacionIA_();
+                renderizarAsistenteFlotante_();
+            }
+
             const totalActual = Number(estado.contadores.notificaciones) || 0;
             if (permitirToastNuevo && estado.ultimoTotalNotis !== null && totalActual > estado.ultimoTotalNotis) {
                 const reciente = estado.notificaciones.find(n => !n.leido) || estado.notificaciones[0];
@@ -1967,15 +1976,16 @@
             actualizarBadges_();
             renderizarBurbujasFlotantes_();
 
-            if (estado.burbujaActivaEmp) {
+            const inputBurbujaActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
+            if (estado.burbujaActivaEmp && !inputBurbujaActivo) {
                 const rBurbuja = await llamarAccion_('obtenerConversacionChatSQL', {
                     canal: 'HUMANO',
                     empDestino: estado.burbujaActivaEmp
                 });
                 if (rBurbuja && rBurbuja.success && Array.isArray(rBurbuja.mensajes)) {
                     estado.mensajesBurbuja = rBurbuja.mensajes;
-                    const infoB = estado.contactos.find(c => String(c.empNum) === String(estado.burbujaActivaEmp))
-                        || estado.chatsAbiertos.find(c => String(c.empNum) === String(estado.burbujaActivaEmp));
+                    guardarHistorialCache_(estado.burbujaActivaEmp, rBurbuja.mensajes);
+                    const infoB = resolverContactoValido_(estado.burbujaActivaEmp);
                     if (infoB) renderizarPopoverBurbuja_(infoB);
                 }
             }
@@ -2066,3 +2076,6 @@
         iniciar_();
     }
 })();
+```[cite: 3, 4]
+
+Pruébalo y dime si al seleccionar un compañero abre rápido con su historial y si todo lo demás luce como esperabas.
