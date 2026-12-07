@@ -2,7 +2,7 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 10000;
+    const POLL_INTERVAL_MS = 15000;
     const PROTECCION_ESTADO_MS = 3500;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
@@ -787,23 +787,20 @@
                 mostrarIndicadorEstado_(msg, 'error');
                 mostrarToastNotificacion_('Error de estado', msg);
             }
-        } catch (e) {
+        } } catch (e) {
             const msgErr = e?.message || 'Error de conexión al guardar estado.';
+            if (/demasiadas peticiones/i.test(msgErr) && !paramsReintento) {
+                mostrarIndicadorEstado_('SQL ocupado, reintentando...', 'warn');
+                estado.cambiandoEstado = false;
+                setTimeout(() => {
+                    guardarEstadoDia_(estNorm, detNorm, true);
+                }, 1200);
+                return;
+            }
             estado.detalleEditando = true;
             mostrarIndicadorEstado_(msgErr, 'error');
             mostrarToastNotificacion_('Estado', msgErr);
-        } finally {
-            estado.cambiandoEstado = false;
-            if (btnAccion) {
-                btnAccion.disabled = false;
-                btnAccion.classList.remove('opacity-75', 'cursor-wait');
-            }
-            sincronizarEstadoBotonDetalle_();
-            if (estado.estadoPendienteCola) {
-                const sig = estado.estadoPendienteCola;
-                estado.estadoPendienteCola = null;
-                guardarEstadoDia_(sig.estadoDia, sig.detalleEstado);
-            }
+            
         }
     }
 
