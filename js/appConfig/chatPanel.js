@@ -246,31 +246,53 @@
         });
     }
 
-    function iconoSemillaFlotante_(heightPx = 74, alerta = false) {
+    function iconoSemillaFlotante_(heightPx = 104, alerta = false) {
         const animClase = alerta ? 'sri-secre-alerta' : 'sri-secre-flotar';
         return `
             <style>
                 @keyframes sriSecreFlotar {
-                    0%, 100% { transform: translateY(0px) rotate(0deg); }
-                    50% { transform: translateY(-5px) rotate(1.2deg); }
+                    0%, 100% { transform: translateY(0px) rotate(0deg) scale(1); }
+                    25% { transform: translateY(-4px) rotate(-1.6deg) scale(1.015); }
+                    50% { transform: translateY(-8px) rotate(0.8deg) scale(1.03); }
+                    75% { transform: translateY(-3px) rotate(1.8deg) scale(1.01); }
+                }
+                @keyframes sriSecreSaludo {
+                    0%, 100% { transform: translateY(-4px) rotate(0deg) scale(1.05); }
+                    30% { transform: translateY(-8px) rotate(-5deg) scale(1.08); }
+                    65% { transform: translateY(-6px) rotate(5deg) scale(1.08); }
                 }
                 @keyframes sriSecreAlerta {
-                    0%, 100% { transform: translateY(0px) scale(1); }
-                    25% { transform: translateY(-7px) scale(1.06) rotate(-2deg); }
-                    50% { transform: translateY(-2px) scale(1.03) rotate(2deg); }
-                    75% { transform: translateY(-6px) scale(1.05) rotate(-1deg); }
+                    0%, 100% { transform: translateY(0px) scale(1) rotate(0deg); }
+                    20% { transform: translateY(-10px) scale(1.09) rotate(-4deg); }
+                    40% { transform: translateY(-3px) scale(1.05) rotate(4deg); }
+                    60% { transform: translateY(-9px) scale(1.08) rotate(-3deg); }
+                    80% { transform: translateY(-2px) scale(1.04) rotate(2deg); }
                 }
                 .sri-secre-flotar {
-                    animation: sriSecreFlotar 3.2s ease-in-out infinite;
+                    transform-origin: bottom center;
+                    animation: sriSecreFlotar 3.4s ease-in-out infinite;
+                }
+                #btn-asistente-flotante:hover .sri-secre-flotar {
+                    animation: sriSecreSaludo 0.9s ease-in-out infinite;
                 }
                 .sri-secre-alerta {
-                    animation: sriSecreAlerta 1.1s ease-in-out 2, sriSecreFlotar 3.2s ease-in-out 2.2s infinite;
+                    transform-origin: bottom center;
+                    animation: sriSecreAlerta 1.15s ease-in-out 2, sriSecreFlotar 3.4s ease-in-out 2.3s infinite;
                 }
             </style>
             <img src="${SECRETARIA_IMG_SRC}" alt="Asistente INIFAP"
                 style="height:${heightPx}px;width:auto;"
-                class="max-w-none object-contain shrink-0 select-none pointer-events-none drop-shadow-md ${animClase}">
+                class="max-w-none object-contain shrink-0 select-none pointer-events-none drop-shadow-lg ${animClase}">
         `;
+    }
+
+    function establecerAlertaSecretaria_(activa) {
+        const btn = document.getElementById('btn-asistente-flotante');
+        if (!btn) return;
+        const badge = btn.querySelector('#badge-flotante-ia');
+        const badgeHtml = badge ? badge.outerHTML : '';
+        btn.innerHTML = `${iconoSemillaFlotante_(104, Boolean(activa))}${badgeHtml}`;
+        actualizarBadges_();
     }
 
     function establecerAlertaSecretaria_(activa) {
