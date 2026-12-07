@@ -4,6 +4,7 @@
 (function () {
     const POLL_INTERVAL_MS = 10000;
     const PROTECCION_ESTADO_MS = 3500;
+    const SECRETARIA_IMG_SRC = './IA_SRI.png';
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
     const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
 
@@ -44,7 +45,8 @@
         pollTimer: null,
         hintTimer: null,
         conexionAvisoTimer: null,
-        recordatorioGranitoTimer: null
+        recordatorioGranitoTimer: null,
+        alertaSecreTimer: null
     };
 
     function escapHtml_(str) {
@@ -244,18 +246,40 @@
         });
     }
 
-    function iconoSemillaFlotante_(size = 42) {
+    function iconoSemillaFlotante_(heightPx = 74, alerta = false) {
+        const animClase = alerta ? 'sri-secre-alerta' : 'sri-secre-flotar';
         return `
-            <img src="./favicon.ico" alt="Asistente INIFAP" width="${size}" height="${size}"
-                style="width:${size}px;height:${size}px;animation: semillaFlotarMeta 3s ease-in-out infinite;"
-                class="object-contain shrink-0 select-none pointer-events-none drop-shadow-md">
             <style>
-                @keyframes semillaFlotarMeta {
+                @keyframes sriSecreFlotar {
+                    0%, 100% { transform: translateY(0px) rotate(0deg); }
+                    50% { transform: translateY(-5px) rotate(1.2deg); }
+                }
+                @keyframes sriSecreAlerta {
                     0%, 100% { transform: translateY(0px) scale(1); }
-                    50% { transform: translateY(-4px) scale(1.04); }
+                    25% { transform: translateY(-7px) scale(1.06) rotate(-2deg); }
+                    50% { transform: translateY(-2px) scale(1.03) rotate(2deg); }
+                    75% { transform: translateY(-6px) scale(1.05) rotate(-1deg); }
+                }
+                .sri-secre-flotar {
+                    animation: sriSecreFlotar 3.2s ease-in-out infinite;
+                }
+                .sri-secre-alerta {
+                    animation: sriSecreAlerta 1.1s ease-in-out 2, sriSecreFlotar 3.2s ease-in-out 2.2s infinite;
                 }
             </style>
+            <img src="${SECRETARIA_IMG_SRC}" alt="Asistente INIFAP"
+                style="height:${heightPx}px;width:auto;"
+                class="max-w-none object-contain shrink-0 select-none pointer-events-none drop-shadow-md ${animClase}">
         `;
+    }
+
+    function establecerAlertaSecretaria_(activa) {
+        const btn = document.getElementById('btn-asistente-flotante');
+        if (!btn) return;
+        const badge = btn.querySelector('#badge-flotante-ia');
+        const badgeHtml = badge ? badge.outerHTML : '';
+        btn.innerHTML = `${iconoSemillaFlotante_(74, Boolean(activa))}${badgeHtml}`;
+        actualizarBadges_();
     }
 
     function svgCampana_(size = 16) {
@@ -290,8 +314,8 @@
         const toast = document.createElement('div');
         toast.className = 'pointer-events-auto bg-white border-l-4 border-[#249444] rounded-xl shadow-xl p-3.5 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
         toast.innerHTML = `
-            <div class="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5">
-                ${iconoSemillaFlotante_(24)}
+            <div class="w-10 h-11 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
+                ${iconoSemillaFlotante_(36, false)}
             </div>
             <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo)}</p>
@@ -514,6 +538,14 @@
 
         estado.hintAsistenteVisible = true;
         actualizarHintAsistente_();
+
+        if (abiertos.length > 0) {
+            establecerAlertaSecretaria_(true);
+            if (estado.alertaSecreTimer) clearTimeout(estado.alertaSecreTimer);
+            estado.alertaSecreTimer = setTimeout(() => {
+                establecerAlertaSecretaria_(false);
+            }, 3200);
+        }
 
         document.getElementById('btn-hint-ir-pendientes')?.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -766,7 +798,7 @@
         if (!document.getElementById('sri-asistente-flotante-root')) {
             const rootIA = document.createElement('div');
             rootIA.id = 'sri-asistente-flotante-root';
-            rootIA.className = 'fixed bottom-6 right-6 z-[130] flex items-end gap-3 pointer-events-none';
+            rootIA.className = 'fixed bottom-5 right-6 z-[130] flex items-end gap-3 pointer-events-none';
             rootIA.innerHTML = `
                 <div id="sri-burbuja-chat-popover"
                     class="hidden pointer-events-auto w-[330px] sm:w-[360px] h-[430px] bg-white rounded-2xl shadow-2xl border border-[#249444]/20 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
@@ -776,12 +808,12 @@
                     class="hidden pointer-events-auto w-[340px] sm:w-[380px] h-[470px] bg-white rounded-2xl shadow-2xl border border-[#249444]/15 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
                     <div class="px-4 py-3 bg-white border-b border-stone-100 flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5 min-w-0">
-                            <span class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0">
-                                ${iconoSemillaFlotante_(30)}
+                            <span class="w-11 h-12 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 overflow-hidden">
+                                ${iconoSemillaFlotante_(42, false)}
                             </span>
                             <div class="min-w-0">
-                                <p class="text-xs font-black uppercase tracking-wide text-stone-800 truncate">Asistente INIFAP</p>
-                                <p class="text-[10px] text-[#249444] font-semibold truncate">Compañero de pendientes • Siempre atento</p>
+                                <p class="text-xs font-black uppercase tracking-wide text-stone-800 truncate">Asistente INIFAP • IA SRI</p>
+                                <p class="text-[10px] text-[#249444] font-semibold truncate">Secretaria de pendientes • Siempre atenta</p>
                             </div>
                         </div>
                         <button id="btn-cerrar-asistente-flotante" type="button" title="Minimizar"
@@ -792,7 +824,7 @@
 
                     <form id="form-enviar-asistente-sri" class="p-3 bg-white border-t border-stone-200 flex items-center gap-2">
                         <input id="input-texto-asistente-sri" type="text" autocomplete="off"
-                            placeholder="Escribe una nota o pendiente..."
+                            placeholder="Dicta una nota o pendiente a tu secretaria..."
                             class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
                         <button type="submit"
                             class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
@@ -811,20 +843,20 @@
                         style="transform: translateX(0px);">
                         <div id="sri-burbujas-chat-stack" class="flex flex-col items-center gap-2"></div>
 
-                        <div class="flex items-center gap-2.5">
+                        <div class="flex items-end gap-2.5">
                             <div id="sri-asistente-hint"
-                                class="hidden items-center gap-2 bg-white border border-emerald-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
+                                class="hidden mb-2 items-center gap-2 bg-white border border-emerald-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
                                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                                 <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
-                                    Asistente INIFAP aquí
+                                    Asistente IA SRI aquí
                                 </button>
                                 <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
                                     class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer">&times;</button>
                             </div>
 
-                            <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP"
+                            <button id="btn-asistente-flotante" type="button" title="Asistente INIFAP • IA SRI"
                                 class="relative p-1 bg-transparent border-0 shadow-none hover:scale-105 transition-transform cursor-pointer flex items-center justify-center">
-                                ${iconoSemillaFlotante_(42)}
+                                ${iconoSemillaFlotante_(74, false)}
                                 <span id="badge-flotante-ia"
                                     class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shadow"></span>
                             </button>
@@ -1452,7 +1484,7 @@
         if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
             cont.innerHTML = `
                 <div class="bg-emerald-50/80 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
-                    ¡Hola! Soy tu <strong>Asistente INIFAP</strong>. Aquí te echo ojo con tus pendientes y anoto lo que me digas.
+                    ¡Hola! Soy tu secretaria <strong>IA SRI</strong>. Aquí te llevo el pulso de tus pendientes y anoto lo que me digas.
                     ${resumenPendientes}
                 </div>
             `;
@@ -1495,10 +1527,10 @@
                 renderizarAsistenteFlotante_();
                 await sincronizarTodo_(false);
             } else {
-                mostrarToastNotificacion_('Asistente INIFAP', res?.message || 'No se pudo enviar tu nota.');
+                mostrarToastNotificacion_('Asistente IA SRI', res?.message || 'No se pudo enviar tu nota.');
             }
         } catch (e) {
-            mostrarToastNotificacion_('Asistente INIFAP', 'Error de comunicación con el asistente.');
+            mostrarToastNotificacion_('Asistente IA SRI', 'Error de comunicación con el asistente.');
         } finally {
             estado.enviandoIA = false;
         }
