@@ -1862,6 +1862,3 @@
         iniciar_();
     }
 })();
-```[cite: 8]
-
-¿Cómo se comporta ya al probarlo con `Ctrl + F5`?
