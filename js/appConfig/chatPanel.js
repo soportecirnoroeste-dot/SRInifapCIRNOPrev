@@ -630,6 +630,7 @@
                     sessionStorage.setItem(claveSession, '1');
                 } catch (e) { }
                 marcarPresenciaSucia_();
+                estado.firmaCentroPrevio = '';
                 await sincronizarTodo_(false);
             }
         } catch (e) { }
@@ -647,6 +648,7 @@
             marcarPresenciaSucia_();
             const res = await llamarAccion_('cerrarSesionChatSQL', payload);
             if (res && res.success) {
+                estado.firmaCentroPrevio = '';
                 await sincronizarTodo_(false);
             }
         } catch (e) { }
@@ -918,20 +920,63 @@
         }
     }
 
+    function crearSeccionCentroHtml_() {
+        return `
+            <div class="flex items-center justify-between gap-2 pb-4 mb-4 border-b border-stone-100">
+                <div>
+                    <h3 class="text-base font-black text-[#249444] tracking-wide uppercase">Centro de Comunicación</h3>
+                    <p class="text-xs text-stone-500">Chat interno y pendientes de trabajar</p>
+                </div>
+                <button id="btn-refrescar-centro-sri" type="button" title="Actualizar chat"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-emerald-50 border border-stone-200 hover:border-[#249444] text-[11px] font-bold text-stone-600 hover:text-[#249444] transition-all cursor-pointer">
+                    ${svgRefrescar_(false)}
+                    <span>Actualizar</span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-stone-100 mb-4 text-xs font-bold uppercase tracking-wide">
+                <button id="tab-centro-chat" type="button"
+                    class="py-2 px-3 rounded-lg bg-white text-[#249444] shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-all">
+                    <span>Chat</span>
+                    <span id="badge-tab-chat" class="hidden px-1.5 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black leading-none"></span>
+                </button>
+                <button id="tab-centro-pendientes" type="button"
+                    class="py-2 px-3 rounded-lg text-stone-600 hover:text-stone-800 flex items-center justify-center gap-1.5 cursor-pointer transition-all">
+                    <span>Pendientes</span>
+                    <span id="badge-tab-pendientes" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black leading-none"></span>
+                </button>
+            </div>
+
+            <div id="sri-centro-cuerpo" class="flex-1 flex flex-col"></div>
+        `;
+    }
+
+    function enlazarEventosCentro_() {
+        const btnChat = document.getElementById('tab-centro-chat');
+        const btnPend = document.getElementById('tab-centro-pendientes');
+        const btnRef = document.getElementById('btn-refrescar-centro-sri');
+
+        if (btnChat && !btnChat.dataset.sriBound) {
+            btnChat.dataset.sriBound = '1';
+            btnChat.addEventListener('click', () => cambiarTabCentro('chat'));
+        }
+        if (btnPend && !btnPend.dataset.sriBound) {
+            btnPend.dataset.sriBound = '1';
+            btnPend.addEventListener('click', () => cambiarTabCentro('pendientes'));
+        }
+        if (btnRef && !btnRef.dataset.sriBound) {
+            btnRef.dataset.sriBound = '1';
+            btnRef.addEventListener('click', refrescarManualCentro_);
+        }
+    }
+
     function montarLayoutPrincipal_() {
         const path = window.location.pathname.toLowerCase();
         estado.esIndex = path.endsWith('/') || path.endsWith('/index.html') || (!path.endsWith('/main.html') && Boolean(document.getElementById('menu-dinamico-departamentos')));
 
-        const btnEngrane = document.getElementById('btn-menu-salir');
-        if (btnEngrane && btnEngrane.parentElement && !document.getElementById('sri-header-comm-tools')) {
-            const contenedorEngrane = btnEngrane.parentElement;
-            const barraDerecha = contenedorEngrane.parentElement;
-
-            if (barraDerecha) {
-                barraDerecha.classList.remove('gap-4');
-                barraDerecha.classList.add('gap-3', 'shrink-0');
-            }
-
+        if (!document.getElementById('sri-header-comm-tools')) {
+            const btnEngrane = document.getElementById('btn-menu-salir');
+            const headerEl = document.querySelector('header');
             const grupo = document.createElement('div');
             grupo.id = 'sri-header-comm-tools';
             grupo.className = 'inline-flex items-center gap-1 shrink-0 border-l border-stone-200 pl-2.5';
@@ -943,14 +988,21 @@
                 </button>
             `;
 
-            if (barraDerecha) {
-                barraDerecha.insertBefore(grupo, contenedorEngrane);
-            } else {
-                contenedorEngrane.insertBefore(grupo, btnEngrane);
+            if (btnEngrane && btnEngrane.parentElement) {
+                const contenedorEngrane = btnEngrane.parentElement;
+                const barraDerecha = contenedorEngrane.parentElement;
+                if (barraDerecha) {
+                    barraDerecha.classList.remove('gap-4');
+                    barraDerecha.classList.add('gap-3', 'shrink-0');
+                    barraDerecha.insertBefore(grupo, contenedorEngrane);
+                } else {
+                    contenedorEngrane.insertBefore(grupo, btnEngrane);
+                }
+                btnEngrane.classList.remove('px-3', 'py-2', 'flex-col', 'md:flex-row');
+                btnEngrane.classList.add('w-8', 'h-8', 'inline-flex', 'items-center', 'justify-center', 'p-0');
+            } else if (headerEl) {
+                headerEl.appendChild(grupo);
             }
-
-            btnEngrane.classList.remove('px-3', 'py-2', 'flex-col', 'md:flex-row');
-            btnEngrane.classList.add('w-8', 'h-8', 'inline-flex', 'items-center', 'justify-center', 'p-0');
 
             document.getElementById('btn-abrir-notis')?.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -958,57 +1010,37 @@
             });
         }
 
-        if (estado.esIndex) {
+        if (estado.esIndex && !document.getElementById('sri-centro-comunicacion')) {
             const mainEl = document.querySelector('main');
             const panelPrincipal = mainEl ? mainEl.querySelector('section.bg-white') : null;
 
-            if (mainEl && panelPrincipal && !document.getElementById('sri-layout-workspace')) {
-                const workspace = document.createElement('div');
-                workspace.id = 'sri-layout-workspace';
-                workspace.className = 'grid grid-cols-1 xl:grid-cols-12 gap-6 items-start';
-                mainEl.insertBefore(workspace, panelPrincipal);
-
+            if (mainEl && panelPrincipal) {
+                let workspace = document.getElementById('sri-layout-workspace');
+                if (!workspace) {
+                    workspace = document.createElement('div');
+                    workspace.id = 'sri-layout-workspace';
+                    workspace.className = 'grid grid-cols-1 xl:grid-cols-12 gap-6 items-start';
+                    mainEl.insertBefore(workspace, panelPrincipal);
+                }
                 panelPrincipal.classList.remove('mb-8');
                 panelPrincipal.classList.add('xl:col-span-8', 'mb-0');
-                workspace.appendChild(panelPrincipal);
+                if (panelPrincipal.parentElement !== workspace) {
+                    workspace.appendChild(panelPrincipal);
+                }
 
                 const centroCom = document.createElement('section');
                 centroCom.id = 'sri-centro-comunicacion';
                 centroCom.className = 'xl:col-span-4 bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 flex flex-col min-h-[460px] transition-all';
-                centroCom.innerHTML = `
-                    <div class="flex items-center justify-between gap-2 pb-4 mb-4 border-b border-stone-100">
-                        <div>
-                            <h3 class="text-base font-black text-[#249444] tracking-wide uppercase">Centro de Comunicación</h3>
-                            <p class="text-xs text-stone-500">Chat interno y pendientes de trabajar</p>
-                        </div>
-                        <button id="btn-refrescar-centro-sri" type="button" title="Actualizar chat"
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-emerald-50 border border-stone-200 hover:border-[#249444] text-[11px] font-bold text-stone-600 hover:text-[#249444] transition-all cursor-pointer">
-                            ${svgRefrescar_(false)}
-                            <span>Actualizar</span>
-                        </button>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-stone-100 mb-4 text-xs font-bold uppercase tracking-wide">
-                        <button id="tab-centro-chat" type="button"
-                            class="py-2 px-3 rounded-lg bg-white text-[#249444] shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-all">
-                            <span>Chat</span>
-                            <span id="badge-tab-chat" class="hidden px-1.5 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black leading-none"></span>
-                        </button>
-                        <button id="tab-centro-pendientes" type="button"
-                            class="py-2 px-3 rounded-lg text-stone-600 hover:text-stone-800 flex items-center justify-center gap-1.5 cursor-pointer transition-all">
-                            <span>Pendientes</span>
-                            <span id="badge-tab-pendientes" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black leading-none"></span>
-                        </button>
-                    </div>
-
-                    <div id="sri-centro-cuerpo" class="flex-1 flex flex-col"></div>
-                `;
-
+                centroCom.innerHTML = crearSeccionCentroHtml_();
                 workspace.appendChild(centroCom);
-
-                document.getElementById('tab-centro-chat')?.addEventListener('click', () => cambiarTabCentro('chat'));
-                document.getElementById('tab-centro-pendientes')?.addEventListener('click', () => cambiarTabCentro('pendientes'));
-                document.getElementById('btn-refrescar-centro-sri')?.addEventListener('click', refrescarManualCentro_);
+                enlazarEventosCentro_();
+            } else if (mainEl) {
+                const centroCom = document.createElement('section');
+                centroCom.id = 'sri-centro-comunicacion';
+                centroCom.className = 'bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 flex flex-col min-h-[460px] transition-all mt-6';
+                centroCom.innerHTML = crearSeccionCentroHtml_();
+                mainEl.appendChild(centroCom);
+                enlazarEventosCentro_();
             }
         }
 
@@ -1955,6 +1987,3 @@
         iniciar_();
     }
 })();
-```[cite: 1, 7, 14, 15]
-
-¿Con este ajuste ya te gusta cómo quedó el nombre y el detalle de estado?
