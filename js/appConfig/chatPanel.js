@@ -246,7 +246,7 @@
         });
     }
 
-    function iconoSemillaFlotante_(heightPx = 104, alerta = false) {
+function iconoSemillaFlotante_(heightPx = 104, alerta = false) {
         const animClase = alerta ? 'sri-secre-alerta' : 'sri-secre-flotar';
         return `
             <style>
@@ -292,15 +292,6 @@
         const badge = btn.querySelector('#badge-flotante-ia');
         const badgeHtml = badge ? badge.outerHTML : '';
         btn.innerHTML = `${iconoSemillaFlotante_(104, Boolean(activa))}${badgeHtml}`;
-        actualizarBadges_();
-    }
-
-    function establecerAlertaSecretaria_(activa) {
-        const btn = document.getElementById('btn-asistente-flotante');
-        if (!btn) return;
-        const badge = btn.querySelector('#badge-flotante-ia');
-        const badgeHtml = badge ? badge.outerHTML : '';
-        btn.innerHTML = `${iconoSemillaFlotante_(74, Boolean(activa))}${badgeHtml}`;
         actualizarBadges_();
     }
 
