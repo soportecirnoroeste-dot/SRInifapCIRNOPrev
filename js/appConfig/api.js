@@ -8,8 +8,7 @@ const APPS_SCRIPT_URL =
     (window.SRIAmbiente && window.SRIAmbiente.appsScriptUrl) ||
     "https://script.google.com/macros/s/AKfycbxCHnQUUDwzdyxkzY9ZzpzGtdWlfTkfBBS0ht6UdHD-ptwiRM1cP6Ilr_ZpHbDg_RhNTw/exec";
 
-const API_TIMEOUT_MS = 12000;
-
+const API_TIMEOUT_MS = 25000;
 /**
  * Obtiene la URL activa de Google Apps Script según el ambiente
  */
