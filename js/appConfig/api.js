@@ -124,17 +124,3 @@ const API = {
 };
 
 window.API = API;
-```[cite: 11]
-
-### Pasos para probarlo
-
-<Steps>
-  <Step subtitle="api.js" title="Guardar el archivo con window.API = API y el log de acción">
-    Reemplaza el contenido de `api.js` por la versión actualizada y guarda los cambios.
-    *Verification:* En la consola del navegador, `typeof window.API?.login` devuelve `"function"`.
-  </Step>
-  <Step subtitle="Navegador (F12 -"> Consola)" title="Confirmar qué acción dispara el AbortError si vuelve a ocurrir">
-    Recarga con `Ctrl + F5` y observa la consola si aparece algún error de comunicación.
-    *Verification:* El mensaje muestra entre corchetes la acción exacta, por ejemplo `[obtenerResumenChatYNotisSQL]` o `[registrarInicioSesionChatSQL]`.
-  </Step>
-</Steps>
