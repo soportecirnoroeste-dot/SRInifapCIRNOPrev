@@ -749,7 +749,7 @@
         hint.innerHTML = `
             <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
             <button id="btn-hint-ir-pendientes" type="button" title="${escapHtml_(frase)}"
-                class="text-left hover:text-[#249444] cursor-pointer truncate max-w-[230px]">
+                class="text-left hover:text-[#249444] cursor-pointer truncate max-w-[310px]">
                 ${escapHtml_(frase)}
             </button>
             <button id="btn-hint-cerrar-ia" type="button" title="Ocultar"
@@ -1092,7 +1092,7 @@
             rootIA.innerHTML = `
                 <div class="relative flex items-end justify-start">
                     <div class="relative z-20 flex flex-col items-start gap-2.5 pointer-events-auto">
-                        <div class="flex items-end gap-2.5">
+                        <div class="flex items-end gap-1.5">
                             <button id="btn-asistente-flotante" type="button" title="Norman • Asistente INIFAP"
                                 class="relative p-1 bg-transparent border-0 shadow-none transition-transform cursor-pointer flex items-center justify-center">
                                 ${iconoSemillaFlotante_(200, false)}
@@ -1101,9 +1101,9 @@
                             </button>
 
                             <div id="sri-asistente-hint"
-                                class="hidden mb-10 items-center gap-2 bg-white border border-emerald-300/90 shadow-lg rounded-full pl-3.5 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
-                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer">
+                                class="hidden mb-3 items-center gap-1.5 bg-white border border-emerald-300/90 shadow-lg rounded-full pl-3 pr-2 py-1.5 text-[11px] font-bold text-stone-700 transition-all">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+                                <button id="btn-hint-abrir-ia" type="button" class="hover:text-[#249444] cursor-pointer whitespace-nowrap">
                                     Norman aquí
                                 </button>
                                 <button id="btn-hint-cerrar-ia" type="button" title="Ocultar aviso"
