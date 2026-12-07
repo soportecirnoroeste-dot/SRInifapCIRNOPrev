@@ -509,7 +509,7 @@
         }
     }
 
-    function mostrarAvisoConexionAsistente_(persona) {
+    function mostrarAvisoConexionAsistente_(persona, tipo = 'conectado') {
         if (!persona || !persona.nombre) return;
         const aviso = document.getElementById('sri-aviso-conexion-detras');
         const colFlotante = document.getElementById('sri-columna-flotante-derecha');
@@ -518,11 +518,16 @@
         estado.hintAsistenteVisible = false;
         actualizarHintAsistente_();
 
+        const esSalida = tipo === 'desconectado';
+        const tituloAviso = esSalida ? 'Se desconectó' : 'Se conectó';
+        const colorTitulo = esSalida ? 'text-stone-500' : 'text-[#249444]';
+        const colorPunto = esSalida ? 'bg-stone-400' : 'bg-emerald-500 animate-pulse';
         const nombreCorto = String(persona.nombre || '').trim();
+
         aviso.innerHTML = `
-            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+            <span class="w-2 h-2 rounded-full ${colorPunto} shrink-0"></span>
             <div class="min-w-0 flex-1">
-                <p class="text-[10px] font-black uppercase tracking-wide text-[#249444] leading-tight">Se conectó</p>
+                <p class="text-[10px] font-black uppercase tracking-wide ${colorTitulo} leading-tight">${tituloAviso}</p>
                 <p class="text-[11px] font-bold text-stone-700 truncate leading-tight" title="${escapHtml_(nombreCorto)}">${escapHtml_(nombreCorto)}</p>
             </div>
             <button type="button" id="btn-cerrar-aviso-conexion" title="Cerrar aviso"
@@ -542,14 +547,27 @@
 
         aviso.onclick = () => {
             ocultarAvisoConexionAsistente_();
-            registrarChatEnBurbujas_(persona, true);
-            abrirBurbujaChat_(persona.empNum);
+            if (!esSalida) {
+                registrarChatEnBurbujas_(persona, true);
+                abrirBurbujaChat_(persona.empNum);
+            }
         };
 
         if (estado.conexionAvisoTimer) clearTimeout(estado.conexionAvisoTimer);
         estado.conexionAvisoTimer = setTimeout(() => {
             ocultarAvisoConexionAsistente_();
-        }, 6000);
+        }, 5500);
+    }
+
+    async function registrarSalidaChatInmediata_() {
+        try {
+            const payload = obtenerPayloadSesion_();
+            if (!payload.usuario) return;
+            const res = await llamarAccion_('cerrarSesionChatSQL', payload);
+            if (res && res.success) {
+                await sincronizarTodo_(false);
+            }
+        } catch (e) { }
     }
 
     function actualizarBadges_() {
@@ -1686,9 +1704,20 @@
 
             if (estado.idsActivosPrevios !== null && permitirToastNuevo) {
                 const setPrevio = new Set(estado.idsActivosPrevios.split(',').filter(Boolean));
+                const setActual = new Set(estado.conectados.map(c => String(c.empNum)));
+
                 const recienConectado = estado.conectados.find(c => !setPrevio.has(String(c.empNum)));
                 if (recienConectado) {
-                    mostrarAvisoConexionAsistente_(recienConectado);
+                    mostrarAvisoConexionAsistente_(recienConectado, 'conectado');
+                } else {
+                    const idDesconectado = Array.from(setPrevio).find(id => !setActual.has(id));
+                    if (idDesconectado) {
+                        const personaSalio = estado.noConectados.find(c => String(c.empNum) === idDesconectado)
+                            || estado.contactos.find(c => String(c.empNum) === idDesconectado);
+                        if (personaSalio) {
+                            mostrarAvisoConexionAsistente_(personaSalio, 'desconectado');
+                        }
+                    }
                 }
             }
             estado.idsActivosPrevios = idsActivosAhora;
