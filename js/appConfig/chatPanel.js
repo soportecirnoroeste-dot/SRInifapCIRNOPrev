@@ -74,6 +74,7 @@
         mensajesIA: [],
         chatIdIA: null,
         chatIdsPorEmp: {},
+        precargandoEmp: new Set(),
         contadores: { chat: 0, asistente: 0, notificaciones: 0 },
         chatsAbiertos: [],
         burbujaActivaEmp: null,
@@ -267,6 +268,36 @@
                 mensajes: mensajes.slice(-80)
             }));
         } catch (e) { }
+    }
+
+    // Precarga en segundo plano los mensajes de un contacto para tenerlos listos al abrir
+    function precargarConversacionSegundoPlano_(empId) {
+        const idStr = String(empId || '').trim();
+        if (!idStr || estado.precargandoEmp.has(idStr)) return;
+        estado.precargandoEmp.add(idStr);
+
+        llamarAccion_('obtenerConversacionChatSQL', {
+            canal: 'HUMANO',
+            empDestino: idStr,
+            chatId: obtenerChatIdVivo_('HUMANO', idStr) || 0
+        }).then(function (res) {
+            if (res && res.success) {
+                if (res.chatId) guardarChatIdVivo_('HUMANO', idStr, res.chatId);
+                if (Array.isArray(res.mensajes)) {
+                    guardarHistorialCache_(idStr, res.mensajes);
+                    if (String(estado.burbujaActivaEmp) === idStr) {
+                        estado.mensajesBurbuja = res.mensajes;
+                        const infoB = resolverContactoValido_(idStr);
+                        if (infoB) {
+                            const inputActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
+                            renderizarPopoverBurbuja_(infoB, inputActivo);
+                        }
+                    }
+                }
+            }
+        }).catch(function () { }).finally(function () {
+            estado.precargandoEmp.delete(idStr);
+        });
     }
 
     function resolverContactoValido_(empId) {
@@ -1313,7 +1344,7 @@
         });
     }
 
-    // Abre al instante desde caché y sincroniza mensajes nuevos en segundo plano
+    // Abre al instante desde caché y enfoca automáticamente el textbox del mensaje
     function abrirBurbujaChat_(empId) {
         const idStr = String(empId || '').trim();
         const contactoValido = resolverContactoValido_(idStr);
@@ -1335,26 +1366,9 @@
         pop.classList.remove('hidden');
 
         estado.mensajesBurbuja = cargarHistorialCache_(idStr);
-        renderizarPopoverBurbuja_(contactoValido, false);
+        renderizarPopoverBurbuja_(contactoValido, true, '');
 
-        const chatIdVivo = obtenerChatIdVivo_('HUMANO', idStr);
-        llamarAccion_('obtenerConversacionChatSQL', {
-            canal: 'HUMANO',
-            empDestino: idStr,
-            chatId: chatIdVivo || 0
-        }).then(function (res) {
-            if (String(estado.burbujaActivaEmp) !== idStr) return;
-            if (res && res.success) {
-                if (res.chatId) guardarChatIdVivo_('HUMANO', idStr, res.chatId);
-                if (Array.isArray(res.mensajes)) {
-                    estado.mensajesBurbuja = res.mensajes;
-                    guardarHistorialCache_(idStr, res.mensajes);
-                    const infoActualizada = resolverContactoValido_(idStr) || contactoValido;
-                    const inputActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
-                    renderizarPopoverBurbuja_(infoActualizada, inputActivo);
-                }
-            }
-        }).catch(function () { });
+        precargarConversacionSegundoPlano_(idStr);
     }
 
     function cerrarPopoverBurbuja_() {
@@ -1364,13 +1378,14 @@
         renderizarBurbujasFlotantes_();
     }
 
-    function renderizarPopoverBurbuja_(contacto, mantenerFocusInput = false) {
+    function renderizarPopoverBurbuja_(contacto, enfocarInput = false, valorInputForzado = null) {
         const pop = document.getElementById('sri-burbuja-chat-popover');
         if (!pop || !contacto) return;
 
-        const textoPrevioInput = mantenerFocusInput
-            ? (document.getElementById('input-texto-burbuja-sri')?.value || '')
-            : '';
+        const inpExistente = document.getElementById('input-texto-burbuja-sri');
+        const valorActual = (valorInputForzado !== null)
+            ? valorInputForzado
+            : (inpExistente ? inpExistente.value : '');
 
         const est = infoEstado_(contacto.estadoDia);
         const burbujasHtml = (estado.mensajesBurbuja && estado.mensajesBurbuja.length > 0)
@@ -1431,8 +1446,10 @@
 
         const inpNuevo = document.getElementById('input-texto-burbuja-sri');
         if (inpNuevo) {
-            if (textoPrevioInput) inpNuevo.value = textoPrevioInput;
-            if (mantenerFocusInput) inpNuevo.focus();
+            inpNuevo.value = valorActual || '';
+            if (enfocarInput) {
+                setTimeout(() => inpNuevo.focus(), 0);
+            }
         }
 
         document.getElementById('btn-minimizar-burbuja-chat')?.addEventListener('click', (e) => {
@@ -1445,7 +1462,7 @@
             cerrarBurbujaChat_(contacto.empNum);
         });
 
-        // Envío inmediato (pintado optimista en pantalla al instante)
+        // Envío inmediato: limpia textbox, enfoca y pinta en pantalla al instante
         document.getElementById('form-enviar-burbuja-sri')?.addEventListener('submit', async (ev) => {
             ev.preventDefault();
             const inp = document.getElementById('input-texto-burbuja-sri');
@@ -1467,7 +1484,7 @@
 
             estado.mensajesBurbuja = [...(estado.mensajesBurbuja || []), msgOptimista];
             guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
-            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true);
+            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, '');
 
             try {
                 const res = await llamarAccion_('enviarMensajeChatSQL', {
@@ -1478,19 +1495,7 @@
                 });
                 if (res && res.success) {
                     if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
-                    const rHist = await llamarAccion_('obtenerConversacionChatSQL', {
-                        canal: 'HUMANO',
-                        empDestino: contacto.empNum,
-                        chatId: res.chatId || chatIdVivo || 0
-                    });
-                    if (rHist && rHist.success && Array.isArray(rHist.mensajes)) {
-                        estado.mensajesBurbuja = rHist.mensajes;
-                        guardarHistorialCache_(contacto.empNum, rHist.mensajes);
-                        if (String(estado.burbujaActivaEmp) === String(contacto.empNum)) {
-                            const inputActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
-                            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, inputActivo);
-                        }
-                    }
+                    precargarConversacionSegundoPlano_(contacto.empNum);
                 } else {
                     mostrarToastNotificacion_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
                 }
@@ -1877,7 +1882,7 @@
         estado.enviandoIA = true;
         if (inp) {
             inp.value = '';
-            inp.focus();
+            setTimeout(() => inp.focus(), 0);
         }
 
         const chatIdVivo = obtenerChatIdVivo_('IA', null);
@@ -2021,9 +2026,11 @@
 
             sincronizarDatosBurbujasDesdeContactos_();
 
+            // Precarga en segundo plano las conversaciones con mensajes sin leer para apertura instantánea
             estado.contactos.forEach(c => {
                 if ((Number(c.noLeidos) || 0) > 0) {
                     registrarChatEnBurbujas_(c, false);
+                    precargarConversacionSegundoPlano_(c.empNum);
                 }
             });
 
@@ -2064,6 +2071,9 @@
             if (permitirToastNuevo && estado.ultimoTotalNotis !== null && totalActual > estado.ultimoTotalNotis) {
                 const reciente = estado.notificaciones.find(n => !n.leido) || estado.notificaciones[0];
                 if (reciente) {
+                    if (reciente.canal !== 'IA' && reciente.empEmisor) {
+                        precargarConversacionSegundoPlano_(reciente.empEmisor);
+                    }
                     mostrarToastNotificacion_(
                         reciente.nombreEmisor || 'Nueva notificación',
                         reciente.texto || 'Tienes un aviso nuevo.',
@@ -2082,22 +2092,8 @@
             actualizarBadges_();
             renderizarBurbujasFlotantes_();
 
-            const inputBurbujaActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
             if (estado.burbujaActivaEmp) {
-                const rBurbuja = await llamarAccion_('obtenerConversacionChatSQL', {
-                    canal: 'HUMANO',
-                    empDestino: estado.burbujaActivaEmp,
-                    chatId: obtenerChatIdVivo_('HUMANO', estado.burbujaActivaEmp) || 0
-                });
-                if (rBurbuja && rBurbuja.success) {
-                    if (rBurbuja.chatId) guardarChatIdVivo_('HUMANO', estado.burbujaActivaEmp, rBurbuja.chatId);
-                    if (Array.isArray(rBurbuja.mensajes)) {
-                        estado.mensajesBurbuja = rBurbuja.mensajes;
-                        guardarHistorialCache_(estado.burbujaActivaEmp, rBurbuja.mensajes);
-                        const infoB = resolverContactoValido_(estado.burbujaActivaEmp);
-                        if (infoB) renderizarPopoverBurbuja_(infoB, inputBurbujaActivo);
-                    }
-                }
+                precargarConversacionSegundoPlano_(estado.burbujaActivaEmp);
             }
 
             if (estado.esIndex && !inputDetalleActivo && !estado.detalleEditando && estado.tabActiva === 'chat') {
