@@ -1053,9 +1053,10 @@
 
         if (estado.esIndex && !document.getElementById('sri-centro-comunicacion')) {
             const mainEl = document.querySelector('main');
-            const panelPrincipal = mainEl ? mainEl.querySelector('section.bg-white') : null;
+        if (mainEl && !document.getElementById('sri-centro-comunicacion')) {
+            const panelPrincipal = mainEl.querySelector('section.bg-white');
 
-            if (mainEl && panelPrincipal) {
+            if (panelPrincipal) {
                 let workspace = document.getElementById('sri-layout-workspace');
                 if (!workspace) {
                     workspace = document.createElement('div');
@@ -1075,7 +1076,7 @@
                 centroCom.innerHTML = crearSeccionCentroHtml_();
                 workspace.appendChild(centroCom);
                 enlazarEventosCentro_();
-            } else if (mainEl) {
+            } else {
                 const centroCom = document.createElement('section');
                 centroCom.id = 'sri-centro-comunicacion';
                 centroCom.className = 'bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 flex flex-col min-h-[460px] transition-all mt-6';
@@ -1084,6 +1085,7 @@
                 enlazarEventosCentro_();
             }
         }
+    }
 
         if (!document.getElementById('sri-asistente-flotante-root')) {
             const rootIA = document.createElement('div');
