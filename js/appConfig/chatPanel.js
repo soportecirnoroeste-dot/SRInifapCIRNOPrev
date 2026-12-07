@@ -559,40 +559,71 @@
         `;
     }
 
-    // Notificación colocada siempre después del margen de las burbujas (esquina inferior derecha)
-    function mostrarToastNotificacion_(titulo, texto, onClickToast) {
-        let stack = document.getElementById('sri-toast-stack');
-        if (!stack) {
-            stack = document.createElement('div');
-            stack.id = 'sri-toast-stack';
-            stack.className = 'fixed bottom-4 right-20 z-[140] flex flex-col-reverse gap-2 max-w-xs w-full pointer-events-none';
-            document.body.appendChild(stack);
-        }
+    function reproducirSonidoNoti_() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const ahora = ctx.currentTime;
 
-        const toast = document.createElement('div');
-        toast.className = 'pointer-events-auto bg-white border-r-4 border-[#249444] rounded-xl shadow-xl p-3 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
-        toast.innerHTML = `
-            <div class="w-9 h-10 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
-                ${iconoSemillaFlotante_(32, false)}
-            </div>
-            <div class="min-w-0 flex-1">
-                <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo)}</p>
-                <p class="text-xs text-stone-700 line-clamp-2 mt-0.5 normal-case">${escapHtml_(texto)}</p>
-            </div>
-        `;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
 
-        toast.addEventListener('click', () => {
-            toast.remove();
-            if (typeof onClickToast === 'function') onClickToast();
-        });
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ahora);
+        osc.frequency.setValueAtTime(1174.66, ahora + 0.08);
 
-        stack.appendChild(toast);
+        gain.gain.setValueAtTime(0.001, ahora);
+        gain.gain.exponentialRampToValueAtTime(0.06, ahora + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ahora + 0.24);
 
-        setTimeout(() => {
-            if (toast.parentNode) toast.remove();
-        }, 5000);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(ahora);
+        osc.stop(ahora + 0.25);
+
+        osc.onended = () => {
+            ctx.close().catch(() => {});
+        };
+    } catch (e) { }
+}
+
+// Notificación siempre después del espacio de las burbujas, sin moverlas
+function mostrarToastNotificacion_(titulo, texto, onClickToast) {
+    let stack = document.getElementById('sri-toast-stack');
+    if (!stack) {
+        stack = document.createElement('div');
+        stack.id = 'sri-toast-stack';
+        stack.className = 'fixed bottom-4 right-24 z-[140] flex flex-col-reverse gap-2 max-w-xs w-full pointer-events-none';
+        document.body.appendChild(stack);
     }
 
+    reproducirSonidoNoti_();
+
+    const toast = document.createElement('div');
+    toast.className = 'pointer-events-auto bg-white border-r-4 border-[#249444] rounded-xl shadow-xl p-3 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
+    toast.innerHTML = `
+        <div class="w-9 h-10 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
+            ${iconoSemillaFlotante_(32, false)}
+        </div>
+        <div class="min-w-0 flex-1">
+            <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo)}</p>
+            <p class="text-xs text-stone-700 line-clamp-2 mt-0.5 normal-case">${escapHtml_(texto)}</p>
+        </div>
+    `;
+
+    toast.addEventListener('click', () => {
+        toast.remove();
+        if (typeof onClickToast === 'function') onClickToast();
+    });
+
+    stack.appendChild(toast);
+
+    setTimeout(() => {
+        if (toast.parentNode) toast.remove();
+    }, 5000);
+}
     function mostrarModalNotificaciones_() {
         let modal = document.getElementById('sri-modal-notificaciones');
         if (!modal) {
