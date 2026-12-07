@@ -21,6 +21,7 @@
         hintAsistenteVisible: true,
         miEstado: 'DISPONIBLE',
         miDetalle: '',
+        detalleEditando: false,
         ultimoCambioLocalTs: 0,
         estadoPendienteCola: null,
         contactos: [],
@@ -626,6 +627,28 @@
         else el.classList.add('text-stone-500');
     }
 
+    function sincronizarEstadoBotonDetalle_() {
+        const inp = document.getElementById('input-detalle-ocupado');
+        const btn = document.getElementById('btn-accion-detalle-ocupado');
+        if (!inp || !btn || estado.cambiandoEstado) return;
+
+        const tieneDetalleGuardado = Boolean(String(estado.miDetalle || '').trim()) && !estado.detalleEditando;
+
+        if (tieneDetalleGuardado) {
+            inp.disabled = true;
+            inp.className = 'flex-1 bg-stone-100 border border-stone-200 text-stone-600 text-[11px] font-semibold rounded-lg px-2.5 py-1 cursor-not-allowed select-none';
+            btn.textContent = 'Editar';
+            btn.dataset.modo = 'editar';
+            btn.className = 'px-2.5 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-stone-700 text-[10px] font-bold uppercase cursor-pointer shrink-0 transition-colors';
+        } else {
+            inp.disabled = false;
+            inp.className = 'flex-1 bg-white border border-amber-300 text-stone-700 text-[11px] rounded-lg px-2.5 py-1 focus:outline-none focus:border-amber-500';
+            btn.textContent = 'Guardar';
+            btn.dataset.modo = 'guardar';
+            btn.className = 'px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold uppercase cursor-pointer shrink-0 transition-colors';
+        }
+    }
+
     function actualizarBarraMiEstadoVisual_() {
         const miEstClave = normalizarEstadoDia_(estado.miEstado);
         const miEst = infoEstado_(miEstClave);
@@ -649,6 +672,9 @@
         if (inp && document.activeElement !== inp && inp.value !== (estado.miDetalle || '')) {
             inp.value = estado.miDetalle || '';
         }
+        if (esOcupado) {
+            sincronizarEstadoBotonDetalle_();
+        }
     }
 
     async function guardarEstadoDia_(nuevoEstado, detalle = '') {
@@ -658,6 +684,9 @@
         estado.ultimoCambioLocalTs = Date.now();
         estado.miEstado = estNorm;
         estado.miDetalle = detNorm;
+        if (estNorm !== 'OCUPADO') {
+            estado.detalleEditando = false;
+        }
         actualizarBarraMiEstadoVisual_();
 
         if (estado.cambiandoEstado) {
@@ -666,13 +695,16 @@
         }
 
         estado.cambiandoEstado = true;
-        const btnGuardar = document.getElementById('btn-guardar-detalle-ocupado');
-        const textoBtnOriginal = btnGuardar ? btnGuardar.textContent : 'Guardar';
+        const btnAccion = document.getElementById('btn-accion-detalle-ocupado');
+        const inpDetalle = document.getElementById('input-detalle-ocupado');
 
-        if (btnGuardar) {
-            btnGuardar.disabled = true;
-            btnGuardar.textContent = 'Guardando...';
-            btnGuardar.classList.add('opacity-75', 'cursor-wait');
+        if (btnAccion) {
+            btnAccion.disabled = true;
+            btnAccion.textContent = 'Guardando...';
+            btnAccion.classList.add('opacity-75', 'cursor-wait');
+        }
+        if (inpDetalle) {
+            inpDetalle.disabled = true;
         }
         mostrarIndicadorEstado_('Guardando estado...', 'info');
 
@@ -688,6 +720,7 @@
                 estado.miDetalle = estado.miEstado === 'OCUPADO'
                     ? String(res.detalleEstado !== undefined ? res.detalleEstado : detNorm).trim()
                     : '';
+                estado.detalleEditando = (estado.miEstado === 'OCUPADO' && !estado.miDetalle);
                 actualizarBarraMiEstadoVisual_();
                 mostrarIndicadorEstado_(
                     estado.miEstado === 'OCUPADO'
@@ -695,28 +728,25 @@
                         : `Guardado: ${infoEstado_(estado.miEstado).label}`,
                     'ok'
                 );
-                if (btnGuardar) {
-                    btnGuardar.textContent = '¡Guardado!';
-                }
                 await sincronizarTodo_(false);
             } else {
                 const msg = res?.message || 'Sin respuesta válida al cambiar estado.';
+                estado.detalleEditando = true;
                 mostrarIndicadorEstado_(msg, 'error');
                 mostrarToastNotificacion_('Error de estado', msg);
             }
         } catch (e) {
             const msgErr = e?.message || 'Error de conexión al guardar estado.';
+            estado.detalleEditando = true;
             mostrarIndicadorEstado_(msgErr, 'error');
             mostrarToastNotificacion_('Estado', msgErr);
         } finally {
             estado.cambiandoEstado = false;
-            if (btnGuardar) {
-                setTimeout(() => {
-                    btnGuardar.disabled = false;
-                    btnGuardar.textContent = textoBtnOriginal;
-                    btnGuardar.classList.remove('opacity-75', 'cursor-wait');
-                }, 1000);
+            if (btnAccion) {
+                btnAccion.disabled = false;
+                btnAccion.classList.remove('opacity-75', 'cursor-wait');
             }
+            sincronizarEstadoBotonDetalle_();
             if (estado.estadoPendienteCola) {
                 const sig = estado.estadoPendienteCola;
                 estado.estadoPendienteCola = null;
@@ -1291,6 +1321,14 @@
             return `<option value="${k}" ${sel}>${ESTADOS_DIA[k].label}</option>`;
         }).join('');
 
+        const bloqueadoDetalle = Boolean(String(estado.miDetalle || '').trim()) && !estado.detalleEditando;
+        const inputDetalleClase = bloqueadoDetalle
+            ? 'flex-1 bg-stone-100 border border-stone-200 text-stone-600 text-[11px] font-semibold rounded-lg px-2.5 py-1 cursor-not-allowed select-none'
+            : 'flex-1 bg-white border border-amber-300 text-stone-700 text-[11px] rounded-lg px-2.5 py-1 focus:outline-none focus:border-amber-500';
+        const btnDetalleClase = bloqueadoDetalle
+            ? 'px-2.5 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-stone-700 text-[10px] font-bold uppercase cursor-pointer shrink-0 transition-colors'
+            : 'px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold uppercase cursor-pointer shrink-0 transition-colors';
+
         const barraEstadoHtml = `
             <div class="mb-3.5 p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2">
                 <div class="flex items-center justify-between gap-2">
@@ -1304,13 +1342,13 @@
                     </select>
                 </div>
                 <div id="caja-detalle-ocupado" class="${esMiOcupado ? 'flex' : 'hidden'} items-center gap-1.5">
-                    <input id="input-detalle-ocupado" type="text" maxlength="120"
+                    <input id="input-detalle-ocupado" type="text" maxlength="120" ${bloqueadoDetalle ? 'disabled' : ''}
                         value="${escapHtml_(estado.miDetalle || '')}"
                         placeholder="Detalle de ocupado (ej. En junta, soporte)..."
-                        class="flex-1 bg-white border border-amber-300 text-stone-700 text-[11px] rounded-lg px-2.5 py-1 focus:outline-none focus:border-amber-500">
-                    <button id="btn-guardar-detalle-ocupado" type="button"
-                        class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold uppercase cursor-pointer shrink-0">
-                        Guardar
+                        class="${inputDetalleClase}">
+                    <button id="btn-accion-detalle-ocupado" type="button" data-modo="${bloqueadoDetalle ? 'editar' : 'guardar'}"
+                        class="${btnDetalleClase}">
+                        ${bloqueadoDetalle ? 'Editar' : 'Guardar'}
                     </button>
                 </div>
                 <p id="sri-estado-feedback" class="hidden text-[10px] font-bold pt-0.5"></p>
@@ -1357,13 +1395,16 @@
             estado.miEstado = val;
 
             if (val === 'OCUPADO') {
+                estado.detalleEditando = true;
                 if (caja) {
                     caja.classList.remove('hidden');
                     caja.classList.add('flex');
                 }
+                sincronizarEstadoBotonDetalle_();
                 mostrarIndicadorEstado_('Escribe el detalle y presiona Guardar', 'warn');
                 if (inp) inp.focus();
             } else {
+                estado.detalleEditando = false;
                 if (caja) {
                     caja.classList.add('hidden');
                     caja.classList.remove('flex');
@@ -1372,22 +1413,27 @@
             }
         });
 
-        document.getElementById('btn-guardar-detalle-ocupado')?.addEventListener('click', () => {
-            const det = document.getElementById('input-detalle-ocupado')?.value || '';
-            guardarEstadoDia_('OCUPADO', det);
-        });
-
-        document.getElementById('input-detalle-ocupado')?.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                guardarEstadoDia_('OCUPADO', e.target.value || '');
+        document.getElementById('btn-accion-detalle-ocupado')?.addEventListener('click', (e) => {
+            const modo = e.currentTarget.dataset.modo;
+            const inp = document.getElementById('input-detalle-ocupado');
+            if (modo === 'editar') {
+                estado.detalleEditando = true;
+                sincronizarEstadoBotonDetalle_();
+                mostrarIndicadorEstado_('Editando detalle...', 'warn');
+                if (inp) {
+                    inp.focus();
+                    inp.select();
+                }
+            } else {
+                const det = inp ? inp.value : '';
+                guardarEstadoDia_('OCUPADO', det);
             }
         });
 
-        document.getElementById('input-detalle-ocupado')?.addEventListener('blur', (e) => {
-            const detActual = String(e.target.value || '').trim();
-            if (normalizarEstadoDia_(estado.miEstado) === 'OCUPADO' && detActual !== String(estado.miDetalle || '').trim()) {
-                guardarEstadoDia_('OCUPADO', detActual);
+        document.getElementById('input-detalle-ocupado')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.target.disabled) {
+                e.preventDefault();
+                guardarEstadoDia_('OCUPADO', e.target.value || '');
             }
         });
 
@@ -1645,7 +1691,7 @@
 
             const proteccionCambioReciente = (Date.now() - (estado.ultimoCambioLocalTs || 0)) < PROTECCION_ESTADO_MS;
             const inputDetalleActivo = document.activeElement && document.activeElement.id === 'input-detalle-ocupado';
-            if (!estado.cambiandoEstado && !estado.estadoPendienteCola && !inputDetalleActivo && !proteccionCambioReciente) {
+            if (!estado.cambiandoEstado && !estado.estadoPendienteCola && !inputDetalleActivo && !estado.detalleEditando && !proteccionCambioReciente) {
                 estado.miEstado = normalizarEstadoDia_(res.miEstado || 'DISPONIBLE');
                 estado.miDetalle = estado.miEstado === 'OCUPADO' ? String(res.miDetalle || '').trim() : '';
                 actualizarBarraMiEstadoVisual_();
@@ -1719,7 +1765,7 @@
             }
 
             if (estado.esIndex) {
-                if (!inputDetalleActivo && (cambioActivos || (estado.tabActiva === 'chat' && !estado.contactoSeleccionado))) {
+                if (!inputDetalleActivo && !estado.detalleEditando && (cambioActivos || (estado.tabActiva === 'chat' && !estado.contactoSeleccionado))) {
                     renderizarCentro_();
                 }
             }
