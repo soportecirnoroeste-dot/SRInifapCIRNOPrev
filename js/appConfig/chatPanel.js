@@ -491,9 +491,6 @@
                     transform-origin: bottom center;
                     animation: sriSecreAlerta 1.15s ease-in-out 2, sriSecreFlotar 3.4s ease-in-out 2.3s infinite;
                 }
-                .sri-burbuja-destello {
-                    animation: sriBurbujaDestello 2.1s ease-in-out infinite;
-                }
                 .sri-burbuja-destello-urgente {
                     animation: sriBurbujaDestello 1.25s ease-in-out infinite;
                 }
@@ -640,7 +637,7 @@
                         conectado: false
                     };
                     registrarChatEnBurbujas_(contacto, true);
-                    await abrirBurbujaChat_(contacto.empNum);
+                    abrirBurbujaChat_(contacto.empNum);
                 }
             });
         });
@@ -1269,10 +1266,10 @@
             const noLeidos = contactoLive ? (Number(contactoLive.noLeidos) || 0) : 0;
             const tieneNoLeidos = noLeidos > 0;
             const iniciales = obtenerIniciales_(item.nombre, item.empNum);
-            const esActiva = String(estado.burbujaActivaEmp) === String(item.empNum);
 
-            const anilloEstado = (tieneNoLeidos || esActiva) ? estMeta.ringClass : '';
-            const claseDestello = tieneNoLeidos ? 'sri-burbuja-destello-urgente' : 'sri-burbuja-destello';
+            // Solo resplandece si tiene mensajes no leídos
+            const anilloEstado = tieneNoLeidos ? estMeta.ringClass : '';
+            const claseDestello = tieneNoLeidos ? 'sri-burbuja-destello-urgente' : '';
 
             const badgeEstado = tieneNoLeidos
                 ? `<span class="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full ${estMeta.badgeClass} text-[9px] font-black flex items-center justify-center shadow">${noLeidos > 99 ? '99+' : noLeidos}</span>`
@@ -1316,7 +1313,8 @@
         });
     }
 
-    async function abrirBurbujaChat_(empId) {
+    // Abre al instante desde caché y sincroniza mensajes nuevos en segundo plano
+    function abrirBurbujaChat_(empId) {
         const idStr = String(empId || '').trim();
         const contactoValido = resolverContactoValido_(idStr);
         if (!contactoValido) return;
@@ -1325,6 +1323,11 @@
         estado.asistenteAbierto = false;
         document.getElementById('sri-asistente-popover')?.classList.add('hidden');
         actualizarHintAsistente_();
+
+        if ((Number(contactoValido.noLeidos) || 0) > 0) {
+            contactoValido.noLeidos = 0;
+            actualizarBadges_();
+        }
         renderizarBurbujasFlotantes_();
 
         const pop = document.getElementById('sri-burbuja-chat-popover');
@@ -1332,32 +1335,26 @@
         pop.classList.remove('hidden');
 
         estado.mensajesBurbuja = cargarHistorialCache_(idStr);
-        renderizarPopoverBurbuja_(contactoValido);
+        renderizarPopoverBurbuja_(contactoValido, false);
 
-        try {
-            const chatIdVivo = obtenerChatIdVivo_('HUMANO', idStr);
-            const res = await llamarAccion_('obtenerConversacionChatSQL', {
-                canal: 'HUMANO',
-                empDestino: idStr,
-                chatId: chatIdVivo || 0
-            });
+        const chatIdVivo = obtenerChatIdVivo_('HUMANO', idStr);
+        llamarAccion_('obtenerConversacionChatSQL', {
+            canal: 'HUMANO',
+            empDestino: idStr,
+            chatId: chatIdVivo || 0
+        }).then(function (res) {
             if (String(estado.burbujaActivaEmp) !== idStr) return;
-
             if (res && res.success) {
                 if (res.chatId) guardarChatIdVivo_('HUMANO', idStr, res.chatId);
                 if (Array.isArray(res.mensajes)) {
                     estado.mensajesBurbuja = res.mensajes;
                     guardarHistorialCache_(idStr, res.mensajes);
                     const infoActualizada = resolverContactoValido_(idStr) || contactoValido;
-                    renderizarPopoverBurbuja_(infoActualizada);
-                    if ((Number(contactoValido.noLeidos) || 0) > 0) {
-                        contactoValido.noLeidos = 0;
-                        actualizarBadges_();
-                        renderizarBurbujasFlotantes_();
-                    }
+                    const inputActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
+                    renderizarPopoverBurbuja_(infoActualizada, inputActivo);
                 }
             }
-        } catch (e) { }
+        }).catch(function () { });
     }
 
     function cerrarPopoverBurbuja_() {
@@ -1367,9 +1364,13 @@
         renderizarBurbujasFlotantes_();
     }
 
-    function renderizarPopoverBurbuja_(contacto) {
+    function renderizarPopoverBurbuja_(contacto, mantenerFocusInput = false) {
         const pop = document.getElementById('sri-burbuja-chat-popover');
         if (!pop || !contacto) return;
+
+        const textoPrevioInput = mantenerFocusInput
+            ? (document.getElementById('input-texto-burbuja-sri')?.value || '')
+            : '';
 
         const est = infoEstado_(contacto.estadoDia);
         const burbujasHtml = (estado.mensajesBurbuja && estado.mensajesBurbuja.length > 0)
@@ -1428,6 +1429,12 @@
         const lista = document.getElementById('sri-burbuja-mensajes-lista');
         if (lista) lista.scrollTop = lista.scrollHeight;
 
+        const inpNuevo = document.getElementById('input-texto-burbuja-sri');
+        if (inpNuevo) {
+            if (textoPrevioInput) inpNuevo.value = textoPrevioInput;
+            if (mantenerFocusInput) inpNuevo.focus();
+        }
+
         document.getElementById('btn-minimizar-burbuja-chat')?.addEventListener('click', (e) => {
             e.stopPropagation();
             cerrarPopoverBurbuja_();
@@ -1446,10 +1453,6 @@
             if (!txt || estado.enviandoBurbuja) return;
 
             estado.enviandoBurbuja = true;
-            if (inp) {
-                inp.value = '';
-                inp.focus();
-            }
 
             const chatIdVivo = obtenerChatIdVivo_('HUMANO', contacto.empNum);
             const msgOptimista = {
@@ -1464,7 +1467,7 @@
 
             estado.mensajesBurbuja = [...(estado.mensajesBurbuja || []), msgOptimista];
             guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
-            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto);
+            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true);
 
             try {
                 const res = await llamarAccion_('enviarMensajeChatSQL', {
@@ -1484,7 +1487,8 @@
                         estado.mensajesBurbuja = rHist.mensajes;
                         guardarHistorialCache_(contacto.empNum, rHist.mensajes);
                         if (String(estado.burbujaActivaEmp) === String(contacto.empNum)) {
-                            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto);
+                            const inputActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
+                            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, inputActivo);
                         }
                     }
                 } else {
@@ -1628,10 +1632,6 @@
             ? `<span class="${claseDetalle}" title="${escapHtml_(detTexto)}">${escapHtml_(detTexto)}</span>`
             : '';
 
-        const preview = c.ultimoMensaje
-            ? `<p class="text-[11px] text-stone-500 truncate mt-1 normal-case">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
-            : '';
-
         return `
             <button type="button" data-emp-chat="${escapHtml_(c.empNum)}"
                 class="w-full text-left p-3 rounded-xl bg-stone-50/70 hover:bg-emerald-50/60 border border-stone-200/80 hover:border-[#249444] transition-all flex items-center justify-between gap-3 cursor-pointer">
@@ -1641,7 +1641,6 @@
                         <span class="text-xs font-bold text-stone-800 truncate">${escapHtml_(c.nombre)}</span>
                         ${detalleEnLinea}
                     </div>
-                    ${preview}
                 </div>
                 ${badge ? `<div class="shrink-0">${badge}</div>` : ''}
             </button>
@@ -1661,10 +1660,6 @@
             ? `<span class="font-mono italic text-[10.5px] font-medium text-rose-600 truncate shrink-0 max-w-[140px]" title="${escapHtml_(detTexto)}">${escapHtml_(detTexto)}</span>`
             : '';
 
-        const preview = c.ultimoMensaje
-            ? `<p class="text-[11px] text-stone-500 truncate mt-1 normal-case">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
-            : '';
-
         return `
             <button type="button" data-emp-chat="${escapHtml_(c.empNum)}"
                 class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200/70 hover:border-stone-300 transition-all flex items-center justify-between gap-3 cursor-pointer opacity-85">
@@ -1674,7 +1669,6 @@
                         <span class="text-xs font-semibold text-stone-700 truncate">${escapHtml_(c.nombre)}</span>
                         ${detalleEnLinea}
                     </div>
-                    ${preview}
                 </div>
                 ${badge ? `<div class="shrink-0">${badge}</div>` : ''}
             </button>
@@ -1932,11 +1926,11 @@
         }
     }
 
-    async function abrirConversacionContacto_(contacto) {
+    function abrirConversacionContacto_(contacto) {
         if (!contacto || !contacto.empNum) return;
         estado.contactoSeleccionado = null;
         registrarChatEnBurbujas_(contacto, true);
-        await abrirBurbujaChat_(contacto.empNum);
+        abrirBurbujaChat_(contacto.empNum);
     }
 
     async function cambiarTabCentro(tab) {
@@ -1987,10 +1981,10 @@
 
     function calcularFirmaCentro_() {
         const act = (estado.conectados || [])
-            .map(c => `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${c.noLeidos || 0}:${c.ultimoMensaje || ''}`)
+            .map(c => `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${c.noLeidos || 0}`)
             .join('|');
         const des = (estado.noConectados || [])
-            .map(c => `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${c.noLeidos || 0}:${c.ultimoMensaje || ''}`)
+            .map(c => `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${c.noLeidos || 0}`)
             .join('|');
         return `${estado.miEstado}::${estado.miDetalle}::${act}::${des}`;
     }
@@ -2089,7 +2083,7 @@
             renderizarBurbujasFlotantes_();
 
             const inputBurbujaActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
-            if (estado.burbujaActivaEmp && !inputBurbujaActivo) {
+            if (estado.burbujaActivaEmp) {
                 const rBurbuja = await llamarAccion_('obtenerConversacionChatSQL', {
                     canal: 'HUMANO',
                     empDestino: estado.burbujaActivaEmp,
@@ -2101,7 +2095,7 @@
                         estado.mensajesBurbuja = rBurbuja.mensajes;
                         guardarHistorialCache_(estado.burbujaActivaEmp, rBurbuja.mensajes);
                         const infoB = resolverContactoValido_(estado.burbujaActivaEmp);
-                        if (infoB) renderizarPopoverBurbuja_(infoB);
+                        if (infoB) renderizarPopoverBurbuja_(infoB, inputBurbujaActivo);
                     }
                 }
             }
