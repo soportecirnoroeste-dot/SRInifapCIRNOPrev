@@ -2,7 +2,7 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 12000;
+    const POLL_INTERVAL_MS = 5000;
     const PROTECCION_ESTADO_MS = 3500;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
@@ -10,6 +10,7 @@
     const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
     const STORAGE_RESUMEN_PREFIX = 'sri_resumen_chat_v1_';
     const STORAGE_HIST_PREFIX = 'sri_hist_chat_v1_';
+    const STORAGE_CHAT_IDS_PREFIX = 'sri_chat_ids_v1_';
     const FLAG_PRESENCIA_DIRTY = 'sri_presencia_dirty_v1';
 
     const ESTADOS_DIA = {
@@ -57,7 +58,7 @@
 
     const estado = {
         esIndex: false,
-        tabActiva: 'chat', // 'chat' | 'pendientes'
+        tabActiva: 'chat',
         asistenteAbierto: false,
         hintAsistenteVisible: true,
         miEstado: 'DISPONIBLE',
@@ -71,6 +72,8 @@
         notificaciones: [],
         pendientes: [],
         mensajesIA: [],
+        chatIdIA: null,
+        chatIdsPorEmp: {},
         contadores: { chat: 0, asistente: 0, notificaciones: 0 },
         chatsAbiertos: [],
         burbujaActivaEmp: null,
@@ -119,6 +122,7 @@
         return {
             ...item,
             empNum: String(item.empNum ?? item.EMP_NUM ?? item.emp_num ?? '').trim(),
+            chatId: item.chatId || null,
             estadoDia: estNorm,
             detalleEstado: detLimpio
         };
@@ -142,6 +146,49 @@
     function obtenerPayloadSesion_() {
         const empLimpio = obtenerIdUsuarioActual_();
         return empLimpio ? { empAutor: empLimpio, noEmpleadoSesion: empLimpio, usuario: empLimpio } : {};
+    }
+
+    function cargarChatIdsStorage_() {
+        try {
+            const mio = obtenerIdUsuarioActual_() || 'anon';
+            const raw = sessionStorage.getItem(STORAGE_CHAT_IDS_PREFIX + mio);
+            const parsed = raw ? JSON.parse(raw) : {};
+            estado.chatIdsPorEmp = parsed?.porEmp || {};
+            estado.chatIdIA = parsed?.ia || null;
+        } catch (e) {
+            estado.chatIdsPorEmp = {};
+            estado.chatIdIA = null;
+        }
+    }
+
+    function guardarChatIdsStorage_() {
+        try {
+            const mio = obtenerIdUsuarioActual_() || 'anon';
+            sessionStorage.setItem(STORAGE_CHAT_IDS_PREFIX + mio, JSON.stringify({
+                porEmp: estado.chatIdsPorEmp,
+                ia: estado.chatIdIA
+            }));
+        } catch (e) { }
+    }
+
+    function obtenerChatIdVivo_(canal, empDestino) {
+        if (String(canal || '').toUpperCase() === 'IA') {
+            return estado.chatIdIA || null;
+        }
+        const idStr = String(empDestino || '').trim();
+        return estado.chatIdsPorEmp[idStr] || null;
+    }
+
+    function guardarChatIdVivo_(canal, empDestino, chatId) {
+        const idNum = parseInt(chatId, 10) || 0;
+        if (idNum <= 0) return;
+        if (String(canal || '').toUpperCase() === 'IA') {
+            estado.chatIdIA = idNum;
+        } else {
+            const idStr = String(empDestino || '').trim();
+            if (idStr) estado.chatIdsPorEmp[idStr] = idNum;
+        }
+        guardarChatIdsStorage_();
     }
 
     function marcarPresenciaSucia_() {
@@ -186,6 +233,10 @@
             estado.notificaciones = Array.isArray(cache.notificaciones) ? cache.notificaciones : [];
             estado.contadores = cache.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
             estado.idsActivosPrevios = estado.conectados.map(c => String(c.empNum)).sort().join(',');
+
+            estado.contactos.forEach(c => {
+                if (c.chatId) guardarChatIdVivo_('HUMANO', c.empNum, c.chatId);
+            });
             return true;
         } catch (e) {
             return false;
@@ -307,10 +358,12 @@
         estado.chatsAbiertos = estado.chatsAbiertos.map(item => {
             const live = estado.contactos.find(c => String(c.empNum) === String(item.empNum));
             if (!live) return item;
+            if (live.chatId) guardarChatIdVivo_('HUMANO', live.empNum, live.chatId);
             const actualizado = {
                 ...item,
                 nombre: live.nombre || item.nombre,
                 puesto: live.puesto || item.puesto || '',
+                chatId: live.chatId || item.chatId || null,
                 estadoDia: normalizarEstadoDia_(live.estadoDia),
                 detalleEstado: live.detalleEstado || '',
                 conectado: Boolean(live.conectado)
@@ -331,11 +384,14 @@
     function registrarChatEnBurbujas_(contacto, abrirPopover = true) {
         if (!contacto || !contacto.empNum) return;
         const empId = String(contacto.empNum).trim();
+        if (contacto.chatId) guardarChatIdVivo_('HUMANO', empId, contacto.chatId);
+
         const idx = estado.chatsAbiertos.findIndex(x => String(x.empNum) === empId);
         const info = {
             empNum: empId,
             nombre: contacto.nombre || `Empleado ${empId}`,
             puesto: contacto.puesto || '',
+            chatId: contacto.chatId || obtenerChatIdVivo_('HUMANO', empId),
             estadoDia: normalizarEstadoDia_(contacto.estadoDia),
             detalleEstado: contacto.detalleEstado || '',
             conectado: Boolean(contacto.conectado)
@@ -475,24 +531,25 @@
         `;
     }
 
+    // Notificación posicionada en la esquina inferior derecha junto a las burbujas
     function mostrarToastNotificacion_(titulo, texto, onClickToast) {
         let stack = document.getElementById('sri-toast-stack');
         if (!stack) {
             stack = document.createElement('div');
             stack.id = 'sri-toast-stack';
-            stack.className = 'fixed bottom-28 left-24 z-[140] flex flex-col gap-2 max-w-xs w-full pointer-events-none';
+            stack.className = 'fixed bottom-24 right-20 z-[140] flex flex-col-reverse gap-2 max-w-xs w-full pointer-events-none';
             document.body.appendChild(stack);
         }
 
         const toast = document.createElement('div');
-        toast.className = 'pointer-events-auto bg-white border-l-4 border-[#249444] rounded-xl shadow-xl p-3.5 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
+        toast.className = 'pointer-events-auto bg-white border-r-4 border-[#249444] rounded-xl shadow-xl p-3 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
         toast.innerHTML = `
-            <div class="w-10 h-11 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
-                ${iconoSemillaFlotante_(36, false)}
+            <div class="w-9 h-10 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
+                ${iconoSemillaFlotante_(32, false)}
             </div>
             <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo)}</p>
-                <p class="text-xs text-stone-700 line-clamp-2 mt-0.5">${escapHtml_(texto)}</p>
+                <p class="text-xs text-stone-700 line-clamp-2 mt-0.5 normal-case">${escapHtml_(texto)}</p>
             </div>
         `;
 
@@ -534,7 +591,7 @@
                             <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(n.nombreEmisor || (esIA ? 'Norman' : 'Mensaje interno'))}</span>
                             <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(formatearHoraCorta_(n.fecha))}</span>
                         </div>
-                        <p class="text-xs text-stone-700 mt-1 line-clamp-2">${escapHtml_(n.texto)}</p>
+                        <p class="text-xs text-stone-700 mt-1 line-clamp-2 normal-case">${escapHtml_(n.texto)}</p>
                     </button>
                 `;
             }).join('')
@@ -1134,7 +1191,7 @@
                     <form id="form-enviar-asistente-sri" class="p-3 bg-white border-t border-stone-200 flex items-center gap-2">
                         <input id="input-texto-asistente-sri" type="text" autocomplete="off"
                             placeholder="Dicta una nota o pendiente a Norman..."
-                            class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
+                            class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444] normal-case">
                         <button type="submit"
                             class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
                             Enviar
@@ -1278,21 +1335,26 @@
         renderizarPopoverBurbuja_(contactoValido);
 
         try {
+            const chatIdVivo = obtenerChatIdVivo_('HUMANO', idStr);
             const res = await llamarAccion_('obtenerConversacionChatSQL', {
                 canal: 'HUMANO',
-                empDestino: idStr
+                empDestino: idStr,
+                chatId: chatIdVivo || 0
             });
             if (String(estado.burbujaActivaEmp) !== idStr) return;
 
-            if (res && res.success && Array.isArray(res.mensajes)) {
-                estado.mensajesBurbuja = res.mensajes;
-                guardarHistorialCache_(idStr, res.mensajes);
-                const infoActualizada = resolverContactoValido_(idStr) || contactoValido;
-                renderizarPopoverBurbuja_(infoActualizada);
-                if ((Number(contactoValido.noLeidos) || 0) > 0) {
-                    contactoValido.noLeidos = 0;
-                    actualizarBadges_();
-                    renderizarBurbujasFlotantes_();
+            if (res && res.success) {
+                if (res.chatId) guardarChatIdVivo_('HUMANO', idStr, res.chatId);
+                if (Array.isArray(res.mensajes)) {
+                    estado.mensajesBurbuja = res.mensajes;
+                    guardarHistorialCache_(idStr, res.mensajes);
+                    const infoActualizada = resolverContactoValido_(idStr) || contactoValido;
+                    renderizarPopoverBurbuja_(infoActualizada);
+                    if ((Number(contactoValido.noLeidos) || 0) > 0) {
+                        contactoValido.noLeidos = 0;
+                        actualizarBadges_();
+                        renderizarBurbujasFlotantes_();
+                    }
                 }
             }
         } catch (e) { }
@@ -1319,7 +1381,7 @@
 
                 return `
                     <div class="max-w-[85%] px-3 py-2 shadow-2xs ${claseBurbuja}">
-                        <p class="text-xs whitespace-pre-wrap break-words">${escapHtml_(m.texto)}</p>
+                        <p class="text-xs whitespace-pre-wrap break-words normal-case">${escapHtml_(m.texto)}</p>
                         <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
                     </div>
                 `;
@@ -1355,7 +1417,7 @@
             <form id="form-enviar-burbuja-sri" class="p-3 bg-white border-t border-stone-200 flex items-center gap-2">
                 <input id="input-texto-burbuja-sri" type="text" autocomplete="off"
                     placeholder="Escribe un mensaje..."
-                    class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
+                    class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444] normal-case">
                 <button type="submit"
                     class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
                     Enviar
@@ -1376,6 +1438,7 @@
             cerrarBurbujaChat_(contacto.empNum);
         });
 
+        // Envío inmediato (pintado optimista en pantalla al instante)
         document.getElementById('form-enviar-burbuja-sri')?.addEventListener('submit', async (ev) => {
             ev.preventDefault();
             const inp = document.getElementById('input-texto-burbuja-sri');
@@ -1383,23 +1446,46 @@
             if (!txt || estado.enviandoBurbuja) return;
 
             estado.enviandoBurbuja = true;
-            if (inp) inp.value = '';
+            if (inp) {
+                inp.value = '';
+                inp.focus();
+            }
+
+            const chatIdVivo = obtenerChatIdVivo_('HUMANO', contacto.empNum);
+            const msgOptimista = {
+                id: 'tmp_' + Date.now(),
+                chatId: chatIdVivo || null,
+                canal: 'HUMANO',
+                rol: 'USER',
+                texto: txt,
+                fecha: new Date().toISOString(),
+                esMio: true
+            };
+
+            estado.mensajesBurbuja = [...(estado.mensajesBurbuja || []), msgOptimista];
+            guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
+            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto);
 
             try {
                 const res = await llamarAccion_('enviarMensajeChatSQL', {
                     canal: 'HUMANO',
                     empDestino: contacto.empNum,
+                    chatId: chatIdVivo || 0,
                     texto: txt
                 });
                 if (res && res.success) {
+                    if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
                     const rHist = await llamarAccion_('obtenerConversacionChatSQL', {
                         canal: 'HUMANO',
-                        empDestino: contacto.empNum
+                        empDestino: contacto.empNum,
+                        chatId: res.chatId || chatIdVivo || 0
                     });
                     if (rHist && rHist.success && Array.isArray(rHist.mensajes)) {
                         estado.mensajesBurbuja = rHist.mensajes;
                         guardarHistorialCache_(contacto.empNum, rHist.mensajes);
-                        renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto);
+                        if (String(estado.burbujaActivaEmp) === String(contacto.empNum)) {
+                            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto);
+                        }
                     }
                 } else {
                     mostrarToastNotificacion_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
@@ -1457,7 +1543,7 @@
                         <label class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
                             <input type="checkbox" data-pendiente-toggle="${escapHtml_(p.id)}" ${p.hecho ? 'checked' : ''}
                                 class="w-4 h-4 rounded accent-[#249444] cursor-pointer shrink-0">
-                            <span class="text-xs break-words ${tachado}">${escapHtml_(p.texto)}</span>
+                            <span class="text-xs break-words normal-case ${tachado}">${escapHtml_(p.texto)}</span>
                         </label>
                         <button type="button" data-pendiente-borrar="${escapHtml_(p.id)}" title="Eliminar pendiente"
                             class="w-6 h-6 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-sm font-bold cursor-pointer shrink-0">&times;</button>
@@ -1477,7 +1563,7 @@
                 <form id="form-agregar-pendiente-sri" class="flex items-center gap-2 mb-3">
                     <input id="input-nuevo-pendiente-sri" type="text" autocomplete="off" maxlength="160"
                         placeholder="Nuevo pendiente de trabajar..."
-                        class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444]">
+                        class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444] normal-case">
                     <button type="submit"
                         class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
                         Agregar
@@ -1543,7 +1629,7 @@
             : '';
 
         const preview = c.ultimoMensaje
-            ? `<p class="text-[11px] text-stone-500 truncate mt-1">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
+            ? `<p class="text-[11px] text-stone-500 truncate mt-1 normal-case">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
             : '';
 
         return `
@@ -1576,7 +1662,7 @@
             : '';
 
         const preview = c.ultimoMensaje
-            ? `<p class="text-[11px] text-stone-500 truncate mt-1">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
+            ? `<p class="text-[11px] text-stone-500 truncate mt-1 normal-case">${c.ultimoMio ? 'Tú: ' : ''}${escapHtml_(c.ultimoMensaje)}</p>`
             : '';
 
         return `
@@ -1763,7 +1849,7 @@
 
         if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
             cont.innerHTML = `
-                <div class="bg-emerald-50/85 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700">
+                <div class="bg-emerald-50/85 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700 normal-case">
                     ¡Hola, Elena! Soy <strong>Norman</strong>, tu asistente. Aquí te llevo el pulso de tus pendientes y guardo las notas que me escribas.
                     ${resumenPendientes}
                 </div>
@@ -1779,7 +1865,7 @@
 
             return `
                 <div class="max-w-[90%] px-3.5 py-2.5 shadow-2xs ${claseBurbuja}">
-                    <p class="text-xs leading-relaxed whitespace-pre-wrap break-words">${escapHtml_(m.texto)}</p>
+                    <p class="text-xs leading-relaxed whitespace-pre-wrap break-words normal-case">${escapHtml_(m.texto)}</p>
                     <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
                 </div>
             `;
@@ -1795,17 +1881,36 @@
         if (!txt || estado.enviandoIA) return;
 
         estado.enviandoIA = true;
-        if (inp) inp.value = '';
+        if (inp) {
+            inp.value = '';
+            inp.focus();
+        }
+
+        const chatIdVivo = obtenerChatIdVivo_('IA', null);
+        estado.mensajesIA = [
+            ...(estado.mensajesIA || []),
+            {
+                id: 'tmp_ia_' + Date.now(),
+                chatId: chatIdVivo || null,
+                canal: 'IA',
+                rol: 'USER',
+                texto: txt,
+                fecha: new Date().toISOString(),
+                esMio: true
+            }
+        ];
+        renderizarAsistenteFlotante_();
 
         try {
             const res = await llamarAccion_('enviarMensajeChatSQL', {
                 canal: 'IA',
+                chatId: chatIdVivo || 0,
                 texto: txt
             });
             if (res && res.success) {
+                if (res.chatId) guardarChatIdVivo_('IA', null, res.chatId);
                 await cargarConversacionIA_();
                 renderizarAsistenteFlotante_();
-                await sincronizarTodo_(false);
             } else {
                 mostrarToastNotificacion_('Norman', res?.message || 'No se pudo enviar tu nota.');
             }
@@ -1818,9 +1923,13 @@
 
     async function cargarConversacionIA_() {
         const res = await llamarAccion_('obtenerConversacionChatSQL', {
-            canal: 'IA'
+            canal: 'IA',
+            chatId: obtenerChatIdVivo_('IA', null) || 0
         });
-        estado.mensajesIA = (res && res.success && Array.isArray(res.mensajes)) ? res.mensajes : [];
+        if (res && res.success) {
+            if (res.chatId) guardarChatIdVivo_('IA', null, res.chatId);
+            estado.mensajesIA = Array.isArray(res.mensajes) ? res.mensajes : [];
+        }
     }
 
     async function abrirConversacionContacto_(contacto) {
@@ -1859,7 +1968,6 @@
         pop.classList.remove('hidden');
         await cargarConversacionIA_();
         renderizarAsistenteFlotante_();
-        await sincronizarTodo_(false);
     }
 
     function cerrarAsistenteFlotante() {
@@ -1912,6 +2020,10 @@
             estado.noConectados = Array.isArray(res.noConectados) ? res.noConectados.map(normalizarContacto_) : [];
             estado.notificaciones = Array.isArray(res.notificaciones) ? res.notificaciones : [];
             estado.contadores = res.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
+
+            estado.contactos.forEach(c => {
+                if (c.chatId) guardarChatIdVivo_('HUMANO', c.empNum, c.chatId);
+            });
 
             sincronizarDatosBurbujasDesdeContactos_();
 
@@ -1980,13 +2092,17 @@
             if (estado.burbujaActivaEmp && !inputBurbujaActivo) {
                 const rBurbuja = await llamarAccion_('obtenerConversacionChatSQL', {
                     canal: 'HUMANO',
-                    empDestino: estado.burbujaActivaEmp
+                    empDestino: estado.burbujaActivaEmp,
+                    chatId: obtenerChatIdVivo_('HUMANO', estado.burbujaActivaEmp) || 0
                 });
-                if (rBurbuja && rBurbuja.success && Array.isArray(rBurbuja.mensajes)) {
-                    estado.mensajesBurbuja = rBurbuja.mensajes;
-                    guardarHistorialCache_(estado.burbujaActivaEmp, rBurbuja.mensajes);
-                    const infoB = resolverContactoValido_(estado.burbujaActivaEmp);
-                    if (infoB) renderizarPopoverBurbuja_(infoB);
+                if (rBurbuja && rBurbuja.success) {
+                    if (rBurbuja.chatId) guardarChatIdVivo_('HUMANO', estado.burbujaActivaEmp, rBurbuja.chatId);
+                    if (Array.isArray(rBurbuja.mensajes)) {
+                        estado.mensajesBurbuja = rBurbuja.mensajes;
+                        guardarHistorialCache_(estado.burbujaActivaEmp, rBurbuja.mensajes);
+                        const infoB = resolverContactoValido_(estado.burbujaActivaEmp);
+                        if (infoB) renderizarPopoverBurbuja_(infoB);
+                    }
                 }
             }
 
@@ -2007,6 +2123,7 @@
     function iniciar_() {
         if (window.location.pathname.toLowerCase().includes('login.html')) return;
         cargarChatsAbiertosStorage_();
+        cargarChatIdsStorage_();
         cargarPendientes_();
         const hayCache = cargarResumenCache_();
         montarLayoutPrincipal_();
