@@ -559,13 +559,13 @@
         `;
     }
 
-    // Notificación posicionada en la esquina inferior derecha junto a las burbujas
+    // Notificación colocada siempre después del margen de las burbujas (esquina inferior derecha)
     function mostrarToastNotificacion_(titulo, texto, onClickToast) {
         let stack = document.getElementById('sri-toast-stack');
         if (!stack) {
             stack = document.createElement('div');
             stack.id = 'sri-toast-stack';
-            stack.className = 'fixed bottom-24 right-20 z-[140] flex flex-col-reverse gap-2 max-w-xs w-full pointer-events-none';
+            stack.className = 'fixed bottom-4 right-20 z-[140] flex flex-col-reverse gap-2 max-w-xs w-full pointer-events-none';
             document.body.appendChild(stack);
         }
 
