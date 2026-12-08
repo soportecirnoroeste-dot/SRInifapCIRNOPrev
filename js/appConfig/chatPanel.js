@@ -270,8 +270,7 @@
         } catch (e) { }
     }
 
-    // Carga/refresca mensajes de una conversación solo cuando se abre o se envía en ella
-    function precargarConversacionSegundoPlano_(empId) {
+    function cargarConversacionBurbuja_(empId) {
         const idStr = String(empId || '').trim();
         if (!idStr || estado.precargandoEmp.has(idStr)) return;
         estado.precargandoEmp.add(idStr);
@@ -589,7 +588,6 @@
         } catch (e) { }
     }
 
-    // Notificación siempre después del espacio de las burbujas, sin moverlas
     function mostrarToastNotificacion_(titulo, texto, onClickToast) {
         let stack = document.getElementById('sri-toast-stack');
         if (!stack) {
@@ -1130,7 +1128,7 @@
 
     function montarLayoutPrincipal_() {
         const path = window.location.pathname.toLowerCase();
-        estado.esIndex = path.endsWith('/') || path.endsWith('/index.html') || (!path.endsWith('/main.html') && Boolean(document.getElementById('menu-dinamico-departamentos')));
+        estado.esIndex = !path.endsWith('/main.html');
 
         if (!document.getElementById('sri-header-comm-tools')) {
             const btnEngrane = document.getElementById('btn-menu-salir');
@@ -1375,7 +1373,6 @@
         });
     }
 
-    // Solo limpia noLeidos cuando el usuario abre la burbuja conscientemente
     function abrirBurbujaChat_(empId) {
         const idStr = String(empId || '').trim();
         const contactoValido = resolverContactoValido_(idStr);
@@ -1399,7 +1396,7 @@
         estado.mensajesBurbuja = cargarHistorialCache_(idStr);
         renderizarPopoverBurbuja_(contactoValido, true, '');
 
-        precargarConversacionSegundoPlano_(idStr);
+        cargarConversacionBurbuja_(idStr);
     }
 
     function cerrarPopoverBurbuja_() {
@@ -1525,7 +1522,7 @@
                 });
                 if (res && res.success) {
                     if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
-                    precargarConversacionSegundoPlano_(contacto.empNum);
+                    cargarConversacionBurbuja_(contacto.empNum);
                 } else {
                     mostrarToastNotificacion_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
                 }
@@ -2056,7 +2053,6 @@
 
             sincronizarDatosBurbujasDesdeContactos_();
 
-            // Registra la burbuja con su contador sin marcar el chat como leído hasta abrirlo
             estado.contactos.forEach(c => {
                 if ((Number(c.noLeidos) || 0) > 0) {
                     registrarChatEnBurbujas_(c, false);
@@ -2119,7 +2115,7 @@
             renderizarBurbujasFlotantes_();
 
             if (estado.burbujaActivaEmp) {
-                precargarConversacionSegundoPlano_(estado.burbujaActivaEmp);
+                cargarConversacionBurbuja_(estado.burbujaActivaEmp);
             }
 
             if (estado.esIndex && !inputDetalleActivo && !estado.detalleEditando && estado.tabActiva === 'chat') {
@@ -2209,6 +2205,3 @@
         iniciar_();
     }
 })();
-```[cite: 6]
-
-¿Al probar ahora con este cambio, la burbuja mantiene su contador y destello hasta que tú le das clic para abrirla?
