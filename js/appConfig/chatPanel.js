@@ -369,9 +369,25 @@
             if (res && res.success) {
                 if (res.chatId) guardarChatIdVivo_('HUMANO', idStr, res.chatId);
                 if (Array.isArray(res.mensajes)) {
-                    guardarHistorialCache_(idStr, res.mensajes);
+                    const servidorLista = res.mensajes;
+                    const ahoraTs = Date.now();
+                    const pendientesLocales = (estado.mensajesBurbuja || []).filter(function (m) {
+                        if (!m || !String(m.id || '').startsWith('tmp_')) return false;
+                        const tsMsg = Number(String(m.id).replace('tmp_', '')) || 0;
+                        const reciente = (ahoraTs - tsMsg) < 20000;
+                        const yaEnServidor = servidorLista.some(function (s) {
+                            return Boolean(s.esMio) && String(s.texto || '').trim() === String(m.texto || '').trim();
+                        });
+                        return reciente && !yaEnServidor;
+                    });
+
+                    const listaFinal = pendientesLocales.length > 0
+                        ? servidorLista.concat(pendientesLocales)
+                        : servidorLista;
+
+                    guardarHistorialCache_(idStr, listaFinal);
                     if (String(estado.burbujaActivaEmp) === idStr) {
-                        estado.mensajesBurbuja = res.mensajes;
+                        estado.mensajesBurbuja = listaFinal;
                         const infoB = resolverContactoValido_(idStr);
                         if (infoB) {
                             const inputActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
