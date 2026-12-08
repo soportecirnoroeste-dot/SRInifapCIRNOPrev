@@ -132,16 +132,54 @@
         } catch (e) { }
     }
 
+    let iconoNotiDataUrl_ = null;
+
+    function obtenerIconoNotiApp_() {
+        if (iconoNotiDataUrl_) return iconoNotiDataUrl_;
+        try {
+            const size = 96;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return undefined;
+
+            ctx.fillStyle = '#249444';
+            ctx.beginPath();
+            ctx.roundRect(0, 0, size, size, 20);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 38px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('SRI', size / 2, size / 2 + 2);
+
+            iconoNotiDataUrl_ = canvas.toDataURL('image/png');
+            return iconoNotiDataUrl_;
+        } catch (e) {
+            return undefined;
+        }
+    }
+
     function mostrarNotificacionEscritorio_(titulo, texto, onClickNoti) {
         try {
             if (!('Notification' in window)) return;
             if (Notification.permission !== 'granted') return;
 
-            const n = new Notification(String(titulo || 'Nuevo mensaje'), {
+            const iconUrl = obtenerIconoNotiApp_();
+            const opciones = {
                 body: String(texto || 'Tienes un mensaje nuevo.'),
                 tag: 'sri-chat-noti',
                 renotify: true
-            });
+            };
+            if (iconUrl) opciones.icon = iconUrl;
+
+            const n = new Notification(String(titulo || 'Nuevo mensaje'), opciones);
 
             n.onclick = () => {
                 try {
@@ -154,6 +192,42 @@
             setTimeout(() => {
                 try { n.close(); } catch (e) { }
             }, 6000);
+        } catch (e) { }
+    }
+
+    async function reproducirSonidoNoti_() {
+        try {
+            const ctx = obtenerAudioContext_();
+            if (!ctx) return;
+
+            if (ctx.state === 'suspended') {
+                await ctx.resume().catch(() => {});
+            }
+
+            const base = ctx.currentTime + 0.02;
+            const notas = [
+                { freq: 523.25, inicio: 0.00, duracion: 0.14, pico: 0.26 },
+                { freq: 659.25, inicio: 0.09, duracion: 0.14, pico: 0.30 },
+                { freq: 783.99, inicio: 0.18, duracion: 0.24, pico: 0.34 }
+            ];
+
+            notas.forEach((nota) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(nota.freq, base + nota.inicio);
+
+                gain.gain.setValueAtTime(0.0001, base + nota.inicio);
+                gain.gain.exponentialRampToValueAtTime(nota.pico, base + nota.inicio + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, base + nota.inicio + nota.duracion);
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                osc.start(base + nota.inicio);
+                osc.stop(base + nota.inicio + nota.duracion + 0.02);
+            });
         } catch (e) { }
     }
 
@@ -819,35 +893,6 @@
                 <path d="M16 16h5v5"></path>
             </svg>
         `;
-    }
-
-    async function reproducirSonidoNoti_() {
-        try {
-            const ctx = obtenerAudioContext_();
-            if (!ctx) return;
-
-            if (ctx.state === 'suspended') {
-                await ctx.resume().catch(() => {});
-            }
-
-            const ahora = ctx.currentTime + 0.02;
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(880, ahora);
-            osc.frequency.setValueAtTime(1174.66, ahora + 0.08);
-
-            gain.gain.setValueAtTime(0.001, ahora);
-            gain.gain.exponentialRampToValueAtTime(0.42, ahora + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.0001, ahora + 0.28);
-
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-
-            osc.start(ahora);
-            osc.stop(ahora + 0.29);
-        } catch (e) { }
     }
 
     function mostrarToastNotificacion_(titulo, texto, onClickToast) {
