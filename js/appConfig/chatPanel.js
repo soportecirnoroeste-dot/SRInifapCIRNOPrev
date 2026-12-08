@@ -139,7 +139,6 @@
 
             const n = new Notification(String(titulo || 'Nuevo mensaje'), {
                 body: String(texto || 'Tienes un mensaje nuevo.'),
-                icon: SECRETARIA_IMG_SRC,
                 tag: 'sri-chat-noti',
                 renotify: true
             });
@@ -835,19 +834,19 @@
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
 
-            osc.type = 'sine';
+            osc.type = 'triangle';
             osc.frequency.setValueAtTime(880, ahora);
             osc.frequency.setValueAtTime(1174.66, ahora + 0.08);
 
             gain.gain.setValueAtTime(0.001, ahora);
-            gain.gain.exponentialRampToValueAtTime(0.12, ahora + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.0001, ahora + 0.26);
+            gain.gain.exponentialRampToValueAtTime(0.42, ahora + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, ahora + 0.28);
 
             osc.connect(gain);
             gain.connect(ctx.destination);
 
             osc.start(ahora);
-            osc.stop(ahora + 0.27);
+            osc.stop(ahora + 0.29);
         } catch (e) { }
     }
 
