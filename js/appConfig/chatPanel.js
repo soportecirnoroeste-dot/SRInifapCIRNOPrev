@@ -824,9 +824,8 @@
             if (ctx.state === 'suspended') {
                 await ctx.resume().catch(() => {});
             }
-            if (ctx.state !== 'running') return;
 
-            const ahora = ctx.currentTime;
+            const ahora = ctx.currentTime + 0.02;
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
 
@@ -835,14 +834,14 @@
             osc.frequency.setValueAtTime(1174.66, ahora + 0.08);
 
             gain.gain.setValueAtTime(0.001, ahora);
-            gain.gain.exponentialRampToValueAtTime(0.08, ahora + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.0001, ahora + 0.25);
+            gain.gain.exponentialRampToValueAtTime(0.12, ahora + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, ahora + 0.26);
 
             osc.connect(gain);
             gain.connect(ctx.destination);
 
             osc.start(ahora);
-            osc.stop(ahora + 0.26);
+            osc.stop(ahora + 0.27);
         } catch (e) { }
     }
 
@@ -2262,9 +2261,7 @@
         if (estado.pollTimer) clearInterval(estado.pollTimer);
         estado.pollIntervaloActualMs = objetivoMs;
         estado.pollTimer = setInterval(() => {
-            if (document.visibilityState === 'visible') {
-                sincronizarTodo_(true);
-            }
+            sincronizarTodo_(true);
         }, objetivoMs);
     }
 
