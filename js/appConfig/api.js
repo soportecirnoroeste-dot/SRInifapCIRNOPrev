@@ -23,6 +23,10 @@ const CAMPOS_CENTROS_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.camposCentrosUrl) ||
     "https://api.srinifapcirno.dpdns.org/api/campos-centros";
 
+const CATALOGO_GRAL_API_URL =
+    (window.SRIAmbiente && window.SRIAmbiente.catalogoGralUrl) ||
+    "https://api.srinifapcirno.dpdns.org/api/catalogo-gral";
+
 const API_TIMEOUT_MS = 25000;
 
 /**
@@ -391,6 +395,42 @@ const API = {
                     ? "Tiempo de espera agotado al conectar con el servidor."
                     : "Error de conexión al obtener centros.",
                 data: []
+            };
+        } finally {
+            clearTimeout(timerId);
+        }
+    },
+    async obtenerCatalogoGral(params = {}) {
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+        try {
+            const urlCatalogo = obtenerUrlPuenteOperacionActual_().replace("/api/puente-operacion", "/api/catalogo-gral");
+            const { headers, database } = obtenerContextoBackendDirecto_();
+            const payload = (params && typeof params === "object") ? params : {};
+
+            const response = await fetch(urlCatalogo, {
+                method: "POST",
+                mode: "cors",
+                signal: controller.signal,
+                headers,
+                body: JSON.stringify({
+                    ...payload,
+                    ...(database && !payload.database ? { database } : {})
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Error HTTP: ${response.status}`);
+            }
+            return await response.json();
+        } catch (error) {
+            console.error("Error en API.obtenerCatalogoGral:", error);
+            return {
+                success: false,
+                message: error?.name === "AbortError"
+                    ? "Tiempo de espera agotado al conectar con el servidor."
+                    : "Error de conexión al obtener catálogos generales."
             };
         } finally {
             clearTimeout(timerId);
