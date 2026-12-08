@@ -139,13 +139,21 @@
         }
     }
 
-    function solicitarPermisoNotificacionEscritorio_() {
+    async function solicitarPermisoNotificacionEscritorio_() {
         try {
-            if (!('Notification' in window)) return;
+            if (!('Notification' in window)) return 'unsupported';
             if (Notification.permission === 'default') {
-                Notification.requestPermission().catch(() => {});
+                return await Notification.requestPermission();
             }
-        } catch (e) { }
+            return Notification.permission;
+        } catch (e) {
+            return 'denied';
+        }
+    }
+
+    function solicitarPermisosUsuario_() {
+        desbloquearAudioEnInteraccion_();
+        solicitarPermisoNotificacionEscritorio_();
     }
 
     function obtenerIconoNotiIniciales_(titulo) {
@@ -939,7 +947,7 @@
     }
 
     function mostrarToastNotificacion_(titulo, texto, onClickToast) {
-        solicitarPermisoNotificacionEscritorio_();
+        solicitarPermisosUsuario_();
         reproducirSonidoNoti_();
         mostrarNotificacionEscritorio_(titulo, texto, onClickToast);
     }
@@ -1232,6 +1240,7 @@
     }
 
     async function refrescarManualCentro_() {
+        solicitarPermisosUsuario_();
         establecerEstadoBotonActualizar_('cargando');
         estado.bloqueadoHastaTs = 0;
         estado.firmaCentroPrevio = '';
@@ -1675,8 +1684,7 @@
         stack.querySelectorAll('[data-burbuja-abrir]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                solicitarPermisoNotificacionEscritorio_();
-                desbloquearAudioEnInteraccion_();
+                solicitarPermisosUsuario_();
                 ocultarAvisoConexionAsistente_();
                 const empId = btn.getAttribute('data-burbuja-abrir');
                 if (String(estado.burbujaActivaEmp) === String(empId)) {
@@ -2200,6 +2208,7 @@
 
         cuerpo.querySelectorAll('[data-emp-chat]').forEach(btn => {
             btn.addEventListener('click', () => {
+                solicitarPermisosUsuario_();
                 const empId = btn.getAttribute('data-emp-chat');
                 const contacto = resolverContactoValido_(empId);
                 if (contacto) abrirConversacionContacto_(contacto);
@@ -2638,6 +2647,7 @@
         abrirNotificaciones: mostrarModalNotificaciones_,
         registrarAvisoNorman: registrarAvisoNorman_,
         probarSonidoNoti: reproducirSonidoNoti_,
+        solicitarPermisos: solicitarPermisosUsuario_,
         solicitarPermisoEscritorio: solicitarPermisoNotificacionEscritorio_,
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
