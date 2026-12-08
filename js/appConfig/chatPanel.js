@@ -101,6 +101,115 @@
         alertaSecreTimer: null
     };
 
+    let audioCtxSingleton_ = null;
+    let tituloBasePestana_ = '';
+    let faviconOriginalHref_ = null;
+    let faviconImgCache_ = null;
+    let ultimoConteoPestana_ = -1;
+
+    function obtenerAudioContext_() {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!audioCtxSingleton_ || audioCtxSingleton_.state === 'closed') {
+            audioCtxSingleton_ = new AudioCtx();
+        }
+        return audioCtxSingleton_;
+    }
+
+    function desbloquearAudioEnInteraccion_() {
+        const ctx = obtenerAudioContext_();
+        if (ctx && ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+    }
+
+    function inicializarIndicadorPestana_() {
+        if (!tituloBasePestana_) {
+            tituloBasePestana_ = String(document.title || 'Sistema INIFAP').replace(/^\(\d+\+?\)\s*/, '').trim() || 'Sistema INIFAP';
+        }
+        if (faviconOriginalHref_ === null) {
+            const linkIcon = document.querySelector("link[rel*='icon']");
+            faviconOriginalHref_ = linkIcon ? linkIcon.href : '';
+            if (faviconOriginalHref_) {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    faviconImgCache_ = img;
+                    ultimoConteoPestana_ = -1;
+                    actualizarIndicadorPestana_();
+                };
+                img.src = faviconOriginalHref_;
+            }
+        }
+    }
+
+    function actualizarIndicadorPestana_() {
+        inicializarIndicadorPestana_();
+
+        const chatsNoLeidos = Number(estado.contadores.chat) || 0;
+        const solicitudesNorman = Number(estado.contadores.notificaciones) || 0;
+        const pendientesAbiertos = (estado.pendientes || []).filter(p => !p.hecho).length;
+        const totalPestana = chatsNoLeidos + solicitudesNorman + pendientesAbiertos;
+
+        const etiqueta = totalPestana > 99 ? '99+' : String(totalPestana);
+        document.title = totalPestana > 0 ? `(${etiqueta}) ${tituloBasePestana_}` : tituloBasePestana_;
+
+        if (ultimoConteoPestana_ === totalPestana) return;
+        ultimoConteoPestana_ = totalPestana;
+
+        let linkIcon = document.querySelector("link[rel*='icon']");
+        if (!linkIcon) {
+            linkIcon = document.createElement('link');
+            linkIcon.rel = 'icon';
+            document.head.appendChild(linkIcon);
+        }
+
+        if (totalPestana <= 0) {
+            if (faviconOriginalHref_) linkIcon.href = faviconOriginalHref_;
+            return;
+        }
+
+        try {
+            const size = 64;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            if (faviconImgCache_ && faviconImgCache_.complete && faviconImgCache_.naturalWidth > 0) {
+                ctx.drawImage(faviconImgCache_, 0, 0, size, size);
+            } else {
+                ctx.fillStyle = '#249444';
+                ctx.beginPath();
+                ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Círculo indicador estilo WhatsApp con el total (chats + solicitudes + pendientes)
+            const radio = totalPestana > 9 ? 21 : 18;
+            const cx = size - radio - 1;
+            const cy = radio + 1;
+
+            ctx.fillStyle = '#25D366';
+            ctx.beginPath();
+            ctx.arc(cx, cy, radio, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `900 ${totalPestana > 99 ? 17 : (totalPestana > 9 ? 20 : 23)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(etiqueta, cx, cy + 1);
+
+            linkIcon.href = canvas.toDataURL('image/png');
+        } catch (e) { }
+    }
+
     function escapHtml_(str) {
         return String(str ?? '')
             .replace(/&/g, '&amp;')
@@ -182,7 +291,7 @@
         estado.contadores.notificaciones = noLeidosNorman;
     }
 
-    function registrarAvisoNorman_(titulo, texto, accion = 'pendientes') {
+    function registrarAvisoNorman_(titulo, texto, accion = 'pendientes', sonar = false) {
         const limpioTexto = String(texto || '').trim();
         if (!limpioTexto) return;
         const nuevo = {
@@ -197,6 +306,7 @@
         guardarAvisosNorman_();
         recalcularContadorCampanita_();
         actualizarBadges_();
+        if (sonar) reproducirSonidoNoti_();
     }
 
     function marcarAvisosNormanLeidos_() {
@@ -672,13 +782,17 @@
         `;
     }
 
-    function reproducirSonidoNoti_() {
+    async function reproducirSonidoNoti_() {
         try {
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            if (!AudioCtx) return;
-            const ctx = new AudioCtx();
-            const ahora = ctx.currentTime;
+            const ctx = obtenerAudioContext_();
+            if (!ctx) return;
 
+            if (ctx.state === 'suspended') {
+                await ctx.resume().catch(() => {});
+            }
+            if (ctx.state !== 'running') return;
+
+            const ahora = ctx.currentTime;
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
 
@@ -687,18 +801,14 @@
             osc.frequency.setValueAtTime(1174.66, ahora + 0.08);
 
             gain.gain.setValueAtTime(0.001, ahora);
-            gain.gain.exponentialRampToValueAtTime(0.06, ahora + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.0001, ahora + 0.24);
+            gain.gain.exponentialRampToValueAtTime(0.08, ahora + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, ahora + 0.25);
 
             osc.connect(gain);
             gain.connect(ctx.destination);
 
             osc.start(ahora);
-            osc.stop(ahora + 0.25);
-
-            osc.onended = () => {
-                ctx.close().catch(() => {});
-            };
+            osc.stop(ahora + 0.26);
         } catch (e) { }
     }
 
@@ -934,6 +1044,8 @@
         setBadge('badge-tab-chat', estado.contadores.chat);
         setBadge('badge-tab-pendientes', pendientesAbiertos);
         setBadge('badge-flotante-ia', estado.contadores.asistente);
+
+        actualizarIndicadorPestana_();
     }
 
     function actualizarHintAsistente_() {
@@ -961,7 +1073,7 @@
         if (abiertos.length > 0) {
             const elegido = abiertos[Math.floor(Math.random() * abiertos.length)];
             frase = `Norman: "${elegido.texto}" (${abiertos.length} abierto${abiertos.length > 1 ? 's' : ''})`;
-            registrarAvisoNorman_('Recordatorio de Norman', `Pendiente abierto: ${elegido.texto}`, 'pendientes');
+            registrarAvisoNorman_('Recordatorio de Norman', `Pendiente abierto: ${elegido.texto}`, 'pendientes', false);
         } else {
             frase = 'Norman: ¡Sin pendientes abiertos! ¿Anotamos algo?';
         }
@@ -1489,8 +1601,10 @@
         actualizarHintAsistente_();
         ajustarRitmoSondeo_();
 
-        if ((Number(contactoValido.noLeidos) || 0) > 0) {
+        const leidosAhora = Number(contactoValido.noLeidos) || 0;
+        if (leidosAhora > 0) {
             contactoValido.noLeidos = 0;
+            estado.contadores.chat = Math.max(0, (Number(estado.contadores.chat) || 0) - leidosAhora);
             actualizarBadges_();
         }
         renderizarBurbujasFlotantes_();
@@ -2272,6 +2386,7 @@
 
     function iniciar_() {
         if (window.location.pathname.toLowerCase().includes('login.html')) return;
+        inicializarIndicadorPestana_();
         cargarChatsAbiertosStorage_();
         cargarChatIdsStorage_();
         cargarPendientes_();
@@ -2300,6 +2415,9 @@
 
         ajustarRitmoSondeo_();
 
+        document.addEventListener('pointerdown', desbloquearAudioEnInteraccion_, { passive: true });
+        document.addEventListener('keydown', desbloquearAudioEnInteraccion_, { passive: true });
+
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
                 sincronizarTodo_(true);
@@ -2323,6 +2441,7 @@
         abrirPendientes: () => mostrarCentroComunicacion('pendientes'),
         abrirNotificaciones: mostrarModalNotificaciones_,
         registrarAvisoNorman: registrarAvisoNorman_,
+        probarSonidoNoti: reproducirSonidoNoti_,
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
         abrirBurbuja: abrirBurbujaChat_,
