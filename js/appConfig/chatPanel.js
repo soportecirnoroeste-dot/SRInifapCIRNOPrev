@@ -2,9 +2,9 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 12000;
-    const POLL_BURBUJA_ABIERTA_MS = 5000;
-    const COOLDOWN_RATE_LIMIT_MS = 5000;
+    const POLL_INTERVAL_MS = 4000;
+    const POLL_BURBUJA_ABIERTA_MS = 2500;
+    const COOLDOWN_RATE_LIMIT_MS = 2500;
     const PROTECCION_ESTADO_MS = 3500;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
@@ -2636,6 +2636,7 @@
         window.addEventListener('storage', (ev) => {
             if (ev.key === FLAG_PRESENCIA_DIRTY && ev.newValue && ev.newValue !== estado.ultimoFlagPresenciaVisto) {
                 estado.ultimoFlagPresenciaVisto = ev.newValue;
+                estado.bloqueadoHastaTs = 0;
                 sincronizarTodo_(true);
             }
         });
