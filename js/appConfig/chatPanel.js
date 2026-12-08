@@ -1828,6 +1828,7 @@
 
                 if (res && res.success) {
                     if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
+                    estado.precargandoEmp.delete(String(contacto.empNum).trim());
                     cargarConversacionBurbuja_(contacto.empNum);
                 } else {
                     if (res && esErrorRateLimit_(res.message)) activarEnfriamientoRateLimit_(2500);
