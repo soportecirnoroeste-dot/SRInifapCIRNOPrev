@@ -270,7 +270,7 @@
         } catch (e) { }
     }
 
-    // Precarga en segundo plano los mensajes de un contacto para tenerlos listos al abrir
+    // Carga/refresca mensajes de una conversación solo cuando se abre o se envía en ella
     function precargarConversacionSegundoPlano_(empId) {
         const idStr = String(empId || '').trim();
         if (!idStr || estado.precargandoEmp.has(idStr)) return;
@@ -560,70 +560,71 @@
     }
 
     function reproducirSonidoNoti_() {
-    try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const ahora = ctx.currentTime;
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            const ahora = ctx.currentTime;
 
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
 
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, ahora);
-        osc.frequency.setValueAtTime(1174.66, ahora + 0.08);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, ahora);
+            osc.frequency.setValueAtTime(1174.66, ahora + 0.08);
 
-        gain.gain.setValueAtTime(0.001, ahora);
-        gain.gain.exponentialRampToValueAtTime(0.06, ahora + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ahora + 0.24);
+            gain.gain.setValueAtTime(0.001, ahora);
+            gain.gain.exponentialRampToValueAtTime(0.06, ahora + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, ahora + 0.24);
 
-        osc.connect(gain);
-        gain.connect(ctx.destination);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
 
-        osc.start(ahora);
-        osc.stop(ahora + 0.25);
+            osc.start(ahora);
+            osc.stop(ahora + 0.25);
 
-        osc.onended = () => {
-            ctx.close().catch(() => {});
-        };
-    } catch (e) { }
-}
-
-// Notificación siempre después del espacio de las burbujas, sin moverlas
-function mostrarToastNotificacion_(titulo, texto, onClickToast) {
-    let stack = document.getElementById('sri-toast-stack');
-    if (!stack) {
-        stack = document.createElement('div');
-        stack.id = 'sri-toast-stack';
-        stack.className = 'fixed bottom-4 right-24 z-[140] flex flex-col-reverse gap-2 max-w-xs w-full pointer-events-none';
-        document.body.appendChild(stack);
+            osc.onended = () => {
+                ctx.close().catch(() => {});
+            };
+        } catch (e) { }
     }
 
-    reproducirSonidoNoti_();
+    // Notificación siempre después del espacio de las burbujas, sin moverlas
+    function mostrarToastNotificacion_(titulo, texto, onClickToast) {
+        let stack = document.getElementById('sri-toast-stack');
+        if (!stack) {
+            stack = document.createElement('div');
+            stack.id = 'sri-toast-stack';
+            stack.className = 'fixed bottom-4 right-24 z-[140] flex flex-col-reverse gap-2 max-w-xs w-full pointer-events-none';
+            document.body.appendChild(stack);
+        }
 
-    const toast = document.createElement('div');
-    toast.className = 'pointer-events-auto bg-white border-r-4 border-[#249444] rounded-xl shadow-xl p-3 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
-    toast.innerHTML = `
-        <div class="w-9 h-10 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
-            ${iconoSemillaFlotante_(32, false)}
-        </div>
-        <div class="min-w-0 flex-1">
-            <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo)}</p>
-            <p class="text-xs text-stone-700 line-clamp-2 mt-0.5 normal-case">${escapHtml_(texto)}</p>
-        </div>
-    `;
+        reproducirSonidoNoti_();
 
-    toast.addEventListener('click', () => {
-        toast.remove();
-        if (typeof onClickToast === 'function') onClickToast();
-    });
+        const toast = document.createElement('div');
+        toast.className = 'pointer-events-auto bg-white border-r-4 border-[#249444] rounded-xl shadow-xl p-3 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
+        toast.innerHTML = `
+            <div class="w-9 h-10 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
+                ${iconoSemillaFlotante_(32, false)}
+            </div>
+            <div class="min-w-0 flex-1">
+                <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo)}</p>
+                <p class="text-xs text-stone-700 line-clamp-2 mt-0.5 normal-case">${escapHtml_(texto)}</p>
+            </div>
+        `;
 
-    stack.appendChild(toast);
+        toast.addEventListener('click', () => {
+            toast.remove();
+            if (typeof onClickToast === 'function') onClickToast();
+        });
 
-    setTimeout(() => {
-        if (toast.parentNode) toast.remove();
-    }, 5000);
-}
+        stack.appendChild(toast);
+
+        setTimeout(() => {
+            if (toast.parentNode) toast.remove();
+        }, 5000);
+    }
+
     function mostrarModalNotificaciones_() {
         let modal = document.getElementById('sri-modal-notificaciones');
         if (!modal) {
@@ -1329,7 +1330,6 @@ function mostrarToastNotificacion_(titulo, texto, onClickToast) {
             const tieneNoLeidos = noLeidos > 0;
             const iniciales = obtenerIniciales_(item.nombre, item.empNum);
 
-            // Solo resplandece si tiene mensajes no leídos
             const anilloEstado = tieneNoLeidos ? estMeta.ringClass : '';
             const claseDestello = tieneNoLeidos ? 'sri-burbuja-destello-urgente' : '';
 
@@ -1375,7 +1375,7 @@ function mostrarToastNotificacion_(titulo, texto, onClickToast) {
         });
     }
 
-    // Abre al instante desde caché y enfoca automáticamente el textbox del mensaje
+    // Solo limpia noLeidos cuando el usuario abre la burbuja conscientemente
     function abrirBurbujaChat_(empId) {
         const idStr = String(empId || '').trim();
         const contactoValido = resolverContactoValido_(idStr);
@@ -1493,7 +1493,6 @@ function mostrarToastNotificacion_(titulo, texto, onClickToast) {
             cerrarBurbujaChat_(contacto.empNum);
         });
 
-        // Envío inmediato: limpia textbox, enfoca y pinta en pantalla al instante
         document.getElementById('form-enviar-burbuja-sri')?.addEventListener('submit', async (ev) => {
             ev.preventDefault();
             const inp = document.getElementById('input-texto-burbuja-sri');
@@ -2057,11 +2056,10 @@ function mostrarToastNotificacion_(titulo, texto, onClickToast) {
 
             sincronizarDatosBurbujasDesdeContactos_();
 
-            // Precarga en segundo plano las conversaciones con mensajes sin leer para apertura instantánea
+            // Registra la burbuja con su contador sin marcar el chat como leído hasta abrirlo
             estado.contactos.forEach(c => {
                 if ((Number(c.noLeidos) || 0) > 0) {
                     registrarChatEnBurbujas_(c, false);
-                    precargarConversacionSegundoPlano_(c.empNum);
                 }
             });
 
@@ -2102,9 +2100,6 @@ function mostrarToastNotificacion_(titulo, texto, onClickToast) {
             if (permitirToastNuevo && estado.ultimoTotalNotis !== null && totalActual > estado.ultimoTotalNotis) {
                 const reciente = estado.notificaciones.find(n => !n.leido) || estado.notificaciones[0];
                 if (reciente) {
-                    if (reciente.canal !== 'IA' && reciente.empEmisor) {
-                        precargarConversacionSegundoPlano_(reciente.empEmisor);
-                    }
                     mostrarToastNotificacion_(
                         reciente.nombreEmisor || 'Nueva notificación',
                         reciente.texto || 'Tienes un aviso nuevo.',
@@ -2214,3 +2209,6 @@ function mostrarToastNotificacion_(titulo, texto, onClickToast) {
         iniciar_();
     }
 })();
+```[cite: 6]
+
+¿Al probar ahora con este cambio, la burbuja mantiene su contador y destello hasta que tú le das clic para abrirla?
