@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * api.js - Cliente Frontend (Login y Puente SQL directo a backend / Resto a GAS)
+ * api.js - Cliente Frontend (Login, Puente SQL y Biométrico directo a backend / Resto a GAS)
  * ============================================================================
  */
 
@@ -15,6 +15,10 @@ const LOGIN_API_URL =
 const PUENTE_OPERACION_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.puenteOperacionUrl) ||
     "https://api.srinifapcirno.dpdns.org/api/puente-operacion";
+
+const BIOMETRICO_API_URL =
+    (window.SRIAmbiente && window.SRIAmbiente.biometricoUrl) ||
+    "https://api.srinifapcirno.dpdns.org/api/biometrico";
 
 const API_TIMEOUT_MS = 25000;
 
@@ -44,6 +48,20 @@ function obtenerUrlPuenteOperacionActual_() {
         return urlLogin.replace("/api/login", "/api/puente-operacion");
     }
     return PUENTE_OPERACION_API_URL;
+}
+
+/**
+ * Obtiene la URL activa del endpoint directo de biométrico (/api/biometrico)
+ */
+function obtenerUrlBiometricoActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.biometricoUrl) {
+        return window.SRIAmbiente.biometricoUrl;
+    }
+    const urlPuente = obtenerUrlPuenteOperacionActual_();
+    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+        return urlPuente.replace("/api/puente-operacion", "/api/biometrico");
+    }
+    return BIOMETRICO_API_URL;
 }
 
 /**
@@ -109,6 +127,57 @@ async function callPuenteOperacion(modo, { sqlTexto = null, ambiente = null, dat
             : "Error de conexión con el puente SQL.";
 
         console.error(`Error en callPuenteOperacion [${modo}]:`, error);
+        return {
+            success: false,
+            message: mensajeError,
+            error: error?.message || String(error)
+        };
+    } finally {
+        clearTimeout(timerId);
+    }
+}
+
+/**
+ * Llama al endpoint directo /api/biometrico (GUARDAR | VERIFICAR | LISTAR_PLANO)
+ */
+async function callBiometricoDirecto(payload = {}) {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+    try {
+        const urlBio = obtenerUrlBiometricoActual_();
+        const { headers, database } = obtenerContextoBackendDirecto_();
+        const datos = (payload && typeof payload === "object") ? payload : {};
+
+        const response = await fetch(urlBio, {
+            method: "POST",
+            mode: "cors",
+            signal: controller.signal,
+            headers,
+            body: JSON.stringify({
+                ...datos,
+                accion: String(datos.accion || "").trim().toUpperCase(),
+                ...(database && !datos.database ? { database } : {})
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status}`);
+        }
+
+        const rawText = await response.text();
+        try {
+            return JSON.parse(rawText);
+        } catch (_) {
+            throw new Error("La respuesta del servidor no es JSON válido.");
+        }
+    } catch (error) {
+        const esTimeout = error?.name === "AbortError";
+        const mensajeError = esTimeout
+            ? "Tiempo de espera agotado al conectar con el servidor."
+            : "Error de conexión con el módulo biométrico.";
+
+        console.error("Error en callBiometricoDirecto:", error);
         return {
             success: false,
             message: mensajeError,
@@ -228,6 +297,18 @@ const API = {
     },
     async ejecutarComandoPuente(sqlTexto, extra = {}) {
         return await callPuenteOperacion("COMANDO", { ...extra, sqlTexto });
+    },
+    async llamarBiometrico(payload = {}) {
+        return await callBiometricoDirecto(payload);
+    },
+    async guardarBiometrico(datos = {}) {
+        return await callBiometricoDirecto({ ...datos, accion: "GUARDAR" });
+    },
+    async verificarBiometrico(datos = {}) {
+        return await callBiometricoDirecto({ ...datos, accion: "VERIFICAR" });
+    },
+    async listarBiometricoPlano(datos = {}) {
+        return await callBiometricoDirecto({ ...datos, accion: "LISTAR_PLANO" });
     },
     async login(usuario, password) {
         const controller = new AbortController();
