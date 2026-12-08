@@ -8,6 +8,7 @@
     const PROTECCION_ESTADO_MS = 3500;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
+    const NOTI_AUDIO_SRC = './SRI_Notis.mp3';
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
     const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
     const STORAGE_RESUMEN_PREFIX = 'sri_resumen_chat_v1_';
@@ -105,6 +106,7 @@
     };
 
     let audioCtxSingleton_ = null;
+    let audioNotiElemento_ = null;
     let tituloBasePestana_ = '';
     let faviconOriginalHref_ = null;
     let faviconImgCache_ = null;
@@ -137,6 +139,12 @@
         if (ctx && ctx.state === 'suspended') {
             ctx.resume().catch(() => {});
         }
+        try {
+            if (!audioNotiElemento_ && NOTI_AUDIO_SRC) {
+                audioNotiElemento_ = new Audio(NOTI_AUDIO_SRC);
+                audioNotiElemento_.preload = 'auto';
+            }
+        } catch (e) { }
     }
 
     async function solicitarPermisoNotificacionEscritorio_() {
@@ -911,9 +919,6 @@
             </svg>
         `;
     }
-
-    const NOTI_AUDIO_SRC = './SRI_Notis.mp3';
-    let audioNotiElemento_ = null;
 
     async function reproducirSonidoSintetizadoFallback_() {
         try {
@@ -1861,10 +1866,11 @@
                 return await llamarAccion_('enviarMensajeChatSQL', payloadEnvio);
             } catch (err) {
                 const msgErr = String(err?.message || err || '');
+                console.warn('[SRI Chat] Fallo al enviar (intento ' + (intento + 1) + '):', msgErr);
                 if (esErrorRateLimit_(msgErr)) {
-                    activarEnfriamientoRateLimit_();
-                    if (intento < 1) {
-                        await new Promise(r => setTimeout(r, 1200));
+                    activarEnfriamientoRateLimit_(6000);
+                    if (intento < 2) {
+                        await new Promise(r => setTimeout(r, 1800 * (intento + 1)));
                         return await enviarConReintento_(payloadEnvio, intento + 1);
                     }
                 }
@@ -1904,22 +1910,27 @@
                     chatId: chatIdVivo || 0,
                     texto: txt
                 }, 0);
+
                 if (res && res.success) {
                     if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
                     cargarConversacionBurbuja_(contacto.empNum);
                 } else {
-                    if (res && esErrorRateLimit_(res.message)) activarEnfriamientoRateLimit_(4000);
+                    const detalleFallo = res?.message || 'El servidor no confirmó el envío.';
+                    console.error('[SRI Chat] Rechazo al enviar:', detalleFallo, res);
+                    if (esErrorRateLimit_(detalleFallo)) activarEnfriamientoRateLimit_(6000);
                     estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
                     guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
                     renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
-                    mostrarNotificacionEscritorio_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
+                    mostrarNotificacionEscritorio_('Aviso de envío', detalleFallo);
                 }
             } catch (e) {
+                const detalleErr = e?.message || 'Error de comunicación al enviar.';
+                console.error('[SRI Chat] Excepción al enviar:', detalleErr, e);
                 estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
                 guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
                 renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
-                mostrarNotificacionEscritorio_('Error', e?.message || 'Error de comunicación al enviar.');
-            }finally {
+                mostrarNotificacionEscritorio_('Error de envío', detalleErr);
+            } finally {
                 estado.enviandoBurbuja = false;
             }
         });
@@ -2689,45 +2700,3 @@
         iniciar_();
     }
 })();
-
-function emitirNotificacionApp_(opts = {}) {
-        const titulo = String(opts.titulo || 'Aviso').trim();
-        const textoBase = String(opts.texto || 'Tienes una actualización nueva.').trim();
-        const inicialesRef = String(opts.iniciales || titulo || 'SRI').trim();
-        const tagNoti = String(opts.tag || 'sri-app-noti').trim();
-        const onClickNoti = typeof opts.onClick === 'function' ? opts.onClick : null;
-        const reproducirAudio = opts.sonar !== false;
-
-        solicitarPermisosUsuario_();
-
-        if (reproducirAudio) {
-            reproducirSonidoNoti_();
-        }
-
-        try {
-            if ('Notification' in window && Notification.permission === 'granted') {
-                const cuerpoFinal = `${textoBase}\nSISTEMA REGIONAL INTERNO`;
-                const iconUrl = obtenerIconoNotiIniciales_(inicialesRef);
-                const opciones = {
-                    body: cuerpoFinal,
-                    tag: tagNoti,
-                    renotify: true
-                };
-                if (iconUrl) opciones.icon = iconUrl;
-
-                const n = new Notification(titulo, opciones);
-
-                n.onclick = () => {
-                    try {
-                        window.focus();
-                    } catch (e) { }
-                    n.close();
-                    if (onClickNoti) onClickNoti();
-                };
-
-                setTimeout(() => {
-                    try { n.close(); } catch (e) { }
-                }, 6000);
-            }
-        } catch (e) { }
-    }
