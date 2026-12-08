@@ -1886,18 +1886,18 @@
                     if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
                     cargarConversacionBurbuja_(contacto.empNum);
                 } else {
-                    if (res && esErrorRateLimit_(res.message)) activarEnfriamientoRateLimit_();
+                    if (res && esErrorRateLimit_(res.message)) activarEnfriamientoRateLimit_(4000);
                     estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
                     guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
                     renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
-                    mostrarToastNotificacion_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
+                    mostrarNotificacionEscritorio_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
                 }
             } catch (e) {
                 estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
                 guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
                 renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
-                mostrarToastNotificacion_('Error', e?.message || 'Error de comunicación al enviar.');
-            } finally {
+                mostrarNotificacionEscritorio_('Error', e?.message || 'Error de comunicación al enviar.');
+            }finally {
                 estado.enviandoBurbuja = false;
             }
         });
