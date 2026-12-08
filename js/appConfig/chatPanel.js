@@ -2,8 +2,9 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 10000;
-    const POLL_BURBUJA_ABIERTA_MS = 3500;
+    const POLL_INTERVAL_MS = 18000;
+    const POLL_BURBUJA_ABIERTA_MS = 6000;
+    const COOLDOWN_RATE_LIMIT_MS = 12000;
     const PROTECCION_ESTADO_MS = 3500;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
@@ -67,6 +68,7 @@
         miDetalle: '',
         detalleEditando: false,
         ultimoCambioLocalTs: 0,
+        bloqueadoHastaTs: 0,
         estadoPendienteCola: null,
         contactos: [],
         conectados: [],
@@ -107,6 +109,18 @@
     let faviconImgCache_ = null;
     let ultimoConteoPestana_ = -1;
     const cacheIconosIniciales_ = {};
+
+    function esErrorRateLimit_(err) {
+        const msg = String(err?.message || err || '');
+        return /demasiadas peticiones|rate limit|too many requests|429/i.test(msg);
+    }
+
+    function activarEnfriamientoRateLimit_(ms = COOLDOWN_RATE_LIMIT_MS) {
+        const objetivo = Date.now() + ms;
+        if (objetivo > (estado.bloqueadoHastaTs || 0)) {
+            estado.bloqueadoHastaTs = objetivo;
+        }
+    }
 
     function obtenerAudioContext_() {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -554,6 +568,7 @@
     }
 
     function marcarLecturaEnServidor_(empId, chatId) {
+        if (Date.now() < (estado.bloqueadoHastaTs || 0)) return;
         const idStr = String(empId || '').trim();
         const chatNum = parseInt(chatId || obtenerChatIdVivo_('HUMANO', idStr) || 0, 10) || 0;
         if (!idStr && chatNum <= 0) return;
@@ -562,12 +577,15 @@
             canal: 'HUMANO',
             empDestino: idStr,
             chatId: chatNum
-        }).catch(() => {});
+        }).catch((err) => {
+            if (esErrorRateLimit_(err)) activarEnfriamientoRateLimit_();
+        });
     }
 
     function cargarConversacionBurbuja_(empId) {
         const idStr = String(empId || '').trim();
         if (!idStr || estado.precargandoEmp.has(idStr)) return;
+        if (Date.now() < (estado.bloqueadoHastaTs || 0)) return;
         estado.precargandoEmp.add(idStr);
 
         const chatIdActual = obtenerChatIdVivo_('HUMANO', idStr) || 0;
@@ -612,8 +630,12 @@
                         }
                     }
                 }
+            } else if (res && esErrorRateLimit_(res.message)) {
+                activarEnfriamientoRateLimit_();
             }
-        }).catch(function () { }).finally(function () {
+        }).catch(function (err) {
+            if (esErrorRateLimit_(err)) activarEnfriamientoRateLimit_();
+        }).finally(function () {
             estado.precargandoEmp.delete(idStr);
         });
     }
@@ -1210,6 +1232,7 @@
 
     async function refrescarManualCentro_() {
         establecerEstadoBotonActualizar_('cargando');
+        estado.bloqueadoHastaTs = 0;
         estado.firmaCentroPrevio = '';
         await sincronizarTodo_(false);
         establecerEstadoBotonActualizar_('listo');
@@ -1335,19 +1358,23 @@
                 await sincronizarTodo_(false);
             } else {
                 const msg = res?.message || 'Sin respuesta válida al cambiar estado.';
+                if (esErrorRateLimit_(msg)) activarEnfriamientoRateLimit_();
                 estado.detalleEditando = true;
                 mostrarIndicadorEstado_(msg, 'error');
                 mostrarToastNotificacion_('Error de estado', msg);
             }
         } catch (e) {
             const msgErr = e?.message || 'Error de conexión al guardar estado.';
-            if (/demasiadas peticiones/i.test(msgErr) && !reintento) {
-                mostrarIndicadorEstado_('SQL ocupado, reintentando...', 'warn');
-                estado.cambiandoEstado = false;
-                setTimeout(() => {
-                    guardarEstadoDia_(estNorm, detNorm, true);
-                }, 1200);
-                return;
+            if (esErrorRateLimit_(msgErr)) {
+                activarEnfriamientoRateLimit_();
+                if (!reintento) {
+                    mostrarIndicadorEstado_('SQL ocupado, reintentando...', 'warn');
+                    estado.cambiandoEstado = false;
+                    setTimeout(() => {
+                        guardarEstadoDia_(estNorm, detNorm, true);
+                    }, 1500);
+                    return;
+                }
             }
             estado.detalleEditando = true;
             mostrarIndicadorEstado_(msgErr, 'error');
@@ -1801,9 +1828,12 @@
                 return await llamarAccion_('enviarMensajeChatSQL', payloadEnvio);
             } catch (err) {
                 const msgErr = String(err?.message || err || '');
-                if (intento < 1 && /demasiadas peticiones|rate|429/i.test(msgErr)) {
-                    await new Promise(r => setTimeout(r, 1200));
-                    return await enviarConReintento_(payloadEnvio, intento + 1);
+                if (esErrorRateLimit_(msgErr)) {
+                    activarEnfriamientoRateLimit_();
+                    if (intento < 1) {
+                        await new Promise(r => setTimeout(r, 1500));
+                        return await enviarConReintento_(payloadEnvio, intento + 1);
+                    }
                 }
                 throw err;
             }
@@ -1845,6 +1875,7 @@
                     if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
                     cargarConversacionBurbuja_(contacto.empNum);
                 } else {
+                    if (res && esErrorRateLimit_(res.message)) activarEnfriamientoRateLimit_();
                     estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
                     guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
                     renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
@@ -2370,13 +2401,17 @@
 
     async function sincronizarTodo_(permitirToastNuevo = true) {
         if (estado.cargando) return;
+        if (Date.now() < (estado.bloqueadoHastaTs || 0)) return;
         const payload = obtenerPayloadSesion_();
         if (!payload.usuario) return;
 
         estado.cargando = true;
         try {
             const res = await llamarAccion_('obtenerResumenChatYNotisSQL', {});
-            if (!res || !res.success) return;
+            if (!res || !res.success) {
+                if (res && esErrorRateLimit_(res.message)) activarEnfriamientoRateLimit_();
+                return;
+            }
 
             const proteccionCambioReciente = (Date.now() - (estado.ultimoCambioLocalTs || 0)) < PROTECCION_ESTADO_MS;
             const inputDetalleActivo = document.activeElement && document.activeElement.id === 'input-detalle-ocupado';
@@ -2510,7 +2545,7 @@
                 }
             }
         } catch (e) {
-            // Silencioso en polling para no interrumpir la vista
+            if (esErrorRateLimit_(e)) activarEnfriamientoRateLimit_();
         } finally {
             estado.cargando = false;
         }
