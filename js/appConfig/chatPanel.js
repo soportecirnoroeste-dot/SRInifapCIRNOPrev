@@ -2,8 +2,8 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 2500;
-    const POLL_BURBUJA_ABIERTA_MS = 1800;
+    const POLL_INTERVAL_MS = 1800;
+    const POLL_BURBUJA_ABIERTA_MS = 1200;
     const COOLDOWN_RATE_LIMIT_MS = 2500;
     const PROTECCION_ESTADO_MS = 3000;
     const CACHE_RESUMEN_TTL_MS = 120000;
@@ -1801,9 +1801,11 @@
 
             estado.enviandoBurbuja = true;
 
-            const chatIdVivo = obtenerChatIdVivo_('HUMANO', contacto.empNum);
+            const empDestinoId = String(contacto.empNum).trim();
+            const chatIdVivo = obtenerChatIdVivo_('HUMANO', empDestinoId);
+            const idTemporal = 'tmp_' + Date.now();
             const msgOptimista = {
-                id: 'tmp_' + Date.now(),
+                id: idTemporal,
                 chatId: chatIdVivo || null,
                 canal: 'HUMANO',
                 rol: 'USER',
@@ -1813,33 +1815,43 @@
             };
 
             estado.mensajesBurbuja = [...(estado.mensajesBurbuja || []), msgOptimista];
-            guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
-            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, '');
-
-            const idTemporal = msgOptimista.id;
+            guardarHistorialCache_(empDestinoId, estado.mensajesBurbuja);
+            renderizarPopoverBurbuja_(resolverContactoValido_(empDestinoId) || contacto, true, '');
 
             try {
                 const res = await enviarConReintento_({
                     canal: 'HUMANO',
-                    empDestino: contacto.empNum,
+                    empDestino: empDestinoId,
                     chatId: chatIdVivo || 0,
                     texto: txt
                 }, 0);
 
                 if (res && res.success) {
-                    if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
-                    estado.precargandoEmp.delete(String(contacto.empNum).trim());
-                    cargarConversacionBurbuja_(contacto.empNum);
+                    if (res.chatId) guardarChatIdVivo_('HUMANO', empDestinoId, res.chatId);
+                    estado.precargandoEmp.delete(empDestinoId);
+                    cargarConversacionBurbuja_(empDestinoId);
+                    setTimeout(() => {
+                        if (String(estado.burbujaActivaEmp) === empDestinoId) {
+                            estado.precargandoEmp.delete(empDestinoId);
+                            cargarConversacionBurbuja_(empDestinoId);
+                        }
+                    }, 1200);
                 } else {
                     if (res && esErrorRateLimit_(res.message)) activarEnfriamientoRateLimit_(2500);
                     estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
-                    guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
-                    renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
+                    guardarHistorialCache_(empDestinoId, estado.mensajesBurbuja);
+                    renderizarPopoverBurbuja_(resolverContactoValido_(empDestinoId) || contacto, true, txt);
                 }
             } catch (e) {
+                setTimeout(() => {
+                    if (String(estado.burbujaActivaEmp) === empDestinoId) {
+                        estado.precargandoEmp.delete(empDestinoId);
+                        cargarConversacionBurbuja_(empDestinoId);
+                    }
+                }, 1500);
                 estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
-                guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
-                renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
+                guardarHistorialCache_(empDestinoId, estado.mensajesBurbuja);
+                renderizarPopoverBurbuja_(resolverContactoValido_(empDestinoId) || contacto, true, txt);
             } finally {
                 estado.enviandoBurbuja = false;
             }
@@ -2352,7 +2364,7 @@
     }
 
     async function sincronizarTodo_(permitirToastNuevo = true) {
-        if (estado.cargando && (Date.now() - (estado.cargandoDesdeTs || 0)) < 12000) return;
+        if (estado.cargando && (Date.now() - (estado.cargandoDesdeTs || 0)) < 10000) return;
         if (Date.now() < (estado.bloqueadoHastaTs || 0)) return;
         const payload = obtenerPayloadSesion_();
         if (!payload.usuario) return;
