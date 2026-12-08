@@ -2689,3 +2689,45 @@
         iniciar_();
     }
 })();
+
+function emitirNotificacionApp_(opts = {}) {
+        const titulo = String(opts.titulo || 'Aviso').trim();
+        const textoBase = String(opts.texto || 'Tienes una actualización nueva.').trim();
+        const inicialesRef = String(opts.iniciales || titulo || 'SRI').trim();
+        const tagNoti = String(opts.tag || 'sri-app-noti').trim();
+        const onClickNoti = typeof opts.onClick === 'function' ? opts.onClick : null;
+        const reproducirAudio = opts.sonar !== false;
+
+        solicitarPermisosUsuario_();
+
+        if (reproducirAudio) {
+            reproducirSonidoNoti_();
+        }
+
+        try {
+            if ('Notification' in window && Notification.permission === 'granted') {
+                const cuerpoFinal = `${textoBase}\nSISTEMA REGIONAL INTERNO`;
+                const iconUrl = obtenerIconoNotiIniciales_(inicialesRef);
+                const opciones = {
+                    body: cuerpoFinal,
+                    tag: tagNoti,
+                    renotify: true
+                };
+                if (iconUrl) opciones.icon = iconUrl;
+
+                const n = new Notification(titulo, opciones);
+
+                n.onclick = () => {
+                    try {
+                        window.focus();
+                    } catch (e) { }
+                    n.close();
+                    if (onClickNoti) onClickNoti();
+                };
+
+                setTimeout(() => {
+                    try { n.close(); } catch (e) { }
+                }, 6000);
+            }
+        } catch (e) { }
+    }
