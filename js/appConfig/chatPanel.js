@@ -2340,6 +2340,3 @@
         iniciar_();
     }
 })();
-```[cite: 6]
-
-Pruébalo así con la burbuja abierta y dime qué tal se siente el ritmo (y si ves algún *rate limit* en el puente, lo subimos un poquito a `2500` ms).
