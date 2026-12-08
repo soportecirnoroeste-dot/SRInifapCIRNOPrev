@@ -10,7 +10,7 @@ const APPS_SCRIPT_URL =
 
 const LOGIN_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.loginUrl) ||
-    "https://mighty-gainesville-bobby-nationally.trycloudflare.com/api/login";
+    "https://api.srinifapcirno.dpdns.org/api/login";
 
 const API_TIMEOUT_MS = 25000;
 
