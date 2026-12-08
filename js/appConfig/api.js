@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * api.js - Cliente Frontend (Login directo a backend / Resto a Apps Script)
+ * api.js - Cliente Frontend (Login y Puente SQL directo a backend / Resto a GAS)
  * ============================================================================
  */
 
@@ -11,6 +11,10 @@ const APPS_SCRIPT_URL =
 const LOGIN_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.loginUrl) ||
     "https://api.srinifapcirno.dpdns.org/api/login";
+
+const PUENTE_OPERACION_API_URL =
+    (window.SRIAmbiente && window.SRIAmbiente.puenteOperacionUrl) ||
+    "https://api.srinifapcirno.dpdns.org/api/puente-operacion";
 
 const API_TIMEOUT_MS = 25000;
 
@@ -26,6 +30,93 @@ function obtenerUrlAppsScriptActual_() {
  */
 function obtenerUrlLoginActual_() {
     return (window.SRIAmbiente && window.SRIAmbiente.loginUrl) || LOGIN_API_URL;
+}
+
+/**
+ * Obtiene la URL activa del endpoint directo de puente SQL (/api/puente-operacion)
+ */
+function obtenerUrlPuenteOperacionActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.puenteOperacionUrl) {
+        return window.SRIAmbiente.puenteOperacionUrl;
+    }
+    const urlLogin = obtenerUrlLoginActual_();
+    if (urlLogin && urlLogin.includes("/api/login")) {
+        return urlLogin.replace("/api/login", "/api/puente-operacion");
+    }
+    return PUENTE_OPERACION_API_URL;
+}
+
+/**
+ * Construye headers y base de datos para peticiones directas al backend local
+ */
+function obtenerContextoBackendDirecto_() {
+    const headers = {
+        "Content-Type": "application/json"
+    };
+
+    const token = window.SRIAmbiente && window.SRIAmbiente.apiToken;
+    if (token) {
+        headers["x-api-token"] = token;
+    }
+
+    const database = window.SRIAmbiente && window.SRIAmbiente.database;
+    const ambiente = (window.SRIAmbiente && window.SRIAmbiente.nombre) || "PREV";
+
+    return { headers, database, ambiente };
+}
+
+/**
+ * Llama al endpoint directo /api/puente-operacion (OBTENER | CONSULTA | COMANDO)
+ */
+async function callPuenteOperacion(modo, { sqlTexto = null, ambiente = null, database = null } = {}) {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+    try {
+        const urlPuente = obtenerUrlPuenteOperacionActual_();
+        const ctx = obtenerContextoBackendDirecto_();
+        const modoLimpio = String(modo || "").trim().toUpperCase();
+        const dbElegida = database || ctx.database;
+        const ambElegido = ambiente || ctx.ambiente;
+
+        const response = await fetch(urlPuente, {
+            method: "POST",
+            mode: "cors",
+            signal: controller.signal,
+            headers: ctx.headers,
+            body: JSON.stringify({
+                modo: modoLimpio,
+                sqlTexto,
+                ambiente: ambElegido,
+                ...(dbElegida ? { database: dbElegida } : {})
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status}`);
+        }
+
+        const rawText = await response.text();
+        try {
+            return JSON.parse(rawText);
+        } catch (_) {
+            throw new Error("La respuesta del servidor no es JSON válido.");
+        }
+    } catch (error) {
+        const esTimeout = error?.name === "AbortError";
+        const mensajeError = esTimeout
+            ? "Tiempo de espera agotado al conectar con el servidor."
+            : "Error de conexión con el puente SQL.";
+
+        console.error(`Error en callPuenteOperacion [${modo}]:`, error);
+        return {
+            success: false,
+            message: mensajeError,
+            error: error?.message || String(error)
+        };
+    } finally {
+        clearTimeout(timerId);
+    }
 }
 
 /**
@@ -129,22 +220,22 @@ const API = {
     async getSistemaDatos(extra = {}) {
         return await callAppsScript("getSistemaDatos", extra);
     },
+    async obtenerEntornoPuente(extra = {}) {
+        return await callPuenteOperacion("OBTENER", extra);
+    },
+    async ejecutarConsultaPuente(sqlTexto, extra = {}) {
+        return await callPuenteOperacion("CONSULTA", { ...extra, sqlTexto });
+    },
+    async ejecutarComandoPuente(sqlTexto, extra = {}) {
+        return await callPuenteOperacion("COMANDO", { ...extra, sqlTexto });
+    },
     async login(usuario, password) {
         const controller = new AbortController();
         const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
 
         try {
             const urlLogin = obtenerUrlLoginActual_();
-            const headers = {
-                "Content-Type": "application/json"
-            };
-
-            const token = window.SRIAmbiente && window.SRIAmbiente.apiToken;
-            if (token) {
-                headers["x-api-token"] = token;
-            }
-
-            const database = window.SRIAmbiente && window.SRIAmbiente.database;
+            const { headers, database } = obtenerContextoBackendDirecto_();
 
             const response = await fetch(urlLogin, {
                 method: "POST",
