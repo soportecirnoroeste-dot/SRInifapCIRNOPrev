@@ -10,7 +10,7 @@ const APPS_SCRIPT_URL =
 
 const LOGIN_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.loginUrl) ||
-    "https://TU-TUNEL.trycloudflare.com/api/login";
+    "https://TU-SUBDOMINIO.trycloudflare.com/api/login";
 
 const API_TIMEOUT_MS = 25000;
 
