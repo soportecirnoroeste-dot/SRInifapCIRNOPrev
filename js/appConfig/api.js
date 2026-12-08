@@ -3,7 +3,6 @@
  * api.js - Cliente Frontend (Login, Puente SQL y Biométrico directo a backend / Resto a GAS)
  * ============================================================================
  */
-
 const APPS_SCRIPT_URL =
     (window.SRIAmbiente && window.SRIAmbiente.appsScriptUrl) ||
     "https://script.google.com/macros/s/AKfycbxCHnQUUDwzdyxkzY9ZzpzGtdWlfTkfBBS0ht6UdHD-ptwiRM1cP6Ilr_ZpHbDg_RhNTw/exec";
@@ -19,6 +18,10 @@ const PUENTE_OPERACION_API_URL =
 const BIOMETRICO_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.biometricoUrl) ||
     "https://api.srinifapcirno.dpdns.org/api/biometrico";
+
+const CAMPOS_CENTROS_API_URL =
+    (window.SRIAmbiente && window.SRIAmbiente.camposCentrosUrl) ||
+    "https://api.srinifapcirno.dpdns.org/api/campos-centros";
 
 const API_TIMEOUT_MS = 25000;
 
@@ -351,6 +354,43 @@ const API = {
                 success: false,
                 message: mensajeError,
                 error: error?.message || String(error)
+            };
+        } finally {
+            clearTimeout(timerId);
+        }
+    },
+    async obtenerCamposPorRegional(datos = {}) {
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+        try {
+            const urlCampos = obtenerUrlPuenteOperacionActual_().replace("/api/puente-operacion", "/api/campos-centros");
+            const { headers, database } = obtenerContextoBackendDirecto_();
+            const payload = (datos && typeof datos === "object") ? datos : {};
+
+            const response = await fetch(urlCampos, {
+                method: "POST",
+                mode: "cors",
+                signal: controller.signal,
+                headers,
+                body: JSON.stringify({
+                    ...payload,
+                    ...(database && !payload.database ? { database } : {})
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Error HTTP: ${response.status}`);
+            }
+            return await response.json();
+        } catch (error) {
+            console.error("Error en API.obtenerCamposPorRegional:", error);
+            return {
+                success: false,
+                message: error?.name === "AbortError"
+                    ? "Tiempo de espera agotado al conectar con el servidor."
+                    : "Error de conexión al obtener centros.",
+                data: []
             };
         } finally {
             clearTimeout(timerId);
