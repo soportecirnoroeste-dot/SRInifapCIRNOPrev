@@ -2,9 +2,9 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 2000;
-    const POLL_BURBUJA_ABIERTA_MS = 1200;
-    const COOLDOWN_RATE_LIMIT_MS = 1200;
+    const POLL_INTERVAL_MS = 2500;
+    const POLL_BURBUJA_ABIERTA_MS = 1800;
+    const COOLDOWN_RATE_LIMIT_MS = 2500;
     const PROTECCION_ESTADO_MS = 3000;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
@@ -163,6 +163,14 @@
     function solicitarPermisosUsuario_() {
         desbloquearAudioEnInteraccion_();
         solicitarPermisoNotificacionEscritorio_();
+    }
+
+    function obtenerIniciales_(nombre, empNum) {
+        const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
+        if (!limpio) return String(empNum || 'CH').slice(0, 2).toUpperCase();
+        const partes = limpio.split(' ').filter(Boolean);
+        if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+        return (partes[0][0] + partes[1][0]).toUpperCase();
     }
 
     function obtenerIconoNotiIniciales_(titulo) {
@@ -1870,9 +1878,9 @@
                 const msgErr = String(err?.message || err || '');
                 console.warn('[SRI Chat] Fallo al enviar (intento ' + (intento + 1) + '):', msgErr);
                 if (esErrorRateLimit_(msgErr)) {
-                    activarEnfriamientoRateLimit_(2500);
+                    activarEnfriamientoRateLimit_(3500);
                     if (intento < 2) {
-                        await new Promise(r => setTimeout(r, 900 * (intento + 1)));
+                        await new Promise(r => setTimeout(r, 1200 * (intento + 1)));
                         return await enviarConReintento_(payloadEnvio, intento + 1);
                     }
                 }
@@ -1920,7 +1928,7 @@
                 } else {
                     const detalleFallo = res?.message || 'El servidor no confirmó el envío.';
                     console.error('[SRI Chat] Rechazo al enviar:', detalleFallo, res);
-                    if (esErrorRateLimit_(detalleFallo)) activarEnfriamientoRateLimit_(2500);
+                    if (esErrorRateLimit_(detalleFallo)) activarEnfriamientoRateLimit_(3500);
                     estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
                     guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
                     renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
