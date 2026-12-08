@@ -123,6 +123,41 @@
         }
     }
 
+    function solicitarPermisoNotificacionEscritorio_() {
+        try {
+            if (!('Notification' in window)) return;
+            if (Notification.permission === 'default') {
+                Notification.requestPermission().catch(() => {});
+            }
+        } catch (e) { }
+    }
+
+    function mostrarNotificacionEscritorio_(titulo, texto, onClickNoti) {
+        try {
+            if (!('Notification' in window)) return;
+            if (Notification.permission !== 'granted') return;
+
+            const n = new Notification(String(titulo || 'Nuevo mensaje'), {
+                body: String(texto || 'Tienes un mensaje nuevo.'),
+                icon: SECRETARIA_IMG_SRC,
+                tag: 'sri-chat-noti',
+                renotify: true
+            });
+
+            n.onclick = () => {
+                try {
+                    window.focus();
+                } catch (e) { }
+                n.close();
+                if (typeof onClickNoti === 'function') onClickNoti();
+            };
+
+            setTimeout(() => {
+                try { n.close(); } catch (e) { }
+            }, 6000);
+        } catch (e) { }
+    }
+
     function inicializarIndicadorPestana_() {
         if (!tituloBasePestana_) {
             tituloBasePestana_ = String(document.title || 'Sistema INIFAP').replace(/^\(\d+\+?\)\s*/, '').trim() || 'Sistema INIFAP';
@@ -186,7 +221,6 @@
                 ctx.fill();
             }
 
-            // Círculo indicador estilo WhatsApp con el total (chats + solicitudes + pendientes)
             const radio = totalPestana > 9 ? 21 : 18;
             const cx = size - radio - 1;
             const cy = radio + 1;
@@ -813,38 +847,8 @@
     }
 
     function mostrarToastNotificacion_(titulo, texto, onClickToast) {
-        let stack = document.getElementById('sri-toast-stack');
-        if (!stack) {
-            stack = document.createElement('div');
-            stack.id = 'sri-toast-stack';
-            stack.className = 'fixed bottom-4 right-24 z-[140] flex flex-col-reverse gap-2 max-w-xs w-full pointer-events-none';
-            document.body.appendChild(stack);
-        }
-
         reproducirSonidoNoti_();
-
-        const toast = document.createElement('div');
-        toast.className = 'pointer-events-auto bg-white border-r-4 border-[#249444] rounded-xl shadow-xl p-3 border border-stone-200 flex items-start gap-2.5 cursor-pointer transition-all hover:bg-emerald-50/40';
-        toast.innerHTML = `
-            <div class="w-9 h-10 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
-                ${iconoSemillaFlotante_(32, false)}
-            </div>
-            <div class="min-w-0 flex-1">
-                <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo)}</p>
-                <p class="text-xs text-stone-700 line-clamp-2 mt-0.5 normal-case">${escapHtml_(texto)}</p>
-            </div>
-        `;
-
-        toast.addEventListener('click', () => {
-            toast.remove();
-            if (typeof onClickToast === 'function') onClickToast();
-        });
-
-        stack.appendChild(toast);
-
-        setTimeout(() => {
-            if (toast.parentNode) toast.remove();
-        }, 5000);
+        mostrarNotificacionEscritorio_(titulo, texto, onClickToast);
     }
 
     function mostrarModalNotificaciones_() {
@@ -2417,6 +2421,8 @@
 
         document.addEventListener('pointerdown', desbloquearAudioEnInteraccion_, { passive: true });
         document.addEventListener('keydown', desbloquearAudioEnInteraccion_, { passive: true });
+        document.addEventListener('pointerdown', solicitarPermisoNotificacionEscritorio_, { once: true, passive: true });
+        document.addEventListener('keydown', solicitarPermisoNotificacionEscritorio_, { once: true, passive: true });
 
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
@@ -2442,6 +2448,7 @@
         abrirNotificaciones: mostrarModalNotificaciones_,
         registrarAvisoNorman: registrarAvisoNorman_,
         probarSonidoNoti: reproducirSonidoNoti_,
+        solicitarPermisoEscritorio: solicitarPermisoNotificacionEscritorio_,
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
         abrirBurbuja: abrirBurbujaChat_,
@@ -2459,3 +2466,6 @@
         iniciar_();
     }
 })();
+```[cite: 4, 5, 6]
+
+Recarga con `Ctrl + F5`, haz un clic en la página para aceptar el permiso de notificaciones si el navegador te lo pide y pruébalo con un mensaje nuevo.
