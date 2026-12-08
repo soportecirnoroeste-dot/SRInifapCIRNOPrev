@@ -11,6 +11,7 @@
     const STORAGE_RESUMEN_PREFIX = 'sri_resumen_chat_v1_';
     const STORAGE_HIST_PREFIX = 'sri_hist_chat_v1_';
     const STORAGE_CHAT_IDS_PREFIX = 'sri_chat_ids_v1_';
+    const STORAGE_AVISOS_NORMAN_PREFIX = 'sri_avisos_norman_v1_';
     const FLAG_PRESENCIA_DIRTY = 'sri_presencia_dirty_v1';
 
     const ESTADOS_DIA = {
@@ -69,7 +70,7 @@
         contactos: [],
         conectados: [],
         noConectados: [],
-        notificaciones: [],
+        avisosNorman: [],
         pendientes: [],
         mensajesIA: [],
         chatIdIA: null,
@@ -81,7 +82,7 @@
         mensajesBurbuja: [],
         contactoSeleccionado: null,
         mensajesChat: [],
-        ultimoTotalNotis: null,
+        ultimoTotalChatNoLeidos: null,
         idsActivosPrevios: null,
         firmaCentroPrevio: '',
         ultimoEmpIngresoRegistrado: '',
@@ -125,7 +126,10 @@
             empNum: String(item.empNum ?? item.EMP_NUM ?? item.emp_num ?? '').trim(),
             chatId: item.chatId || null,
             estadoDia: estNorm,
-            detalleEstado: detLimpio
+            detalleEstado: detLimpio,
+            ultimoMensaje: String(item.ultimoMensaje || '').trim(),
+            ultimaFecha: String(item.ultimaFecha || '').trim(),
+            ultimoMio: Boolean(item.ultimoMio)
         };
     }
 
@@ -147,6 +151,57 @@
     function obtenerPayloadSesion_() {
         const empLimpio = obtenerIdUsuarioActual_();
         return empLimpio ? { empAutor: empLimpio, noEmpleadoSesion: empLimpio, usuario: empLimpio } : {};
+    }
+
+    function claveAvisosNorman_() {
+        const mio = obtenerIdUsuarioActual_() || 'general';
+        return STORAGE_AVISOS_NORMAN_PREFIX + mio;
+    }
+
+    function cargarAvisosNorman_() {
+        try {
+            const raw = localStorage.getItem(claveAvisosNorman_());
+            const arr = raw ? JSON.parse(raw) : [];
+            estado.avisosNorman = Array.isArray(arr) ? arr : [];
+        } catch (e) {
+            estado.avisosNorman = [];
+        }
+        recalcularContadorCampanita_();
+    }
+
+    function guardarAvisosNorman_() {
+        try {
+            localStorage.setItem(claveAvisosNorman_(), JSON.stringify((estado.avisosNorman || []).slice(0, 30)));
+        } catch (e) { }
+    }
+
+    function recalcularContadorCampanita_() {
+        const noLeidosNorman = (estado.avisosNorman || []).filter(a => !a.leido).length;
+        estado.contadores.notificaciones = noLeidosNorman;
+    }
+
+    function registrarAvisoNorman_(titulo, texto, accion = 'pendientes') {
+        const limpioTexto = String(texto || '').trim();
+        if (!limpioTexto) return;
+        const nuevo = {
+            id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
+            titulo: String(titulo || 'Norman').trim(),
+            texto: limpioTexto,
+            accion: accion,
+            fecha: new Date().toISOString(),
+            leido: false
+        };
+        estado.avisosNorman = [nuevo, ...(estado.avisosNorman || [])].slice(0, 30);
+        guardarAvisosNorman_();
+        recalcularContadorCampanita_();
+        actualizarBadges_();
+    }
+
+    function marcarAvisosNormanLeidos_() {
+        estado.avisosNorman = (estado.avisosNorman || []).map(a => ({ ...a, leido: true }));
+        guardarAvisosNorman_();
+        recalcularContadorCampanita_();
+        actualizarBadges_();
     }
 
     function cargarChatIdsStorage_() {
@@ -211,8 +266,11 @@
                 contactos: res.contactos || [],
                 conectados: res.conectados || [],
                 noConectados: res.noConectados || [],
-                notificaciones: res.notificaciones || [],
-                contadores: res.contadores || { chat: 0, asistente: 0, notificaciones: 0 }
+                contadores: {
+                    chat: res.contadores?.chat || 0,
+                    asistente: res.contadores?.asistente || 0,
+                    notificaciones: estado.contadores.notificaciones || 0
+                }
             }));
         } catch (e) { }
     }
@@ -231,8 +289,9 @@
             estado.contactos = Array.isArray(cache.contactos) ? cache.contactos.map(normalizarContacto_) : [];
             estado.conectados = Array.isArray(cache.conectados) ? cache.conectados.map(normalizarContacto_) : [];
             estado.noConectados = Array.isArray(cache.noConectados) ? cache.noConectados.map(normalizarContacto_) : [];
-            estado.notificaciones = Array.isArray(cache.notificaciones) ? cache.notificaciones : [];
-            estado.contadores = cache.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
+            estado.contadores.chat = cache.contadores?.chat || 0;
+            estado.contadores.asistente = cache.contadores?.asistente || 0;
+            recalcularContadorCampanita_();
             estado.idsActivosPrevios = estado.conectados.map(c => String(c.empNum)).sort().join(',');
 
             estado.contactos.forEach(c => {
@@ -268,6 +327,33 @@
                 mensajes: mensajes.slice(-80)
             }));
         } catch (e) { }
+    }
+
+    function anexarUltimoMensajeRecibidoSiFalta_(empId, mensajesBase, contacto) {
+        const lista = Array.isArray(mensajesBase) ? [...mensajesBase] : [];
+        const info = contacto || resolverContactoValido_(empId);
+        if (!info || !info.ultimoMensaje || info.ultimoMio) return lista;
+
+        const textoUlt = String(info.ultimoMensaje).trim();
+        const ultimoElem = lista.length > 0 ? lista[lista.length - 1] : null;
+        const yaEstaAlFinal = Boolean(
+            ultimoElem &&
+            !ultimoElem.esMio &&
+            String(ultimoElem.texto || '').trim() === textoUlt
+        );
+
+        if (!yaEstaAlFinal) {
+            lista.push({
+                id: 'sync_ult_' + String(empId) + '_' + String(info.ultimaFecha || textoUlt.length),
+                chatId: info.chatId || obtenerChatIdVivo_('HUMANO', empId) || null,
+                canal: 'HUMANO',
+                rol: 'USER',
+                texto: textoUlt,
+                fecha: info.ultimaFecha || new Date().toISOString(),
+                esMio: false
+            });
+        }
+        return lista;
     }
 
     function cargarConversacionBurbuja_(empId) {
@@ -636,31 +722,30 @@
             });
         }
 
-        const listaHtml = (estado.notificaciones && estado.notificaciones.length > 0)
-            ? estado.notificaciones.map(n => {
-                const esIA = n.canal === 'IA';
-                const clase = n.leido
+        const listaHtml = (estado.avisosNorman && estado.avisosNorman.length > 0)
+            ? estado.avisosNorman.map(a => {
+                const clase = a.leido
                     ? 'bg-white border-stone-200/70 opacity-75'
                     : 'bg-emerald-50/50 border-[#249444]/40';
                 return `
-                    <button type="button" data-modal-noti-canal="${escapHtml_(n.canal)}" data-modal-noti-emisor="${escapHtml_(n.empEmisor)}"
+                    <button type="button" data-aviso-norman-accion="${escapHtml_(a.accion || 'pendientes')}"
                         class="w-full text-left p-3 rounded-xl border transition-all hover:border-[#249444] cursor-pointer ${clase}">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(n.nombreEmisor || (esIA ? 'Norman' : 'Mensaje interno'))}</span>
-                            <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(formatearHoraCorta_(n.fecha))}</span>
+                            <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(a.titulo || 'Norman')}</span>
+                            <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(formatearHoraCorta_(a.fecha))}</span>
                         </div>
-                        <p class="text-xs text-stone-700 mt-1 line-clamp-2 normal-case">${escapHtml_(n.texto)}</p>
+                        <p class="text-xs text-stone-700 mt-1 line-clamp-2 normal-case">${escapHtml_(a.texto)}</p>
                     </button>
                 `;
             }).join('')
-            : `<div class="py-8 text-center text-xs text-stone-400">Sin notificaciones recientes.</div>`;
+            : `<div class="py-8 text-center text-xs text-stone-400">Sin recordatorios de Norman ni procesos pendientes.</div>`;
 
         modal.innerHTML = `
             <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-stone-200 overflow-hidden">
                 <div class="px-5 py-3.5 border-b border-stone-100 flex items-center justify-between">
-                    <h4 class="text-xs font-black uppercase tracking-wider text-[#249444]">Notificaciones</h4>
+                    <h4 class="text-xs font-black uppercase tracking-wider text-[#249444]">Recordatorios y Procesos • Norman</h4>
                     <div class="flex items-center gap-3">
-                        <button type="button" id="btn-modal-marcar-leidas" class="text-[11px] font-bold text-[#249444] hover:underline cursor-pointer">Marcar leídas</button>
+                        <button type="button" id="btn-modal-marcar-leidas" class="text-[11px] font-bold text-[#249444] hover:underline cursor-pointer">Marcar leídos</button>
                         <button type="button" id="btn-cerrar-modal-notis" class="text-stone-400 hover:text-stone-700 text-lg font-bold leading-none cursor-pointer">&times;</button>
                     </div>
                 </div>
@@ -676,29 +761,20 @@
             modal.classList.add('hidden');
         });
 
-        document.getElementById('btn-modal-marcar-leidas')?.addEventListener('click', async () => {
-            try {
-                await llamarAccion_('marcarChatLeidoSQL', {});
-                await sincronizarTodo_(false);
-                mostrarModalNotificaciones_();
-            } catch (e) { }
+        document.getElementById('btn-modal-marcar-leidas')?.addEventListener('click', () => {
+            marcarAvisosNormanLeidos_();
+            mostrarModalNotificaciones_();
         });
 
-        modal.querySelectorAll('[data-modal-noti-canal]').forEach(btn => {
+        modal.querySelectorAll('[data-aviso-norman-accion]').forEach(btn => {
             btn.addEventListener('click', async () => {
-                const canal = btn.getAttribute('data-modal-noti-canal');
-                const emisor = btn.getAttribute('data-modal-noti-emisor');
+                const acc = btn.getAttribute('data-aviso-norman-accion');
+                marcarAvisosNormanLeidos_();
                 modal.classList.add('hidden');
-                if (canal === 'IA') {
+                if (acc === 'asistente') {
                     await abrirAsistenteFlotante();
                 } else {
-                    const contacto = resolverContactoValido_(emisor) || {
-                        empNum: emisor,
-                        nombre: `Empleado ${emisor}`,
-                        conectado: false
-                    };
-                    registrarChatEnBurbujas_(contacto, true);
-                    abrirBurbujaChat_(contacto.empNum);
+                    mostrarCentroComunicacion('pendientes');
                 }
             });
         });
@@ -857,6 +933,7 @@
         if (abiertos.length > 0) {
             const elegido = abiertos[Math.floor(Math.random() * abiertos.length)];
             frase = `Norman: "${elegido.texto}" (${abiertos.length} abierto${abiertos.length > 1 ? 's' : ''})`;
+            registrarAvisoNorman_('Recordatorio de Norman', `Pendiente abierto: ${elegido.texto}`, 'pendientes');
         } else {
             frase = 'Norman: ¡Sin pendientes abiertos! ¿Anotamos algo?';
         }
@@ -1137,7 +1214,7 @@
             grupo.id = 'sri-header-comm-tools';
             grupo.className = 'inline-flex items-center gap-1 shrink-0 border-l border-stone-200 pl-2.5';
             grupo.innerHTML = `
-                <button id="btn-abrir-notis" type="button" title="Notificaciones"
+                <button id="btn-abrir-notis" type="button" title="Recordatorios y procesos de Norman"
                     class="relative w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-600 hover:text-[#249444] hover:bg-emerald-50 transition-all cursor-pointer shrink-0">
                     ${svgCampana_(16)}
                     <span id="badge-btn-notis" class="hidden absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center leading-none"></span>
@@ -1393,7 +1470,9 @@
         if (!pop) return;
         pop.classList.remove('hidden');
 
-        estado.mensajesBurbuja = cargarHistorialCache_(idStr);
+        const baseHist = cargarHistorialCache_(idStr);
+        estado.mensajesBurbuja = anexarUltimoMensajeRecibidoSiFalta_(idStr, baseHist, contactoValido);
+        guardarHistorialCache_(idStr, estado.mensajesBurbuja);
         renderizarPopoverBurbuja_(contactoValido, true, '');
 
         cargarConversacionBurbuja_(idStr);
@@ -2031,8 +2110,6 @@
             const res = await llamarAccion_('obtenerResumenChatYNotisSQL', {});
             if (!res || !res.success) return;
 
-            guardarResumenCache_(res);
-
             const proteccionCambioReciente = (Date.now() - (estado.ultimoCambioLocalTs || 0)) < PROTECCION_ESTADO_MS;
             const inputDetalleActivo = document.activeElement && document.activeElement.id === 'input-detalle-ocupado';
             if (!estado.cambiandoEstado && !estado.estadoPendienteCola && !inputDetalleActivo && !estado.detalleEditando && !proteccionCambioReciente) {
@@ -2044,8 +2121,11 @@
             estado.contactos = Array.isArray(res.contactos) ? res.contactos.map(normalizarContacto_) : [];
             estado.conectados = Array.isArray(res.conectados) ? res.conectados.map(normalizarContacto_) : [];
             estado.noConectados = Array.isArray(res.noConectados) ? res.noConectados.map(normalizarContacto_) : [];
-            estado.notificaciones = Array.isArray(res.notificaciones) ? res.notificaciones : [];
-            estado.contadores = res.contadores || { chat: 0, asistente: 0, notificaciones: 0 };
+            estado.contadores.chat = Number(res.contadores?.chat) || 0;
+            estado.contadores.asistente = Number(res.contadores?.asistente) || 0;
+            recalcularContadorCampanita_();
+
+            guardarResumenCache_(res);
 
             estado.contactos.forEach(c => {
                 if (c.chatId) guardarChatIdVivo_('HUMANO', c.empNum, c.chatId);
@@ -2092,30 +2172,34 @@
                 renderizarAsistenteFlotante_();
             }
 
-            const totalActual = Number(estado.contadores.notificaciones) || 0;
-            if (permitirToastNuevo && estado.ultimoTotalNotis !== null && totalActual > estado.ultimoTotalNotis) {
-                const reciente = estado.notificaciones.find(n => !n.leido) || estado.notificaciones[0];
-                if (reciente) {
+            const totalChatActual = Number(estado.contadores.chat) || 0;
+            if (permitirToastNuevo && estado.ultimoTotalChatNoLeidos !== null && totalChatActual > estado.ultimoTotalChatNoLeidos) {
+                const conPendientes = estado.contactos.find(c => (Number(c.noLeidos) || 0) > 0);
+                if (conPendientes) {
                     mostrarToastNotificacion_(
-                        reciente.nombreEmisor || 'Nueva notificación',
-                        reciente.texto || 'Tienes un aviso nuevo.',
+                        conPendientes.nombre || `Empleado ${conPendientes.empNum}`,
+                        conPendientes.ultimoMensaje || 'Te envió un mensaje nuevo.',
                         () => {
-                            if (reciente.canal === 'IA') {
-                                abrirAsistenteFlotante();
-                            } else {
-                                abrirBurbujaChat_(reciente.empEmisor);
-                            }
+                            abrirBurbujaChat_(conPendientes.empNum);
                         }
                     );
                 }
             }
-            estado.ultimoTotalNotis = totalActual;
+            estado.ultimoTotalChatNoLeidos = totalChatActual;
 
             actualizarBadges_();
             renderizarBurbujasFlotantes_();
 
             if (estado.burbujaActivaEmp) {
-                cargarConversacionBurbuja_(estado.burbujaActivaEmp);
+                const activaStr = String(estado.burbujaActivaEmp).trim();
+                const contactoAct = resolverContactoValido_(activaStr);
+                if (contactoAct && contactoAct.ultimoMensaje && !contactoAct.ultimoMio) {
+                    estado.mensajesBurbuja = anexarUltimoMensajeRecibidoSiFalta_(activaStr, estado.mensajesBurbuja, contactoAct);
+                    guardarHistorialCache_(activaStr, estado.mensajesBurbuja);
+                    const inputActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
+                    renderizarPopoverBurbuja_(contactoAct, inputActivo);
+                }
+                cargarConversacionBurbuja_(activaStr);
             }
 
             if (estado.esIndex && !inputDetalleActivo && !estado.detalleEditando && estado.tabActiva === 'chat') {
@@ -2137,6 +2221,7 @@
         cargarChatsAbiertosStorage_();
         cargarChatIdsStorage_();
         cargarPendientes_();
+        cargarAvisosNorman_();
         const hayCache = cargarResumenCache_();
         montarLayoutPrincipal_();
         actualizarBadges_();
@@ -2188,6 +2273,7 @@
         abrirChat: () => mostrarCentroComunicacion('chat'),
         abrirPendientes: () => mostrarCentroComunicacion('pendientes'),
         abrirNotificaciones: mostrarModalNotificaciones_,
+        registrarAvisoNorman: registrarAvisoNorman_,
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
         abrirBurbuja: abrirBurbujaChat_,
