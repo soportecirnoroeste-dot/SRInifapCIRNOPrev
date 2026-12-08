@@ -11,7 +11,7 @@
             etiquetaCorta: "PREVIO",
             etiquetaFooter: "Previo",
             appsScriptUrl: "https://script.google.com/macros/s/AKfycbxCHnQUUDwzdyxkzY9ZzpzGtdWlfTkfBBS0ht6UdHD-ptwiRM1cP6Ilr_ZpHbDg_RhNTw/exec",
-            loginUrl: "https://AQUI-TU-URL-REAL-DEL-TUNEL/api/login",
+            loginUrl: "https://mighty-gainesville-bobby-nationally.trycloudflare.com/api/login",
             database: "PrevSRInifapCIRNO",
             githubRepo: "soportecirnoroeste-dot/SRInifapCIRNOPrev"
         },
@@ -21,7 +21,7 @@
             etiquetaCorta: "",
             etiquetaFooter: "Productivo",
             appsScriptUrl: "https://script.google.com/macros/s/AKfycbyZRiloQ-1PS_E7zXAGwXu8RYmtQmdXy9I4ZWV9VN7SSymleDpGc7VqXWeX8oUfab_fNg/exec",
-            loginUrl: "https://AQUI-TU-URL-REAL-DEL-TUNEL/api/login",
+            loginUrl: "https://mighty-gainesville-bobby-nationally.trycloudflare.com/api/login",
             database: "SRInifapCIRNO",
             githubRepo: "soportecirnoroeste-dot/SRInifap"
         }
