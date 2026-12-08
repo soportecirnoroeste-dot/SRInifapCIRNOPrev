@@ -1801,9 +1801,11 @@
 
             estado.enviandoBurbuja = true;
 
-            const chatIdVivo = obtenerChatIdVivo_('HUMANO', contacto.empNum);
+            const empDestinoId = String(contacto.empNum).trim();
+            const chatIdVivo = obtenerChatIdVivo_('HUMANO', empDestinoId);
+            const idTemporal = 'tmp_' + Date.now();
             const msgOptimista = {
-                id: 'tmp_' + Date.now(),
+                id: idTemporal,
                 chatId: chatIdVivo || null,
                 canal: 'HUMANO',
                 rol: 'USER',
@@ -1813,33 +1815,44 @@
             };
 
             estado.mensajesBurbuja = [...(estado.mensajesBurbuja || []), msgOptimista];
-            guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
-            renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, '');
-
-            const idTemporal = msgOptimista.id;
+            guardarHistorialCache_(empDestinoId, estado.mensajesBurbuja);
+            renderizarPopoverBurbuja_(resolverContactoValido_(empDestinoId) || contacto, true, '');
 
             try {
                 const res = await enviarConReintento_({
                     canal: 'HUMANO',
-                    empDestino: contacto.empNum,
+                    empDestino: empDestinoId,
                     chatId: chatIdVivo || 0,
                     texto: txt
                 }, 0);
 
                 if (res && res.success) {
-                    if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
-                    estado.precargandoEmp.delete(String(contacto.empNum).trim());
-                    cargarConversacionBurbuja_(contacto.empNum);
+                    if (res.chatId) guardarChatIdVivo_('HUMANO', empDestinoId, res.chatId);
+                    estado.precargandoEmp.delete(empDestinoId);
+                    cargarConversacionBurbuja_(empDestinoId);
+                    setTimeout(() => {
+                        if (String(estado.burbujaActivaEmp) === empDestinoId) {
+                            estado.precargandoEmp.delete(empDestinoId);
+                            cargarConversacionBurbuja_(empDestinoId);
+                        }
+                    }, 1200);
                 } else {
                     if (res && esErrorRateLimit_(res.message)) activarEnfriamientoRateLimit_(2500);
                     estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
-                    guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
-                    renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
+                    guardarHistorialCache_(empDestinoId, estado.mensajesBurbuja);
+                    renderizarPopoverBurbuja_(resolverContactoValido_(empDestinoId) || contacto, true, txt);
                 }
             } catch (e) {
+                // Si hubo error/demora en la respuesta, verificamos en 1.5s si ya se guardó en SQL
+                setTimeout(() => {
+                    if (String(estado.burbujaActivaEmp) === empDestinoId) {
+                        estado.precargandoEmp.delete(empDestinoId);
+                        cargarConversacionBurbuja_(empDestinoId);
+                    }
+                }, 1500);
                 estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
-                guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
-                renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
+                guardarHistorialCache_(empDestinoId, estado.mensajesBurbuja);
+                renderizarPopoverBurbuja_(resolverContactoValido_(empDestinoId) || contacto, true, txt);
             } finally {
                 estado.enviandoBurbuja = false;
             }
