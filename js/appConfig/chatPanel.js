@@ -2,8 +2,8 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 1800;
-    const POLL_BURBUJA_ABIERTA_MS = 1200;
+    const POLL_INTERVAL_MS = 2500;
+    const POLL_BURBUJA_ABIERTA_MS = 1800;
     const COOLDOWN_RATE_LIMIT_MS = 2500;
     const PROTECCION_ESTADO_MS = 3000;
     const CACHE_RESUMEN_TTL_MS = 120000;
@@ -2536,7 +2536,7 @@
         }
     }
 
-    function iniciar_() {
+   function iniciar_() {
         if (window.location.pathname.toLowerCase().includes('login.html')) return;
         inicializarIndicadorPestana_();
         cargarChatsAbiertosStorage_();
@@ -2554,7 +2554,9 @@
         renderizarAsistenteFlotante_();
 
         sincronizarTodo_(false);
-        registrarIngresoChatInmediato_(false);
+        setTimeout(() => {
+            registrarIngresoChatInmediato_(false);
+        }, 600);
 
         setTimeout(() => dispararRecordatorioGranito_(), 3500);
 
