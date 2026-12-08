@@ -3,7 +3,7 @@
 // ========================================================
 (function () {
     const POLL_INTERVAL_MS = 10000;
-    const POLL_BURBUJA_ABIERTA_MS = 3500;
+    const POLL_BURBUJA_ABIERTA_MS = 1800;
     const PROTECCION_ESTADO_MS = 3500;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
@@ -331,6 +331,12 @@
         } catch (e) { }
     }
 
+    function firmaMensajes_(lista) {
+        if (!Array.isArray(lista) || lista.length === 0) return '0';
+        const ult = lista[lista.length - 1];
+        return `${lista.length}::${ult.id || ''}::${ult.texto || ''}::${ult.fecha || ''}::${ult.esMio ? '1' : '0'}`;
+    }
+
     function anexarUltimoMensajeRecibidoSiFalta_(empId, mensajesBase, contacto) {
         const lista = Array.isArray(mensajesBase) ? [...mensajesBase] : [];
         const info = contacto || resolverContactoValido_(empId);
@@ -387,8 +393,10 @@
                         ? servidorLista.concat(pendientesLocales)
                         : servidorLista;
 
+                    const huboCambio = firmaMensajes_(estado.mensajesBurbuja) !== firmaMensajes_(listaFinal);
                     guardarHistorialCache_(idStr, listaFinal);
-                    if (String(estado.burbujaActivaEmp) === idStr) {
+
+                    if (String(estado.burbujaActivaEmp) === idStr && huboCambio) {
                         estado.mensajesBurbuja = listaFinal;
                         const infoB = resolverContactoValido_(idStr);
                         if (infoB) {
@@ -2236,10 +2244,14 @@
                 const activaStr = String(estado.burbujaActivaEmp).trim();
                 const contactoAct = resolverContactoValido_(activaStr);
                 if (contactoAct && contactoAct.ultimoMensaje && !contactoAct.ultimoMio) {
-                    estado.mensajesBurbuja = anexarUltimoMensajeRecibidoSiFalta_(activaStr, estado.mensajesBurbuja, contactoAct);
-                    guardarHistorialCache_(activaStr, estado.mensajesBurbuja);
-                    const inputActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
-                    renderizarPopoverBurbuja_(contactoAct, inputActivo);
+                    const previa = estado.mensajesBurbuja || [];
+                    const actualizada = anexarUltimoMensajeRecibidoSiFalta_(activaStr, previa, contactoAct);
+                    if (firmaMensajes_(previa) !== firmaMensajes_(actualizada)) {
+                        estado.mensajesBurbuja = actualizada;
+                        guardarHistorialCache_(activaStr, estado.mensajesBurbuja);
+                        const inputActivo = document.activeElement && document.activeElement.id === 'input-texto-burbuja-sri';
+                        renderizarPopoverBurbuja_(contactoAct, inputActivo);
+                    }
                 }
                 cargarConversacionBurbuja_(activaStr);
             }
@@ -2328,3 +2340,6 @@
         iniciar_();
     }
 })();
+```[cite: 6]
+
+Pruébalo así con la burbuja abierta y dime qué tal se siente el ritmo (y si ves algún *rate limit* en el puente, lo subimos un poquito a `2500` ms).
