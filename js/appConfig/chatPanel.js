@@ -2,9 +2,9 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 18000;
-    const POLL_BURBUJA_ABIERTA_MS = 6000;
-    const COOLDOWN_RATE_LIMIT_MS = 12000;
+    const POLL_INTERVAL_MS = 12000;
+    const POLL_BURBUJA_ABIERTA_MS = 5000;
+    const COOLDOWN_RATE_LIMIT_MS = 5000;
     const PROTECCION_ESTADO_MS = 3500;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
@@ -85,7 +85,8 @@
         mensajesBurbuja: [],
         contactoSeleccionado: null,
         mensajesChat: [],
-        ultimoTotalChatNoLeidos: null,
+        noLeidosPorContactoPrev: null,
+        ultimoMensajeEntrantePorEmp: {},
         idsActivosPrevios: null,
         firmaCentroPrevio: '',
         ultimoEmpIngresoRegistrado: '',
@@ -912,9 +913,9 @@
 
             const base = ctx.currentTime + 0.02;
             const notas = [
-                { freq: 523.25, inicio: 0.00, duracion: 0.14, pico: 0.26 },
-                { freq: 659.25, inicio: 0.09, duracion: 0.14, pico: 0.30 },
-                { freq: 783.99, inicio: 0.18, duracion: 0.24, pico: 0.34 }
+                { freq: 523.25, inicio: 0.00, duracion: 0.14, pico: 0.28 },
+                { freq: 659.25, inicio: 0.09, duracion: 0.14, pico: 0.34 },
+                { freq: 783.99, inicio: 0.18, duracion: 0.24, pico: 0.38 }
             ];
 
             notas.forEach((nota) => {
@@ -1709,7 +1710,9 @@
         if (leidosAhora > 0) {
             contactoValido.noLeidos = 0;
             estado.contadores.chat = Math.max(0, (Number(estado.contadores.chat) || 0) - leidosAhora);
-            estado.ultimoTotalChatNoLeidos = estado.contadores.chat;
+            if (estado.noLeidosPorContactoPrev) {
+                estado.noLeidosPorContactoPrev[idStr] = 0;
+            }
             actualizarBadges_();
         }
         estado.firmaCentroPrevio = '';
@@ -1831,7 +1834,7 @@
                 if (esErrorRateLimit_(msgErr)) {
                     activarEnfriamientoRateLimit_();
                     if (intento < 1) {
-                        await new Promise(r => setTimeout(r, 1500));
+                        await new Promise(r => setTimeout(r, 1200));
                         return await enviarConReintento_(payloadEnvio, intento + 1);
                     }
                 }
@@ -2431,6 +2434,35 @@
                 });
             }
 
+            const mapaNoLeidosActual = {};
+            listaContactos.forEach(c => {
+                mapaNoLeidosActual[String(c.empNum)] = Number(c.noLeidos) || 0;
+            });
+
+            let contactoConMensajeNuevo = null;
+            if (permitirToastNuevo && estado.noLeidosPorContactoPrev) {
+                for (const c of listaContactos) {
+                    const idC = String(c.empNum);
+                    const nlActual = Number(c.noLeidos) || 0;
+                    const nlPrev = Number(estado.noLeidosPorContactoPrev[idC]) || 0;
+                    const firmaMsg = `${c.ultimoMensaje || ''}::${c.ultimaFecha || ''}`;
+                    const firmaPrev = estado.ultimoMensajeEntrantePorEmp[idC] || '';
+
+                    if (!c.ultimoMio && c.ultimoMensaje && (nlActual > nlPrev || (nlActual > 0 && firmaMsg !== firmaPrev))) {
+                        contactoConMensajeNuevo = c;
+                        break;
+                    }
+                }
+            }
+
+            listaContactos.forEach(c => {
+                const idC = String(c.empNum);
+                if (!c.ultimoMio && c.ultimoMensaje) {
+                    estado.ultimoMensajeEntrantePorEmp[idC] = `${c.ultimoMensaje}::${c.ultimaFecha || ''}`;
+                }
+            });
+            estado.noLeidosPorContactoPrev = mapaNoLeidosActual;
+
             estado.contactos = listaContactos;
             estado.conectados = Array.isArray(res.conectados)
                 ? res.conectados.map(c => {
@@ -2503,23 +2535,18 @@
                 renderizarAsistenteFlotante_();
             }
 
-            const totalChatActual = Number(estado.contadores.chat) || 0;
-            if (permitirToastNuevo && estado.ultimoTotalChatNoLeidos !== null && totalChatActual > estado.ultimoTotalChatNoLeidos) {
-                const conPendientes = estado.contactos.find(c => (Number(c.noLeidos) || 0) > 0);
-                if (conPendientes) {
-                    mostrarToastNotificacion_(
-                        conPendientes.nombre || `Empleado ${conPendientes.empNum}`,
-                        conPendientes.ultimoMensaje || 'Te envió un mensaje nuevo.',
-                        () => {
-                            abrirBurbujaChat_(conPendientes.empNum);
-                        }
-                    );
-                }
-            }
-            estado.ultimoTotalChatNoLeidos = totalChatActual;
-
             actualizarBadges_();
             renderizarBurbujasFlotantes_();
+
+            if (contactoConMensajeNuevo) {
+                mostrarToastNotificacion_(
+                    contactoConMensajeNuevo.nombre || `Empleado ${contactoConMensajeNuevo.empNum}`,
+                    contactoConMensajeNuevo.ultimoMensaje || 'Te envió un mensaje nuevo.',
+                    () => {
+                        abrirBurbujaChat_(contactoConMensajeNuevo.empNum);
+                    }
+                );
+            }
 
             if (estado.burbujaActivaEmp) {
                 const activaStr = String(estado.burbujaActivaEmp).trim();
@@ -2587,11 +2614,13 @@
 
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
+                estado.bloqueadoHastaTs = 0;
                 sincronizarTodo_(true);
             }
         });
 
         window.addEventListener('focus', () => {
+            estado.bloqueadoHastaTs = 0;
             sincronizarTodo_(true);
         });
 
