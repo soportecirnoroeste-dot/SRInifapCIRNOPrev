@@ -1,12 +1,16 @@
 /**
  * ============================================================================
- * api.js - Cliente Frontend para conectar con Google Apps Script
+ * api.js - Cliente Frontend (Login directo a backend / Resto a Apps Script)
  * ============================================================================
  */
 
 const APPS_SCRIPT_URL =
     (window.SRIAmbiente && window.SRIAmbiente.appsScriptUrl) ||
     "https://script.google.com/macros/s/AKfycbxCHnQUUDwzdyxkzY9ZzpzGtdWlfTkfBBS0ht6UdHD-ptwiRM1cP6Ilr_ZpHbDg_RhNTw/exec";
+
+const LOGIN_API_URL =
+    (window.SRIAmbiente && window.SRIAmbiente.loginUrl) ||
+    "https://TU-TUNEL.trycloudflare.com/api/login";
 
 const API_TIMEOUT_MS = 25000;
 
@@ -15,6 +19,13 @@ const API_TIMEOUT_MS = 25000;
  */
 function obtenerUrlAppsScriptActual_() {
     return (window.SRIAmbiente && window.SRIAmbiente.appsScriptUrl) || APPS_SCRIPT_URL;
+}
+
+/**
+ * Obtiene la URL activa del endpoint directo de login
+ */
+function obtenerUrlLoginActual_() {
+    return (window.SRIAmbiente && window.SRIAmbiente.loginUrl) || LOGIN_API_URL;
 }
 
 /**
@@ -119,7 +130,59 @@ const API = {
         return await callAppsScript("getSistemaDatos", extra);
     },
     async login(usuario, password) {
-        return await callAppsScript("login", { usuario, password });
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+        try {
+            const urlLogin = obtenerUrlLoginActual_();
+            const headers = {
+                "Content-Type": "application/json"
+            };
+
+            const token = window.SRIAmbiente && window.SRIAmbiente.apiToken;
+            if (token) {
+                headers["x-api-token"] = token;
+            }
+
+            const database = window.SRIAmbiente && window.SRIAmbiente.database;
+
+            const response = await fetch(urlLogin, {
+                method: "POST",
+                mode: "cors",
+                signal: controller.signal,
+                headers,
+                body: JSON.stringify({
+                    usuario,
+                    password,
+                    ...(database ? { database } : {})
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Error HTTP: ${response.status}`);
+            }
+
+            const rawText = await response.text();
+            try {
+                return JSON.parse(rawText);
+            } catch (_) {
+                throw new Error("La respuesta del servidor no es JSON válido.");
+            }
+        } catch (error) {
+            const esTimeout = error?.name === "AbortError";
+            const mensajeError = esTimeout
+                ? "Tiempo de espera agotado al conectar con el servidor."
+                : "Error de conexión al iniciar sesión.";
+
+            console.error("Error en API.login directo:", error);
+            return {
+                success: false,
+                message: mensajeError,
+                error: error?.message || String(error)
+            };
+        } finally {
+            clearTimeout(timerId);
+        }
     }
 };
 
