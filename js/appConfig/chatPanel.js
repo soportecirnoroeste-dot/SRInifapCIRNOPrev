@@ -3,6 +3,7 @@
 // ========================================================
 (function () {
     const POLL_INTERVAL_MS = 10000;
+    const POLL_BURBUJA_ABIERTA_MS = 3500;
     const PROTECCION_ESTADO_MS = 3500;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
@@ -93,6 +94,7 @@
         enviandoIA: false,
         cambiandoEstado: false,
         pollTimer: null,
+        pollIntervaloActualMs: 0,
         hintTimer: null,
         conexionAvisoTimer: null,
         recordatorioGranitoTimer: null,
@@ -544,6 +546,7 @@
             estado.asistenteAbierto = false;
             document.getElementById('sri-asistente-popover')?.classList.add('hidden');
             actualizarHintAsistente_();
+            ajustarRitmoSondeo_();
         }
         renderizarBurbujasFlotantes_();
     }
@@ -556,6 +559,7 @@
             estado.burbujaActivaEmp = null;
             estado.mensajesBurbuja = [];
             document.getElementById('sri-burbuja-chat-popover')?.classList.add('hidden');
+            ajustarRitmoSondeo_();
         }
         renderizarBurbujasFlotantes_();
     }
@@ -1475,6 +1479,7 @@
         estado.asistenteAbierto = false;
         document.getElementById('sri-asistente-popover')?.classList.add('hidden');
         actualizarHintAsistente_();
+        ajustarRitmoSondeo_();
 
         if ((Number(contactoValido.noLeidos) || 0) > 0) {
             contactoValido.noLeidos = 0;
@@ -1498,6 +1503,7 @@
         estado.burbujaActivaEmp = null;
         estado.mensajesBurbuja = [];
         document.getElementById('sri-burbuja-chat-popover')?.classList.add('hidden');
+        ajustarRitmoSondeo_();
         renderizarBurbujasFlotantes_();
     }
 
@@ -2124,6 +2130,18 @@
         return `${estado.miEstado}::${estado.miDetalle}::${act}::${des}`;
     }
 
+    function ajustarRitmoSondeo_() {
+        const objetivoMs = estado.burbujaActivaEmp ? POLL_BURBUJA_ABIERTA_MS : POLL_INTERVAL_MS;
+        if (estado.pollTimer && estado.pollIntervaloActualMs === objetivoMs) return;
+        if (estado.pollTimer) clearInterval(estado.pollTimer);
+        estado.pollIntervaloActualMs = objetivoMs;
+        estado.pollTimer = setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                sincronizarTodo_(true);
+            }
+        }, objetivoMs);
+    }
+
     async function sincronizarTodo_(permitirToastNuevo = true) {
         if (estado.cargando) return;
         const payload = obtenerPayloadSesion_();
@@ -2268,12 +2286,7 @@
             }
         }, 45000);
 
-        if (estado.pollTimer) clearInterval(estado.pollTimer);
-        estado.pollTimer = setInterval(() => {
-            if (document.visibilityState === 'visible') {
-                sincronizarTodo_(true);
-            }
-        }, POLL_INTERVAL_MS);
+        ajustarRitmoSondeo_();
 
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
