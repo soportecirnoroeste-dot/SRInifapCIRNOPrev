@@ -112,7 +112,6 @@
     let faviconOriginalHref_ = null;
     let faviconImgCache_ = null;
     let ultimoConteoPestana_ = -1;
-    const cacheIconosIniciales_ = {};
 
     function esErrorRateLimit_(err) {
         const msg = String(err?.message || err || '');
@@ -145,97 +144,6 @@
                 audioNotiElemento_ = new Audio(NOTI_AUDIO_SRC);
                 audioNotiElemento_.preload = 'auto';
             }
-        } catch (e) { }
-    }
-
-    async function solicitarPermisoNotificacionEscritorio_() {
-        try {
-            if (!('Notification' in window)) return 'unsupported';
-            if (Notification.permission === 'default') {
-                return await Notification.requestPermission();
-            }
-            return Notification.permission;
-        } catch (e) {
-            return 'denied';
-        }
-    }
-
-    function solicitarPermisosUsuario_() {
-        desbloquearAudioEnInteraccion_();
-        solicitarPermisoNotificacionEscritorio_();
-    }
-
-    function obtenerIniciales_(nombre, empNum) {
-        const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
-        if (!limpio) return String(empNum || 'CH').slice(0, 2).toUpperCase();
-        const partes = limpio.split(' ').filter(Boolean);
-        if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
-        return (partes[0][0] + partes[1][0]).toUpperCase();
-    }
-
-    function obtenerIconoNotiIniciales_(titulo) {
-        const iniciales = obtenerIniciales_(titulo, 'CH');
-        if (cacheIconosIniciales_[iniciales]) return cacheIconosIniciales_[iniciales];
-
-        try {
-            const size = 96;
-            const canvas = document.createElement('canvas');
-            canvas.width = size;
-            canvas.height = size;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return undefined;
-
-            ctx.fillStyle = '#249444';
-            ctx.beginPath();
-            ctx.roundRect(0, 0, size, size, 22);
-            ctx.fill();
-
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-            ctx.lineWidth = 3;
-            ctx.stroke();
-
-            ctx.fillStyle = '#ffffff';
-            ctx.font = '900 40px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(iniciales, size / 2, size / 2 + 2);
-
-            const dataUrl = canvas.toDataURL('image/png');
-            cacheIconosIniciales_[iniciales] = dataUrl;
-            return dataUrl;
-        } catch (e) {
-            return undefined;
-        }
-    }
-
-    function mostrarNotificacionEscritorio_(titulo, texto, onClickNoti) {
-        try {
-            if (!('Notification' in window)) return;
-            if (Notification.permission !== 'granted') return;
-
-            const mensajeBase = String(texto || 'Tienes un mensaje nuevo.').trim();
-            const cuerpoFinal = `${mensajeBase}\nSISTEMA REGIONAL INTERNO`;
-            const iconUrl = obtenerIconoNotiIniciales_(titulo);
-            const opciones = {
-                body: cuerpoFinal,
-                tag: 'sri-chat-noti',
-                renotify: true
-            };
-            if (iconUrl) opciones.icon = iconUrl;
-
-            const n = new Notification(String(titulo || 'Nuevo mensaje'), opciones);
-
-            n.onclick = () => {
-                try {
-                    window.focus();
-                } catch (e) { }
-                n.close();
-                if (typeof onClickNoti === 'function') onClickNoti();
-            };
-
-            setTimeout(() => {
-                try { n.close(); } catch (e) { }
-            }, 6000);
         } catch (e) { }
     }
 
@@ -982,10 +890,9 @@
         }
     }
 
-    function mostrarToastNotificacion_(titulo, texto, onClickToast) {
-        solicitarPermisosUsuario_();
+    function mostrarToastNotificacion_() {
+        desbloquearAudioEnInteraccion_();
         reproducirSonidoNoti_();
-        mostrarNotificacionEscritorio_(titulo, texto, onClickToast);
     }
 
     function mostrarModalNotificaciones_() {
@@ -1276,7 +1183,7 @@
     }
 
     async function refrescarManualCentro_() {
-        solicitarPermisosUsuario_();
+        desbloquearAudioEnInteraccion_();
         establecerEstadoBotonActualizar_('cargando');
         estado.bloqueadoHastaTs = 0;
         estado.cargando = false;
@@ -1408,7 +1315,6 @@
                 if (esErrorRateLimit_(msg)) activarEnfriamientoRateLimit_();
                 estado.detalleEditando = true;
                 mostrarIndicadorEstado_(msg, 'error');
-                mostrarToastNotificacion_('Error de estado', msg);
             }
         } catch (e) {
             const msgErr = e?.message || 'Error de conexión al guardar estado.';
@@ -1425,7 +1331,6 @@
             }
             estado.detalleEditando = true;
             mostrarIndicadorEstado_(msgErr, 'error');
-            mostrarToastNotificacion_('Estado', msgErr);
         } finally {
             estado.cambiandoEstado = false;
             if (btnAccion) {
@@ -1721,7 +1626,7 @@
         stack.querySelectorAll('[data-burbuja-abrir]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                solicitarPermisosUsuario_();
+                desbloquearAudioEnInteraccion_();
                 ocultarAvisoConexionAsistente_();
                 const empId = btn.getAttribute('data-burbuja-abrir');
                 if (String(estado.burbujaActivaEmp) === String(empId)) {
@@ -1876,11 +1781,10 @@
                 return await llamarAccion_('enviarMensajeChatSQL', payloadEnvio);
             } catch (err) {
                 const msgErr = String(err?.message || err || '');
-                console.warn('[SRI Chat] Fallo al enviar (intento ' + (intento + 1) + '):', msgErr);
                 if (esErrorRateLimit_(msgErr)) {
-                    activarEnfriamientoRateLimit_(3500);
+                    activarEnfriamientoRateLimit_(2500);
                     if (intento < 2) {
-                        await new Promise(r => setTimeout(r, 1200 * (intento + 1)));
+                        await new Promise(r => setTimeout(r, 900 * (intento + 1)));
                         return await enviarConReintento_(payloadEnvio, intento + 1);
                     }
                 }
@@ -1890,7 +1794,7 @@
 
         document.getElementById('form-enviar-burbuja-sri')?.addEventListener('submit', async (ev) => {
             ev.preventDefault();
-            solicitarPermisosUsuario_();
+            desbloquearAudioEnInteraccion_();
             const inp = document.getElementById('input-texto-burbuja-sri');
             const txt = (inp?.value || '').trim();
             if (!txt || estado.enviandoBurbuja) return;
@@ -1926,21 +1830,15 @@
                     if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
                     cargarConversacionBurbuja_(contacto.empNum);
                 } else {
-                    const detalleFallo = res?.message || 'El servidor no confirmó el envío.';
-                    console.error('[SRI Chat] Rechazo al enviar:', detalleFallo, res);
-                    if (esErrorRateLimit_(detalleFallo)) activarEnfriamientoRateLimit_(3500);
+                    if (res && esErrorRateLimit_(res.message)) activarEnfriamientoRateLimit_(2500);
                     estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
                     guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
                     renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
-                    mostrarNotificacionEscritorio_('Aviso de envío', detalleFallo);
                 }
             } catch (e) {
-                const detalleErr = e?.message || 'Error de comunicación al enviar.';
-                console.error('[SRI Chat] Excepción al enviar:', detalleErr, e);
                 estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
                 guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
                 renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
-                mostrarNotificacionEscritorio_('Error de envío', detalleErr);
             } finally {
                 estado.enviandoBurbuja = false;
             }
@@ -2252,7 +2150,7 @@
 
         cuerpo.querySelectorAll('[data-emp-chat]').forEach(btn => {
             btn.addEventListener('click', () => {
-                solicitarPermisosUsuario_();
+                desbloquearAudioEnInteraccion_();
                 const empId = btn.getAttribute('data-emp-chat');
                 const contacto = resolverContactoValido_(empId);
                 if (contacto) abrirConversacionContacto_(contacto);
@@ -2320,7 +2218,7 @@
 
     async function manejarEnvioAsistente_(ev) {
         ev.preventDefault();
-        solicitarPermisosUsuario_();
+        desbloquearAudioEnInteraccion_();
         const inp = document.getElementById('input-texto-asistente-sri');
         const txt = (inp?.value || '').trim();
         if (!txt || estado.enviandoIA) return;
@@ -2356,12 +2254,8 @@
                 if (res.chatId) guardarChatIdVivo_('IA', null, res.chatId);
                 await cargarConversacionIA_();
                 renderizarAsistenteFlotante_();
-            } else {
-                mostrarToastNotificacion_('Norman', res?.message || 'No se pudo enviar tu nota.');
             }
-        } catch (e) {
-            mostrarToastNotificacion_('Norman', 'Error de comunicación con Norman.');
-        } finally {
+        } catch (e) { } finally {
             estado.enviandoIA = false;
         }
     }
@@ -2494,7 +2388,7 @@
                 mapaNoLeidosActual[String(c.empNum)] = Number(c.noLeidos) || 0;
             });
 
-            let contactoConMensajeNuevo = null;
+            let huboMensajeNuevo = false;
             if (permitirToastNuevo && estado.noLeidosPorContactoPrev) {
                 for (const c of listaContactos) {
                     const idC = String(c.empNum);
@@ -2504,7 +2398,7 @@
                     const firmaPrev = estado.ultimoMensajeEntrantePorEmp[idC] || '';
 
                     if (!c.ultimoMio && c.ultimoMensaje && (nlActual > nlPrev || (nlActual > 0 && firmaMsg !== firmaPrev))) {
-                        contactoConMensajeNuevo = c;
+                        huboMensajeNuevo = true;
                         break;
                     }
                 }
@@ -2545,14 +2439,8 @@
 
             actualizarBadges_();
 
-            if (contactoConMensajeNuevo) {
-                mostrarToastNotificacion_(
-                    contactoConMensajeNuevo.nombre || `Empleado ${contactoConMensajeNuevo.empNum}`,
-                    contactoConMensajeNuevo.ultimoMensaje || 'Te envió un mensaje nuevo.',
-                    () => {
-                        abrirBurbujaChat_(contactoConMensajeNuevo.empNum);
-                    }
-                );
+            if (huboMensajeNuevo) {
+                mostrarToastNotificacion_();
             }
 
             guardarResumenCache_(res);
@@ -2664,8 +2552,8 @@
 
         ajustarRitmoSondeo_();
 
-        document.addEventListener('pointerdown', solicitarPermisosUsuario_, { passive: true });
-        document.addEventListener('keydown', solicitarPermisosUsuario_, { passive: true });
+        document.addEventListener('pointerdown', desbloquearAudioEnInteraccion_, { passive: true });
+        document.addEventListener('keydown', desbloquearAudioEnInteraccion_, { passive: true });
 
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
@@ -2694,8 +2582,7 @@
         abrirNotificaciones: mostrarModalNotificaciones_,
         registrarAvisoNorman: registrarAvisoNorman_,
         probarSonidoNoti: reproducirSonidoNoti_,
-        solicitarPermisos: solicitarPermisosUsuario_,
-        solicitarPermisoEscritorio: solicitarPermisoNotificacionEscritorio_,
+        solicitarPermisos: desbloquearAudioEnInteraccion_,
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
         abrirBurbuja: abrirBurbujaChat_,
