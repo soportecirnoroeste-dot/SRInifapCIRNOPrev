@@ -910,7 +910,10 @@
         `;
     }
 
-    async function reproducirSonidoNoti_() {
+    const NOTI_AUDIO_SRC = './SRI_Notis.mp3';
+    let audioNotiElemento_ = null;
+
+    async function reproducirSonidoSintetizadoFallback_() {
         try {
             const ctx = obtenerAudioContext_();
             if (!ctx) return;
@@ -944,6 +947,23 @@
                 osc.stop(base + nota.inicio + nota.duracion + 0.02);
             });
         } catch (e) { }
+    }
+
+    async function reproducirSonidoNoti_() {
+        try {
+            desbloquearAudioEnInteraccion_();
+
+            if (!audioNotiElemento_) {
+                audioNotiElemento_ = new Audio(NOTI_AUDIO_SRC);
+                audioNotiElemento_.preload = 'auto';
+            }
+
+            audioNotiElemento_.volume = 0.85;
+            audioNotiElemento_.currentTime = 0;
+            await audioNotiElemento_.play();
+        } catch (e) {
+            await reproducirSonidoSintetizadoFallback_();
+        }
     }
 
     function mostrarToastNotificacion_(titulo, texto, onClickToast) {
