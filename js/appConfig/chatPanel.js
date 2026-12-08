@@ -3,7 +3,7 @@
 // ========================================================
 (function () {
     const POLL_INTERVAL_MS = 10000;
-    const POLL_BURBUJA_ABIERTA_MS = 1800;
+    const POLL_BURBUJA_ABIERTA_MS = 3500;
     const PROTECCION_ESTADO_MS = 3500;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
@@ -167,7 +167,6 @@
             faviconOriginalHref_ = linkIcon ? linkIcon.href : '';
             if (faviconOriginalHref_) {
                 const img = new Image();
-                img.crossOrigin = 'anonymous';
                 img.onload = () => {
                     faviconImgCache_ = img;
                     ultimoConteoPestana_ = -1;
@@ -213,7 +212,14 @@
             if (!ctx) return;
 
             if (faviconImgCache_ && faviconImgCache_.complete && faviconImgCache_.naturalWidth > 0) {
-                ctx.drawImage(faviconImgCache_, 0, 0, size, size);
+                try {
+                    ctx.drawImage(faviconImgCache_, 0, 0, size, size);
+                } catch (errImg) {
+                    ctx.fillStyle = '#249444';
+                    ctx.beginPath();
+                    ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
             } else {
                 ctx.fillStyle = '#249444';
                 ctx.beginPath();
@@ -2409,9 +2415,7 @@
 
         if (estado.recordatorioGranitoTimer) clearInterval(estado.recordatorioGranitoTimer);
         estado.recordatorioGranitoTimer = setInterval(() => {
-            if (document.visibilityState === 'visible') {
-                dispararRecordatorioGranito_();
-            }
+            dispararRecordatorioGranito_();
         }, 45000);
 
         ajustarRitmoSondeo_();
@@ -2463,6 +2467,3 @@
         iniciar_();
     }
 })();
-```[cite: 4, 5, 6]
-
-Recarga con `Ctrl + F5`, haz un clic en la página para aceptar el permiso de notificaciones si el navegador te lo pide y pruébalo con un mensaje nuevo.
