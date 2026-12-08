@@ -2,10 +2,10 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 4000;
-    const POLL_BURBUJA_ABIERTA_MS = 2500;
-    const COOLDOWN_RATE_LIMIT_MS = 4000;
-    const PROTECCION_ESTADO_MS = 3500;
+    const POLL_INTERVAL_MS = 2000;
+    const POLL_BURBUJA_ABIERTA_MS = 1200;
+    const COOLDOWN_RATE_LIMIT_MS = 1200;
+    const PROTECCION_ESTADO_MS = 3000;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
     const NOTI_AUDIO_SRC = './SRI_Notis.mp3';
@@ -93,6 +93,7 @@
         ultimoEmpIngresoRegistrado: '',
         ultimoFlagPresenciaVisto: '',
         cargando: false,
+        cargandoDesdeTs: 0,
         enviandoChat: false,
         enviandoBurbuja: false,
         enviandoIA: false,
@@ -162,14 +163,6 @@
     function solicitarPermisosUsuario_() {
         desbloquearAudioEnInteraccion_();
         solicitarPermisoNotificacionEscritorio_();
-    }
-
-    function obtenerIniciales_(nombre, empNum) {
-        const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
-        if (!limpio) return String(empNum || 'CH').slice(0, 2).toUpperCase();
-        const partes = limpio.split(' ').filter(Boolean);
-        if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
-        return (partes[0][0] + partes[1][0]).toUpperCase();
     }
 
     function obtenerIconoNotiIniciales_(titulo) {
@@ -362,6 +355,14 @@
             ultimaFecha: String(item.ultimaFecha || '').trim(),
             ultimoMio: Boolean(item.ultimoMio)
         };
+    }
+
+    function obtenerIniciales_(nombre, empNum) {
+        const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
+        if (!limpio) return String(empNum || 'CH').slice(0, 2).toUpperCase();
+        const partes = limpio.split(' ').filter(Boolean);
+        if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+        return (partes[0][0] + partes[1][0]).toUpperCase();
     }
 
     function obtenerIdUsuarioActual_() {
@@ -929,11 +930,11 @@
                 await ctx.resume().catch(() => {});
             }
 
-            const base = ctx.currentTime + 0.02;
+            const base = ctx.currentTime + 0.01;
             const notas = [
-                { freq: 523.25, inicio: 0.00, duracion: 0.14, pico: 0.28 },
-                { freq: 659.25, inicio: 0.09, duracion: 0.14, pico: 0.34 },
-                { freq: 783.99, inicio: 0.18, duracion: 0.24, pico: 0.38 }
+                { freq: 523.25, inicio: 0.00, duracion: 0.12, pico: 0.28 },
+                { freq: 659.25, inicio: 0.08, duracion: 0.12, pico: 0.34 },
+                { freq: 783.99, inicio: 0.16, duracion: 0.20, pico: 0.38 }
             ];
 
             notas.forEach((nota) => {
@@ -944,7 +945,7 @@
                 osc.frequency.setValueAtTime(nota.freq, base + nota.inicio);
 
                 gain.gain.setValueAtTime(0.0001, base + nota.inicio);
-                gain.gain.exponentialRampToValueAtTime(nota.pico, base + nota.inicio + 0.015);
+                gain.gain.exponentialRampToValueAtTime(nota.pico, base + nota.inicio + 0.012);
                 gain.gain.exponentialRampToValueAtTime(0.0001, base + nota.inicio + nota.duracion);
 
                 osc.connect(gain);
@@ -1270,6 +1271,7 @@
         solicitarPermisosUsuario_();
         establecerEstadoBotonActualizar_('cargando');
         estado.bloqueadoHastaTs = 0;
+        estado.cargando = false;
         estado.firmaCentroPrevio = '';
         await sincronizarTodo_(false);
         establecerEstadoBotonActualizar_('listo');
@@ -1409,7 +1411,7 @@
                     estado.cambiandoEstado = false;
                     setTimeout(() => {
                         guardarEstadoDia_(estNorm, detNorm, true);
-                    }, 1500);
+                    }, 1200);
                     return;
                 }
             }
@@ -1868,9 +1870,9 @@
                 const msgErr = String(err?.message || err || '');
                 console.warn('[SRI Chat] Fallo al enviar (intento ' + (intento + 1) + '):', msgErr);
                 if (esErrorRateLimit_(msgErr)) {
-                    activarEnfriamientoRateLimit_(6000);
+                    activarEnfriamientoRateLimit_(2500);
                     if (intento < 2) {
-                        await new Promise(r => setTimeout(r, 1800 * (intento + 1)));
+                        await new Promise(r => setTimeout(r, 900 * (intento + 1)));
                         return await enviarConReintento_(payloadEnvio, intento + 1);
                     }
                 }
@@ -1918,7 +1920,7 @@
                 } else {
                     const detalleFallo = res?.message || 'El servidor no confirmó el envío.';
                     console.error('[SRI Chat] Rechazo al enviar:', detalleFallo, res);
-                    if (esErrorRateLimit_(detalleFallo)) activarEnfriamientoRateLimit_(6000);
+                    if (esErrorRateLimit_(detalleFallo)) activarEnfriamientoRateLimit_(2500);
                     estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
                     guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
                     renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
@@ -2447,12 +2449,13 @@
     }
 
     async function sincronizarTodo_(permitirToastNuevo = true) {
-        if (estado.cargando) return;
+        if (estado.cargando && (Date.now() - (estado.cargandoDesdeTs || 0)) < 12000) return;
         if (Date.now() < (estado.bloqueadoHastaTs || 0)) return;
         const payload = obtenerPayloadSesion_();
         if (!payload.usuario) return;
 
         estado.cargando = true;
+        estado.cargandoDesdeTs = Date.now();
         try {
             const res = await llamarAccion_('obtenerResumenChatYNotisSQL', {});
             if (!res || !res.success) {
@@ -2532,6 +2535,18 @@
             estado.contadores.asistente = Number(res.contadores?.asistente) || 0;
             recalcularContadorCampanita_();
 
+            actualizarBadges_();
+
+            if (contactoConMensajeNuevo) {
+                mostrarToastNotificacion_(
+                    contactoConMensajeNuevo.nombre || `Empleado ${contactoConMensajeNuevo.empNum}`,
+                    contactoConMensajeNuevo.ultimoMensaje || 'Te envió un mensaje nuevo.',
+                    () => {
+                        abrirBurbujaChat_(contactoConMensajeNuevo.empNum);
+                    }
+                );
+            }
+
             guardarResumenCache_(res);
 
             estado.contactos.forEach(c => {
@@ -2579,18 +2594,7 @@
                 renderizarAsistenteFlotante_();
             }
 
-            actualizarBadges_();
             renderizarBurbujasFlotantes_();
-
-            if (contactoConMensajeNuevo) {
-                mostrarToastNotificacion_(
-                    contactoConMensajeNuevo.nombre || `Empleado ${contactoConMensajeNuevo.empNum}`,
-                    contactoConMensajeNuevo.ultimoMensaje || 'Te envió un mensaje nuevo.',
-                    () => {
-                        abrirBurbujaChat_(contactoConMensajeNuevo.empNum);
-                    }
-                );
-            }
 
             if (estado.burbujaActivaEmp) {
                 const activaStr = String(estado.burbujaActivaEmp).trim();
@@ -2619,6 +2623,7 @@
             if (esErrorRateLimit_(e)) activarEnfriamientoRateLimit_();
         } finally {
             estado.cargando = false;
+            estado.cargandoDesdeTs = 0;
         }
     }
 
