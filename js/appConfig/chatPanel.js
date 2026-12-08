@@ -2,8 +2,8 @@
 // CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
 // ========================================================
 (function () {
-    const POLL_INTERVAL_MS = 2500;
-    const POLL_BURBUJA_ABIERTA_MS = 1800;
+    const POLL_INTERVAL_MS = 2000;
+    const POLL_BURBUJA_ABIERTA_MS = 1400;
     const COOLDOWN_RATE_LIMIT_MS = 2500;
     const PROTECCION_ESTADO_MS = 3000;
     const CACHE_RESUMEN_TTL_MS = 120000;
@@ -1827,9 +1827,9 @@
                 }, 0);
 
                 if (res && res.success) {
-                    if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
-                    estado.precargandoEmp.delete(String(contacto.empNum).trim());
-                    cargarConversacionBurbuja_(contacto.empNum);
+                    if (res.chatId) guardarChatIdVivo_('HUMANO', empDestinoId, res.chatId);
+                    estado.precargandoEmp.delete(empDestinoId);
+                    cargarConversacionBurbuja_(empDestinoId);
                 } else {
                     if (res && esErrorRateLimit_(res.message)) activarEnfriamientoRateLimit_(2500);
                     estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
