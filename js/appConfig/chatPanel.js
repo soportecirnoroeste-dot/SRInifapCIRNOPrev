@@ -4,7 +4,7 @@
 (function () {
     const POLL_INTERVAL_MS = 4000;
     const POLL_BURBUJA_ABIERTA_MS = 2500;
-    const COOLDOWN_RATE_LIMIT_MS = 2500;
+    const COOLDOWN_RATE_LIMIT_MS = 4000;
     const PROTECCION_ESTADO_MS = 3500;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
@@ -162,6 +162,14 @@
     function solicitarPermisosUsuario_() {
         desbloquearAudioEnInteraccion_();
         solicitarPermisoNotificacionEscritorio_();
+    }
+
+    function obtenerIniciales_(nombre, empNum) {
+        const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
+        if (!limpio) return String(empNum || 'CH').slice(0, 2).toUpperCase();
+        const partes = limpio.split(' ').filter(Boolean);
+        if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+        return (partes[0][0] + partes[1][0]).toUpperCase();
     }
 
     function obtenerIconoNotiIniciales_(titulo) {
@@ -354,14 +362,6 @@
             ultimaFecha: String(item.ultimaFecha || '').trim(),
             ultimoMio: Boolean(item.ultimoMio)
         };
-    }
-
-    function obtenerIniciales_(nombre, empNum) {
-        const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
-        if (!limpio) return String(empNum || 'CH').slice(0, 2).toUpperCase();
-        const partes = limpio.split(' ').filter(Boolean);
-        if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
-        return (partes[0][0] + partes[1][0]).toUpperCase();
     }
 
     function obtenerIdUsuarioActual_() {
@@ -1880,6 +1880,7 @@
 
         document.getElementById('form-enviar-burbuja-sri')?.addEventListener('submit', async (ev) => {
             ev.preventDefault();
+            solicitarPermisosUsuario_();
             const inp = document.getElementById('input-texto-burbuja-sri');
             const txt = (inp?.value || '').trim();
             if (!txt || estado.enviandoBurbuja) return;
@@ -2309,6 +2310,7 @@
 
     async function manejarEnvioAsistente_(ev) {
         ev.preventDefault();
+        solicitarPermisosUsuario_();
         const inp = document.getElementById('input-texto-asistente-sri');
         const txt = (inp?.value || '').trim();
         if (!txt || estado.enviandoIA) return;
@@ -2649,10 +2651,8 @@
 
         ajustarRitmoSondeo_();
 
-        document.addEventListener('pointerdown', desbloquearAudioEnInteraccion_, { passive: true });
-        document.addEventListener('keydown', desbloquearAudioEnInteraccion_, { passive: true });
-        document.addEventListener('pointerdown', solicitarPermisoNotificacionEscritorio_, { once: true, passive: true });
-        document.addEventListener('keydown', solicitarPermisoNotificacionEscritorio_, { once: true, passive: true });
+        document.addEventListener('pointerdown', solicitarPermisosUsuario_, { passive: true });
+        document.addEventListener('keydown', solicitarPermisosUsuario_, { passive: true });
 
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
