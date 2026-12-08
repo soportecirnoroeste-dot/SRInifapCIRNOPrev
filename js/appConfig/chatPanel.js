@@ -106,6 +106,7 @@
     let faviconOriginalHref_ = null;
     let faviconImgCache_ = null;
     let ultimoConteoPestana_ = -1;
+    const cacheIconosIniciales_ = {};
 
     function obtenerAudioContext_() {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -132,10 +133,10 @@
         } catch (e) { }
     }
 
-    let iconoNotiDataUrl_ = null;
+    function obtenerIconoNotiIniciales_(titulo) {
+        const iniciales = obtenerIniciales_(titulo, 'CH');
+        if (cacheIconosIniciales_[iniciales]) return cacheIconosIniciales_[iniciales];
 
-    function obtenerIconoNotiApp_() {
-        if (iconoNotiDataUrl_) return iconoNotiDataUrl_;
         try {
             const size = 96;
             const canvas = document.createElement('canvas');
@@ -146,21 +147,22 @@
 
             ctx.fillStyle = '#249444';
             ctx.beginPath();
-            ctx.roundRect(0, 0, size, size, 20);
+            ctx.roundRect(0, 0, size, size, 22);
             ctx.fill();
 
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
             ctx.lineWidth = 3;
             ctx.stroke();
 
             ctx.fillStyle = '#ffffff';
-            ctx.font = '900 38px sans-serif';
+            ctx.font = '900 40px sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('SRI', size / 2, size / 2 + 2);
+            ctx.fillText(iniciales, size / 2, size / 2 + 2);
 
-            iconoNotiDataUrl_ = canvas.toDataURL('image/png');
-            return iconoNotiDataUrl_;
+            const dataUrl = canvas.toDataURL('image/png');
+            cacheIconosIniciales_[iniciales] = dataUrl;
+            return dataUrl;
         } catch (e) {
             return undefined;
         }
@@ -171,7 +173,7 @@
             if (!('Notification' in window)) return;
             if (Notification.permission !== 'granted') return;
 
-            const iconUrl = obtenerIconoNotiApp_();
+            const iconUrl = obtenerIconoNotiIniciales_(titulo);
             const opciones = {
                 body: String(texto || 'Tienes un mensaje nuevo.'),
                 tag: 'sri-chat-noti',
@@ -192,42 +194,6 @@
             setTimeout(() => {
                 try { n.close(); } catch (e) { }
             }, 6000);
-        } catch (e) { }
-    }
-
-    async function reproducirSonidoNoti_() {
-        try {
-            const ctx = obtenerAudioContext_();
-            if (!ctx) return;
-
-            if (ctx.state === 'suspended') {
-                await ctx.resume().catch(() => {});
-            }
-
-            const base = ctx.currentTime + 0.02;
-            const notas = [
-                { freq: 523.25, inicio: 0.00, duracion: 0.14, pico: 0.26 },
-                { freq: 659.25, inicio: 0.09, duracion: 0.14, pico: 0.30 },
-                { freq: 783.99, inicio: 0.18, duracion: 0.24, pico: 0.34 }
-            ];
-
-            notas.forEach((nota) => {
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(nota.freq, base + nota.inicio);
-
-                gain.gain.setValueAtTime(0.0001, base + nota.inicio);
-                gain.gain.exponentialRampToValueAtTime(nota.pico, base + nota.inicio + 0.015);
-                gain.gain.exponentialRampToValueAtTime(0.0001, base + nota.inicio + nota.duracion);
-
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-
-                osc.start(base + nota.inicio);
-                osc.stop(base + nota.inicio + nota.duracion + 0.02);
-            });
         } catch (e) { }
     }
 
@@ -587,18 +553,36 @@
         return lista;
     }
 
+    function marcarLecturaEnServidor_(empId, chatId) {
+        const idStr = String(empId || '').trim();
+        const chatNum = parseInt(chatId || obtenerChatIdVivo_('HUMANO', idStr) || 0, 10) || 0;
+        if (!idStr && chatNum <= 0) return;
+
+        llamarAccion_('marcarChatLeidoSQL', {
+            canal: 'HUMANO',
+            empDestino: idStr,
+            chatId: chatNum
+        }).catch(() => {});
+    }
+
     function cargarConversacionBurbuja_(empId) {
         const idStr = String(empId || '').trim();
         if (!idStr || estado.precargandoEmp.has(idStr)) return;
         estado.precargandoEmp.add(idStr);
 
+        const chatIdActual = obtenerChatIdVivo_('HUMANO', idStr) || 0;
+
         llamarAccion_('obtenerConversacionChatSQL', {
             canal: 'HUMANO',
             empDestino: idStr,
-            chatId: obtenerChatIdVivo_('HUMANO', idStr) || 0
+            chatId: chatIdActual
         }).then(function (res) {
             if (res && res.success) {
-                if (res.chatId) guardarChatIdVivo_('HUMANO', idStr, res.chatId);
+                const chatResuelto = res.chatId || chatIdActual;
+                if (chatResuelto) guardarChatIdVivo_('HUMANO', idStr, chatResuelto);
+                if (String(estado.burbujaActivaEmp) === idStr) {
+                    marcarLecturaEnServidor_(idStr, chatResuelto);
+                }
                 if (Array.isArray(res.mensajes)) {
                     const servidorLista = res.mensajes;
                     const ahoraTs = Date.now();
@@ -895,7 +879,44 @@
         `;
     }
 
+    async function reproducirSonidoNoti_() {
+        try {
+            const ctx = obtenerAudioContext_();
+            if (!ctx) return;
+
+            if (ctx.state === 'suspended') {
+                await ctx.resume().catch(() => {});
+            }
+
+            const base = ctx.currentTime + 0.02;
+            const notas = [
+                { freq: 523.25, inicio: 0.00, duracion: 0.14, pico: 0.26 },
+                { freq: 659.25, inicio: 0.09, duracion: 0.14, pico: 0.30 },
+                { freq: 783.99, inicio: 0.18, duracion: 0.24, pico: 0.34 }
+            ];
+
+            notas.forEach((nota) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(nota.freq, base + nota.inicio);
+
+                gain.gain.setValueAtTime(0.0001, base + nota.inicio);
+                gain.gain.exponentialRampToValueAtTime(nota.pico, base + nota.inicio + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, base + nota.inicio + nota.duracion);
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                osc.start(base + nota.inicio);
+                osc.stop(base + nota.inicio + nota.duracion + 0.02);
+            });
+        } catch (e) { }
+    }
+
     function mostrarToastNotificacion_(titulo, texto, onClickToast) {
+        solicitarPermisoNotificacionEscritorio_();
         reproducirSonidoNoti_();
         mostrarNotificacionEscritorio_(titulo, texto, onClickToast);
     }
@@ -1590,11 +1611,12 @@
         }
 
         stack.innerHTML = estado.chatsAbiertos.map(item => {
+            const esActiva = String(estado.burbujaActivaEmp) === String(item.empNum);
             const contactoLive = estado.contactos.find(c => String(c.empNum) === String(item.empNum));
             const estClave = normalizarEstadoDia_(contactoLive ? contactoLive.estadoDia : item.estadoDia);
             const estaConectado = contactoLive ? Boolean(contactoLive.conectado) : Boolean(item.conectado);
             const estMeta = estaConectado ? infoEstado_(estClave) : ESTADO_DESCONECTADO;
-            const noLeidos = contactoLive ? (Number(contactoLive.noLeidos) || 0) : 0;
+            const noLeidos = esActiva ? 0 : (contactoLive ? (Number(contactoLive.noLeidos) || 0) : 0);
             const tieneNoLeidos = noLeidos > 0;
             const iniciales = obtenerIniciales_(item.nombre, item.empNum);
 
@@ -1625,6 +1647,8 @@
         stack.querySelectorAll('[data-burbuja-abrir]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
+                solicitarPermisoNotificacionEscritorio_();
+                desbloquearAudioEnInteraccion_();
                 ocultarAvisoConexionAsistente_();
                 const empId = btn.getAttribute('data-burbuja-abrir');
                 if (String(estado.burbujaActivaEmp) === String(empId)) {
@@ -1658,9 +1682,14 @@
         if (leidosAhora > 0) {
             contactoValido.noLeidos = 0;
             estado.contadores.chat = Math.max(0, (Number(estado.contadores.chat) || 0) - leidosAhora);
+            estado.ultimoTotalChatNoLeidos = estado.contadores.chat;
             actualizarBadges_();
         }
+        estado.firmaCentroPrevio = '';
         renderizarBurbujasFlotantes_();
+        if (estado.esIndex && estado.tabActiva === 'chat') {
+            renderizarCentro_();
+        }
 
         const pop = document.getElementById('sri-burbuja-chat-popover');
         if (!pop) return;
@@ -1671,6 +1700,7 @@
         guardarHistorialCache_(idStr, estado.mensajesBurbuja);
         renderizarPopoverBurbuja_(contactoValido, true, '');
 
+        marcarLecturaEnServidor_(idStr, contactoValido.chatId || obtenerChatIdVivo_('HUMANO', idStr));
         cargarConversacionBurbuja_(idStr);
     }
 
@@ -1766,6 +1796,19 @@
             cerrarBurbujaChat_(contacto.empNum);
         });
 
+        async function enviarConReintento_(payloadEnvio, intento = 0) {
+            try {
+                return await llamarAccion_('enviarMensajeChatSQL', payloadEnvio);
+            } catch (err) {
+                const msgErr = String(err?.message || err || '');
+                if (intento < 1 && /demasiadas peticiones|rate|429/i.test(msgErr)) {
+                    await new Promise(r => setTimeout(r, 1200));
+                    return await enviarConReintento_(payloadEnvio, intento + 1);
+                }
+                throw err;
+            }
+        }
+
         document.getElementById('form-enviar-burbuja-sri')?.addEventListener('submit', async (ev) => {
             ev.preventDefault();
             const inp = document.getElementById('input-texto-burbuja-sri');
@@ -1792,12 +1835,12 @@
             const idTemporal = msgOptimista.id;
 
             try {
-                const res = await llamarAccion_('enviarMensajeChatSQL', {
+                const res = await enviarConReintento_({
                     canal: 'HUMANO',
                     empDestino: contacto.empNum,
                     chatId: chatIdVivo || 0,
                     texto: txt
-                });
+                }, 0);
                 if (res && res.success) {
                     if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
                     cargarConversacionBurbuja_(contacto.empNum);
@@ -1811,7 +1854,7 @@
                 estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
                 guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
                 renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
-                mostrarToastNotificacion_('Error', 'Error de comunicación al enviar.');
+                mostrarToastNotificacion_('Error', e?.message || 'Error de comunicación al enviar.');
             } finally {
                 estado.enviandoBurbuja = false;
             }
@@ -1931,13 +1974,15 @@
     }
 
     function renderizarFilaActivo_(c) {
+        const esActiva = String(estado.burbujaActivaEmp) === String(c.empNum);
+        const noLeidosVisibles = esActiva ? 0 : (Number(c.noLeidos) || 0);
         const est = infoEstado_(c.estadoDia);
         const estClave = normalizarEstadoDia_(c.estadoDia);
         const detTexto = String(c.detalleEstado || '').trim();
         const mostrarDetalle = (estClave === 'NO_DISPONIBLE' || estClave === 'OCUPADO') && Boolean(detTexto);
 
-        const badge = c.noLeidos > 0
-            ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${c.noLeidos}</span>`
+        const badge = noLeidosVisibles > 0
+            ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${noLeidosVisibles}</span>`
             : '';
 
         const claseDetalle = estClave === 'NO_DISPONIBLE'
@@ -1964,12 +2009,14 @@
     }
 
     function renderizarFilaDesconectado_(c) {
+        const esActiva = String(estado.burbujaActivaEmp) === String(c.empNum);
+        const noLeidosVisibles = esActiva ? 0 : (Number(c.noLeidos) || 0);
         const estClave = normalizarEstadoDia_(c.estadoDia);
         const detTexto = String(c.detalleEstado || '').trim();
         const mostrarDetalle = estClave === 'NO_DISPONIBLE' && Boolean(detTexto);
 
-        const badge = c.noLeidos > 0
-            ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${c.noLeidos}</span>`
+        const badge = noLeidosVisibles > 0
+            ? `<span class="px-2 py-0.5 rounded-full bg-[#249444] text-white text-[10px] font-black">${noLeidosVisibles}</span>`
             : '';
 
         const detalleEnLinea = mostrarDetalle
@@ -2297,10 +2344,16 @@
 
     function calcularFirmaCentro_() {
         const act = (estado.conectados || [])
-            .map(c => `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${c.noLeidos || 0}`)
+            .map(c => {
+                const nl = String(estado.burbujaActivaEmp) === String(c.empNum) ? 0 : (c.noLeidos || 0);
+                return `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${nl}`;
+            })
             .join('|');
         const des = (estado.noConectados || [])
-            .map(c => `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${c.noLeidos || 0}`)
+            .map(c => {
+                const nl = String(estado.burbujaActivaEmp) === String(c.empNum) ? 0 : (c.noLeidos || 0);
+                return `${c.empNum}:${c.estadoDia}:${c.detalleEstado || ''}:${nl}`;
+            })
             .join('|');
         return `${estado.miEstado}::${estado.miDetalle}::${act}::${des}`;
     }
@@ -2333,10 +2386,38 @@
                 actualizarBarraMiEstadoVisual_();
             }
 
-            estado.contactos = Array.isArray(res.contactos) ? res.contactos.map(normalizarContacto_) : [];
-            estado.conectados = Array.isArray(res.conectados) ? res.conectados.map(normalizarContacto_) : [];
-            estado.noConectados = Array.isArray(res.noConectados) ? res.noConectados.map(normalizarContacto_) : [];
-            estado.contadores.chat = Number(res.contadores?.chat) || 0;
+            const listaContactos = Array.isArray(res.contactos) ? res.contactos.map(normalizarContacto_) : [];
+            if (estado.burbujaActivaEmp) {
+                const actId = String(estado.burbujaActivaEmp).trim();
+                listaContactos.forEach(c => {
+                    if (String(c.empNum).trim() === actId && (Number(c.noLeidos) || 0) > 0) {
+                        c.noLeidos = 0;
+                    }
+                });
+            }
+
+            estado.contactos = listaContactos;
+            estado.conectados = Array.isArray(res.conectados)
+                ? res.conectados.map(c => {
+                    const norm = normalizarContacto_(c);
+                    if (estado.burbujaActivaEmp && String(norm.empNum).trim() === String(estado.burbujaActivaEmp).trim()) {
+                        norm.noLeidos = 0;
+                    }
+                    return norm;
+                })
+                : [];
+            estado.noConectados = Array.isArray(res.noConectados)
+                ? res.noConectados.map(c => {
+                    const norm = normalizarContacto_(c);
+                    if (estado.burbujaActivaEmp && String(norm.empNum).trim() === String(estado.burbujaActivaEmp).trim()) {
+                        norm.noLeidos = 0;
+                    }
+                    return norm;
+                })
+                : [];
+
+            const sumaNoLeidos = estado.contactos.reduce((acc, c) => acc + (Number(c.noLeidos) || 0), 0);
+            estado.contadores.chat = sumaNoLeidos;
             estado.contadores.asistente = Number(res.contadores?.asistente) || 0;
             recalcularContadorCampanita_();
 
