@@ -1592,6 +1592,8 @@
             guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
             renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, '');
 
+            const idTemporal = msgOptimista.id;
+
             try {
                 const res = await llamarAccion_('enviarMensajeChatSQL', {
                     canal: 'HUMANO',
@@ -1603,9 +1605,15 @@
                     if (res.chatId) guardarChatIdVivo_('HUMANO', contacto.empNum, res.chatId);
                     cargarConversacionBurbuja_(contacto.empNum);
                 } else {
+                    estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
+                    guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
+                    renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
                     mostrarToastNotificacion_('Aviso', res?.message || 'No se pudo enviar el mensaje.');
                 }
             } catch (e) {
+                estado.mensajesBurbuja = (estado.mensajesBurbuja || []).filter(m => m.id !== idTemporal);
+                guardarHistorialCache_(contacto.empNum, estado.mensajesBurbuja);
+                renderizarPopoverBurbuja_(resolverContactoValido_(contacto.empNum) || contacto, true, txt);
                 mostrarToastNotificacion_('Error', 'Error de comunicación al enviar.');
             } finally {
                 estado.enviandoBurbuja = false;
