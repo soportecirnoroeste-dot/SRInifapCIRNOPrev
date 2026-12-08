@@ -192,33 +192,33 @@
     }
 
     function mostrarNotificacionEscritorio_(titulo, texto, onClickNoti) {
-        try {
-            if (!('Notification' in window)) return;
-            if (Notification.permission !== 'granted') return;
+    try {
+        if (!('Notification' in window)) return;
+        if (Notification.permission !== 'granted') return;
 
-            const iconUrl = obtenerIconoNotiIniciales_(titulo);
-            const opciones = {
-                body: String(texto || 'Tienes un mensaje nuevo.'),
-                tag: 'sri-chat-noti',
-                renotify: true
-            };
-            if (iconUrl) opciones.icon = iconUrl;
+        const iconUrl = obtenerIconoNotiIniciales_(titulo);
+        const opciones = {
+            body: String(texto || 'Tienes un mensaje nuevo.'),
+            tag: 'sri-chat-noti',
+            renotify: true
+        };
+        if (iconUrl) opciones.icon = iconUrl;
 
-            const n = new Notification(String(titulo || 'Nuevo mensaje'), opciones);
+        const n = new Notification(String(titulo || 'Nuevo mensaje'), opciones);
 
-            n.onclick = () => {
-                try {
-                    window.focus();
-                } catch (e) { }
-                n.close();
-                if (typeof onClickNoti === 'function') onClickNoti();
-            };
+        n.onclick = () => {
+            try {
+                window.focus();
+            } catch (e) { }
+            n.close();
+            if (typeof onClickNoti === 'function') onClickNoti();
+        };
 
-            setTimeout(() => {
-                try { n.close(); } catch (e) { }
-            }, 6000);
-        } catch (e) { }
-    }
+        setTimeout(() => {
+            try { n.close(); } catch (e) { }
+        }, 6000);
+    } catch (e) { }
+}
 
     function inicializarIndicadorPestana_() {
         if (!tituloBasePestana_) {
