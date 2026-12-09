@@ -1,6 +1,13 @@
 // ==========================================
 // ROUTER PROTEGIDO Y VISTAS (CIRNODIRAD)
 // ==========================================
+function capitalizarPrimeraLetraDir_(texto) {
+    const limpio = String(texto ?? '').trim();
+    if (!limpio) return '';
+    const minus = limpio.toLocaleLowerCase('es-MX');
+    return minus.charAt(0).toLocaleUpperCase('es-MX') + minus.slice(1);
+}
+
 function cifrarRutaInternaDir_(claveDep, subId = '') {
     const depLimpio = String(claveDep || window.cirnodiradConfig?.claveDep || '1').trim();
     if (window.SriRutaSegura && typeof window.SriRutaSegura.cifrar === 'function') {
@@ -262,8 +269,8 @@ window.cargarMenuDepartamentoDirAd = function () {
     }
 
     const tarjetasHtml = opcionesVisibles.map(opt => {
-        const tituloLimpio = String(opt.title || 'Módulo').trim();
-        const descripcionCorta = `Módulo de gestión para ${tituloLimpio.toLowerCase()}.`;
+        const tituloLimpio = capitalizarPrimeraLetraDir_(opt.title || 'Módulo');
+        const descripcionCorta = `Módulo de gestión para ${tituloLimpio.toLocaleLowerCase('es-MX')}.`;
         const iconoTarjeta = opt.icon || '📁';
 
         return `
