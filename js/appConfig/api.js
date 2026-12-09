@@ -41,16 +41,10 @@ const PERSONAL_API_URL =
 
 const API_TIMEOUT_MS = 25000;
 
-/**
- * Obtiene la URL activa del endpoint directo de login
- */
 function obtenerUrlLoginActual_() {
     return (window.SRIAmbiente && window.SRIAmbiente.loginUrl) || LOGIN_API_URL;
 }
 
-/**
- * Obtiene la URL activa del endpoint directo de puente SQL (/api/puente-operacion)
- */
 function obtenerUrlPuenteOperacionActual_() {
     if (window.SRIAmbiente && window.SRIAmbiente.puenteOperacionUrl) {
         return window.SRIAmbiente.puenteOperacionUrl;
@@ -62,9 +56,6 @@ function obtenerUrlPuenteOperacionActual_() {
     return PUENTE_OPERACION_API_URL;
 }
 
-/**
- * Obtiene la URL activa del endpoint directo de biométrico (/api/biometrico)
- */
 function obtenerUrlBiometricoActual_() {
     if (window.SRIAmbiente && window.SRIAmbiente.biometricoUrl) {
         return window.SRIAmbiente.biometricoUrl;
@@ -76,9 +67,6 @@ function obtenerUrlBiometricoActual_() {
     return BIOMETRICO_API_URL;
 }
 
-/**
- * Obtiene la URL activa del endpoint directo de campos y centros (/api/campos-centros)
- */
 function obtenerUrlCamposCentrosActual_() {
     if (window.SRIAmbiente && window.SRIAmbiente.camposCentrosUrl) {
         return window.SRIAmbiente.camposCentrosUrl;
@@ -90,9 +78,6 @@ function obtenerUrlCamposCentrosActual_() {
     return CAMPOS_CENTROS_API_URL;
 }
 
-/**
- * Obtiene la URL activa del endpoint directo de catálogo general (/api/catalogo-gral)
- */
 function obtenerUrlCatalogoGralActual_() {
     if (window.SRIAmbiente && window.SRIAmbiente.catalogoGralUrl) {
         return window.SRIAmbiente.catalogoGralUrl;
@@ -104,9 +89,6 @@ function obtenerUrlCatalogoGralActual_() {
     return CATALOGO_GRAL_API_URL;
 }
 
-/**
- * Helper: resuelve la URL activa del endpoint directo de chat y notificaciones (/api/chat-notis)
- */
 function obtenerUrlChatNotisActual_() {
     if (window.SRIAmbiente && window.SRIAmbiente.chatNotisUrl) {
         return window.SRIAmbiente.chatNotisUrl;
@@ -151,6 +133,37 @@ function obtenerUrlPersonalActual_() {
     return PERSONAL_API_URL;
 }
 
+function obtenerTokenSesionActual_() {
+    const storages = [sessionStorage, localStorage];
+    for (const st of storages) {
+        if (!st) continue;
+        const tok = st.getItem("sri_session_token");
+        if (tok && String(tok).trim()) {
+            return String(tok).trim();
+        }
+        const rawActivo = st.getItem("usuarioActivo");
+        if (rawActivo) {
+            try {
+                const obj = JSON.parse(rawActivo);
+                if (obj && obj.sessionToken) return String(obj.sessionToken).trim();
+            } catch (_) {}
+        }
+    }
+    return "";
+}
+
+function guardarTokenSesionActual_(token) {
+    if (!token) return;
+    const limpio = String(token).trim();
+    try { sessionStorage.setItem("sri_session_token", limpio); } catch (_) {}
+    try { localStorage.setItem("sri_session_token", limpio); } catch (_) {}
+}
+
+function limpiarTokenSesionActual_() {
+    try { sessionStorage.removeItem("sri_session_token"); } catch (_) {}
+    try { localStorage.removeItem("sri_session_token"); } catch (_) {}
+}
+
 /**
  * Construye headers y base de datos para peticiones directas al backend local
  */
@@ -162,6 +175,11 @@ function obtenerContextoBackendDirecto_() {
     const token = window.SRIAmbiente && window.SRIAmbiente.apiToken;
     if (token) {
         headers["x-api-token"] = token;
+    }
+
+    const sessionToken = obtenerTokenSesionActual_();
+    if (sessionToken) {
+        headers["x-session-token"] = sessionToken;
     }
 
     const database = window.SRIAmbiente && window.SRIAmbiente.database;
@@ -232,9 +250,6 @@ function obtenerRegIdSesionActual_() {
     return 0;
 }
 
-/**
- * Llama al endpoint directo /api/puente-operacion (OBTENER | CONSULTA | COMANDO)
- */
 async function callPuenteOperacion(modo, { sqlTexto = null, ambiente = null, database = null } = {}) {
     const controller = new AbortController();
     const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -288,9 +303,6 @@ async function callPuenteOperacion(modo, { sqlTexto = null, ambiente = null, dat
     }
 }
 
-/**
- * Llama al endpoint directo /api/biometrico (GUARDAR | VERIFICAR | LISTAR_PLANO)
- */
 async function callBiometricoDirecto(payload = {}) {
     const controller = new AbortController();
     const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -341,9 +353,6 @@ async function callBiometricoDirecto(payload = {}) {
     }
 }
 
-/**
- * Llama al endpoint directo /api/chat-notis
- */
 async function callChatNotisDirecto(accion, datos = {}) {
     const controller = new AbortController();
     const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -397,13 +406,10 @@ async function callChatNotisDirecto(accion, datos = {}) {
     }
 }
 
-/**
- * ==========================================
- * MÉTODOS DE LA API (Endpoints del Cliente)
- * ==========================================
- */
-
 const API = {
+    limpiarSesionToken() {
+        limpiarTokenSesionActual_();
+    },
     async checkHealth() {
         const res = await this.obtenerCatalogoGral({ estatus: "ACTIVO" });
         return {
@@ -492,11 +498,18 @@ const API = {
             }
 
             const rawText = await response.text();
+            let parsed;
             try {
-                return JSON.parse(rawText);
+                parsed = JSON.parse(rawText);
             } catch (_) {
                 throw new Error("La respuesta del servidor no es JSON válido.");
             }
+
+            if (parsed && parsed.success && parsed.sessionToken) {
+                guardarTokenSesionActual_(parsed.sessionToken);
+            }
+
+            return parsed;
         } catch (error) {
             const esTimeout = error?.name === "AbortError";
             const mensajeError = esTimeout
