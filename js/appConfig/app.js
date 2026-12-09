@@ -215,15 +215,18 @@ const SistemaGlobal = {
             } catch (e) { }
         }
 
-        if (typeof window.callAppsScript === 'function') {
+        if (window.API && typeof window.API.obtenerCatalogoGral === 'function') {
             try {
                 const noEmp = this.obtenerNumeroEmpleadoActual();
-                const respuestaRed = await window.callAppsScript("obtenerDatosSistema", {
-                    empAutor: noEmp,
-                    noEmpleadoSesion: noEmp,
-                    usuario: noEmp
+                const respuestaRed = await window.API.obtenerCatalogoGral({
+                    estatus: 'ACTIVO',
+                    ...(noEmp ? {
+                        empAutor: noEmp,
+                        noEmpleadoSesion: noEmp,
+                        usuario: noEmp
+                    } : {})
                 });
-                if (respuestaRed) {
+                if (respuestaRed && respuestaRed.success !== false) {
                     const depsRed = respuestaRed.departamentos || respuestaRed.modulos || [];
                     const subsRed = respuestaRed.submodulos || [];
                     window.allSubModulosData = subsRed;
@@ -256,13 +259,16 @@ const SistemaGlobal = {
             }
         } catch (e) { }
 
-        if ((!regionales || regionales.length === 0) && typeof window.callAppsScript === 'function') {
+        if ((!regionales || regionales.length === 0) && window.API && typeof window.API.obtenerCatalogoGral === 'function') {
             try {
                 const noEmp = this.obtenerNumeroEmpleadoActual();
-                const resp = await window.callAppsScript('obtenerDatosSistema', {
-                    empAutor: noEmp,
-                    noEmpleadoSesion: noEmp,
-                    usuario: noEmp
+                const resp = await window.API.obtenerCatalogoGral({
+                    estatus: 'ACTIVO',
+                    ...(noEmp ? {
+                        empAutor: noEmp,
+                        noEmpleadoSesion: noEmp,
+                        usuario: noEmp
+                    } : {})
                 });
                 if (resp && Array.isArray(resp.regionales)) {
                     regionales = resp.regionales;
@@ -313,9 +319,14 @@ const SistemaGlobal = {
             }
         } catch (e) { }
 
-        if (noEmp && typeof window.callAppsScript === 'function') {
+        if (noEmp && window.API && typeof window.API.obtenerMatrizSisPermisos === 'function') {
             try {
-                const respMatriz = await window.callAppsScript('obtenerMatrizSisPermisos', { numEmp: String(noEmp).trim() });
+                const respMatriz = await window.API.obtenerMatrizSisPermisos({
+                    numEmp: String(noEmp).trim(),
+                    empAutor: String(noEmp).trim(),
+                    noEmpleadoSesion: String(noEmp).trim(),
+                    usuario: String(noEmp).trim()
+                });
                 const mapa = (respMatriz && respMatriz.success && respMatriz.permisos && typeof respMatriz.permisos === 'object')
                     ? respMatriz.permisos
                     : (this.esMapaPermisosValido(respMatriz) ? respMatriz : {});
@@ -932,12 +943,12 @@ async function guardarNuevaPassword(event) {
     }
 
     try {
-        if (typeof window.callAppsScript !== 'function') {
+        if (!window.API || typeof window.API.cambiarPasswordUsuario !== 'function') {
             mostrarMensajePassword('No está disponible el servicio de conexión.', false);
             return;
         }
 
-        const resp = await window.callAppsScript('cambiarPasswordUsuario', {
+        const resp = await window.API.cambiarPasswordUsuario({
             numEmp: noEmp,
             noEmp: noEmp,
             passActual: passActual,
