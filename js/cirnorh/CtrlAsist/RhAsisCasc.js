@@ -22,7 +22,7 @@
 
     function obtenerLlaveCacheBiometrico_(nivel, centroUsuario) {
         const base = obtenerClaveCacheAsis_();
-        const restriccion = (nivel < 3 && centroUsuario) ? RhAsisCasc.normalizarIdCentro(centroUsuario) : 'todos';
+        const restriccion = (nivel < 4 && centroUsuario) ? RhAsisCasc.normalizarIdCentro(centroUsuario) : 'todos';
         return `${base}_niv${nivel}_cen${restriccion}`;
     }
 
@@ -227,7 +227,7 @@
         },
 
         obtenerClaveCentroActual: function () {
-            const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 3);
+            const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 4);
             const selectCentro = document.getElementById('selectCentroCargaAdmin');
 
             if (!puedeElegirCentro) {
@@ -243,7 +243,7 @@
         },
 
         cargarCamposPorRegional: async function (forzarRecarga = false) {
-            if (_permisoActualCache !== null && _permisoActualCache < 3) {
+            if (_permisoActualCache !== null && _permisoActualCache < 4) {
                 return;
             }
 
@@ -333,7 +333,7 @@
             const permisoUsuario = datosPermiso.permiso;
             _permisoActualCache = permisoUsuario;
 
-            const puedeElegirCentro = (permisoUsuario >= 3);
+            const puedeElegirCentro = (permisoUsuario >= 4);
             const centroUsuario = RhAsisCasc.obtenerCentroUsuarioLogueado();
             _centroRestringidoActual = !puedeElegirCentro ? centroUsuario : "";
 
@@ -548,7 +548,7 @@
                     return;
                 }
 
-                const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 3);
+                const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 4);
                 const selectCentro = document.getElementById('selectCentroCargaAdmin');
 
                 if (puedeElegirCentro && selectCentro && selectCentro.tagName === 'SELECT' && selectCentro.selectedIndex >= 0) {
@@ -695,7 +695,7 @@
                 const payload = {
                     nivel: nivel,
                     ...(numEmpSesion ? { empAutor: numEmpSesion, noEmpleadoSesion: numEmpSesion, usuario: numEmpSesion } : {}),
-                    ...((nivel < 3 && centroUsuario) ? { cenId: centroUsuario } : {})
+                    ...((nivel < 4 && centroUsuario) ? { cenId: centroUsuario } : {})
                 };
 
                 const res = await window.API.listarBiometricoPlano(payload);
@@ -842,7 +842,7 @@
             const fechaHasta = document.getElementById('filtroFechaHasta')?.value || "";
             const numEmpFiltro = document.getElementById('filtroNumEmpBio')?.value.toLowerCase().trim() || "";
             const centroFiltro = document.getElementById('filtroCentroBio')?.value.toLowerCase().trim() || "";
-            const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 3);
+            const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 4);
             const centroRestringido = (!puedeElegirCentro && _centroRestringidoActual)
                 ? RhAsisCasc.normalizarIdCentro(_centroRestringidoActual)
                 : "";
@@ -885,7 +885,7 @@
             const exportText = document.getElementById('exportText');
 
             try {
-                const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 3);
+                const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 4);
                 const selectCarga = document.getElementById('selectCentroCargaAdmin') || document.getElementById('selectCentroCarga') || document.getElementById('selectCentro') || document.getElementById('filtroCentroBio');
                 const inputFiltroTabla = document.getElementById('filtroCentroTabla') || document.getElementById('inputFiltroCentro');
 
