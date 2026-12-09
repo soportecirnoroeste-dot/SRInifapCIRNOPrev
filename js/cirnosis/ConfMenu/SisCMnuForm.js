@@ -261,8 +261,8 @@
                 return;
             }
 
-            if (typeof window.callAppsScript === 'function') {
-                const resp = await window.callAppsScript('guardarModuloMenuSQL', payload);
+            if (window.API && typeof window.API.guardarModuloMenu === 'function') {
+                const resp = await window.API.guardarModuloMenu(payload);
                 if (resp && resp.success === false) {
                     notificar_(resp.message || 'No se pudo guardar el módulo.');
                     return;
@@ -329,8 +329,8 @@
                 return;
             }
 
-            if (typeof window.callAppsScript === 'function') {
-                const resp = await window.callAppsScript('guardarSubmoduloMenuSQL', payload);
+            if (window.API && typeof window.API.guardarSubmoduloMenu === 'function') {
+                const resp = await window.API.guardarSubmoduloMenu(payload);
                 if (resp && resp.success === false) {
                     notificar_(resp.message || 'No se pudo guardar el submódulo.');
                     return;
