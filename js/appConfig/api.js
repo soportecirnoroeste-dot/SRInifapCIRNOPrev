@@ -242,6 +242,7 @@ async function callPuenteOperacion(modo, { sqlTexto = null, ambiente = null, dat
     try {
         const urlPuente = obtenerUrlPuenteOperacionActual_();
         const ctx = obtenerContextoBackendDirecto_();
+        const empSesion = obtenerEmpSesionActual();
         const modoLimpio = String(modo || "").trim().toUpperCase();
         const dbElegida = database || ctx.database;
         const ambElegido = ambiente || ctx.ambiente;
@@ -252,6 +253,7 @@ async function callPuenteOperacion(modo, { sqlTexto = null, ambiente = null, dat
             signal: controller.signal,
             headers: ctx.headers,
             body: JSON.stringify({
+                ...(empSesion ? { empAutor: empSesion } : {}),
                 modo: modoLimpio,
                 sqlTexto,
                 ambiente: ambElegido,
@@ -297,6 +299,7 @@ async function callBiometricoDirecto(payload = {}) {
         const urlBio = obtenerUrlBiometricoActual_();
         const { headers, database } = obtenerContextoBackendDirecto_();
         const datos = (payload && typeof payload === "object") ? payload : {};
+        const empSesion = obtenerEmpSesionActual();
 
         const response = await fetch(urlBio, {
             method: "POST",
@@ -304,6 +307,7 @@ async function callBiometricoDirecto(payload = {}) {
             signal: controller.signal,
             headers,
             body: JSON.stringify({
+                ...(empSesion && !datos.empAutor && !datos.noEmpleadoSesion ? { empAutor: empSesion } : {}),
                 ...datos,
                 accion: String(datos.accion || "").trim().toUpperCase(),
                 ...(database && !datos.database ? { database } : {})
@@ -590,6 +594,7 @@ const API = {
             const urlPerm = obtenerUrlCtrlPermisosActual_();
             const { headers, database } = obtenerContextoBackendDirecto_();
             const payload = (datos && typeof datos === "object") ? datos : {};
+            const empSesion = obtenerEmpSesionActual();
 
             const response = await fetch(urlPerm, {
                 method: "POST",
@@ -597,6 +602,7 @@ const API = {
                 signal: controller.signal,
                 headers,
                 body: JSON.stringify({
+                    ...(empSesion && !payload.empAutor && !payload.noEmpleadoSesion ? { empAutor: empSesion } : {}),
                     ...payload,
                     accion: String(accion || payload.accion || "MATRIZ").trim().toUpperCase(),
                     ...(database && !payload.database ? { database } : {})
@@ -640,6 +646,7 @@ const API = {
             const urlMenu = obtenerUrlCnfgMenuActual_();
             const { headers, database } = obtenerContextoBackendDirecto_();
             const payload = (datos && typeof datos === "object") ? datos : {};
+            const empSesion = obtenerEmpSesionActual();
 
             const response = await fetch(urlMenu, {
                 method: "POST",
@@ -647,6 +654,7 @@ const API = {
                 signal: controller.signal,
                 headers,
                 body: JSON.stringify({
+                    ...(empSesion && !payload.empAutor && !payload.noEmpleadoSesion ? { empAutor: empSesion } : {}),
                     ...payload,
                     tipo: "MODULO",
                     ...(database && !payload.database ? { database } : {})
@@ -677,6 +685,7 @@ const API = {
             const urlMenu = obtenerUrlCnfgMenuActual_();
             const { headers, database } = obtenerContextoBackendDirecto_();
             const payload = (datos && typeof datos === "object") ? datos : {};
+            const empSesion = obtenerEmpSesionActual();
 
             const response = await fetch(urlMenu, {
                 method: "POST",
@@ -684,6 +693,7 @@ const API = {
                 signal: controller.signal,
                 headers,
                 body: JSON.stringify({
+                    ...(empSesion && !payload.empAutor && !payload.noEmpleadoSesion ? { empAutor: empSesion } : {}),
                     ...payload,
                     tipo: "SUBMODULO",
                     ...(database && !payload.database ? { database } : {})
@@ -714,6 +724,7 @@ const API = {
             const urlPersonal = obtenerUrlPersonalActual_();
             const { headers, database } = obtenerContextoBackendDirecto_();
             const payload = (datos && typeof datos === "object") ? datos : {};
+            const empSesion = obtenerEmpSesionActual();
             const accionLimpia = String(accion || payload.accion || "LISTAR").trim().toUpperCase();
 
             const response = await fetch(urlPersonal, {
@@ -722,6 +733,7 @@ const API = {
                 signal: controller.signal,
                 headers,
                 body: JSON.stringify({
+                    ...(empSesion && !payload.empAutor && !payload.noEmpleadoSesion ? { empAutor: empSesion } : {}),
                     ...payload,
                     accion: accionLimpia,
                     ...(database && !payload.database ? { database } : {})
@@ -761,7 +773,7 @@ const API = {
     },
     async cambiarPasswordUsuario(datos = {}) {
         return await this.llamarPersonal("CAMBIAR_PASSWORD", datos);
-    },
+    }
 };
 
 window.API = API;
