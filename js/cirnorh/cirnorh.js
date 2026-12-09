@@ -1,6 +1,13 @@
 // ==========================================
 // PUENTES GLOBALES Y ROUTER PROTEGIDO (CIRNORH)
 // ==========================================
+function capitalizarPrimeraLetraRh_(texto) {
+    const limpio = String(texto ?? '').trim();
+    if (!limpio) return '';
+    const minus = limpio.toLocaleLowerCase('es-MX');
+    return minus.charAt(0).toLocaleUpperCase('es-MX') + minus.slice(1);
+}
+
 window.manejarAccionSeccion_cirnorh = function (idOpt) {
     manejarAccionSeccionRh(idOpt);
 };
@@ -270,7 +277,7 @@ function ejecutarCargaSeccionRh(idOpt) {
         tituloFallback = "Oficios";
     }
 
-    const tituloFinal = (optEncontrada && optEncontrada.title) ? optEncontrada.title : tituloFallback;
+    const tituloFinal = capitalizarPrimeraLetraRh_((optEncontrada && optEncontrada.title) ? optEncontrada.title : tituloFallback);
 
     if (idMinus.includes('personal') || idMinus === 'per' || idMinus === '1' || tituloFinal.toLowerCase().includes('personal')) {
         if (typeof cargarPersonalRh === 'function') {
@@ -345,8 +352,8 @@ window.cargarMenuDepartamento = function () {
     }
 
     const tarjetasHtml = opcionesVisibles.map(opt => {
-        const tituloLimpio = String(opt.title || 'Módulo').trim();
-        const descripcionCorta = `Módulo de gestión para ${tituloLimpio.toLowerCase()}.`;
+        const tituloLimpio = capitalizarPrimeraLetraRh_(opt.title || 'Módulo');
+        const descripcionCorta = `Módulo de gestión para ${tituloLimpio.toLocaleLowerCase('es-MX')}.`;
         const iconoTarjeta = opt.icon || `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>`;
 
         return `
