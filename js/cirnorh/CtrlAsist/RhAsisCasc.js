@@ -38,7 +38,7 @@
         urlsSistemasExternos: {
             paso1: {
                 titulo: 'Paso 1 · Conexión Biométricos',
-                url: 'http://biometrico.inifap.gob.mx/LoginBio.aspx?ReturnUrl=%2fAspx%2fCarga.aspx',
+                url: 'http://biometrico.inifap.gob.mx/LoginBio.aspx?ReturnUrl=%2f',
                 ventanaNombre: 'VisorBiometricoINIFAP'
             },
             paso2: {
@@ -473,23 +473,30 @@
                                     ${avisoBioHttp}
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <button type="button" onclick="RhAsisCasc.recargarIframeTab('paso1')"
-                                        class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition cursor-pointer">
-                                        Recargar
+                                    <button type="button" onclick="RhAsisCasc.abrirVentanaBiometrico()"
+                                        class="px-3.5 py-2 bg-[#249444] hover:bg-[#1e7a37] text-white rounded-xl text-xs font-bold transition cursor-pointer">
+                                        Abrir / Enfocar ventana
                                     </button>
-                                    <a href="${urlBio}" target="_blank" rel="noopener noreferrer"
-                                        class="px-3.5 py-2 bg-[#249444] hover:bg-[#1e7a37] text-white rounded-xl text-xs font-bold transition no-underline">
-                                        Abrir en ventana
-                                    </a>
                                     <button type="button" onclick="RhAsisCasc.cambiarTabAsistencia('paso2')"
                                         class="px-3.5 py-2 bg-stone-800 hover:bg-stone-900 text-white rounded-xl text-xs font-bold transition cursor-pointer">
                                         Ir a Paso 2 →
                                     </button>
                                 </div>
                             </div>
-                            <div class="w-full rounded-2xl overflow-hidden border border-stone-200 bg-stone-50">
-                                <iframe id="iframe-paso1" src="${urlBio}" title="Conexión Biométricos"
-                                    class="w-full h-[74vh] min-h-[540px] border-0 block"></iframe>
+                            <div class="w-full rounded-2xl border border-stone-200 bg-stone-50/80 p-8 text-center space-y-4">
+                                <p class="text-xs text-stone-600 max-w-xl mx-auto leading-relaxed">
+                                    El portal de Biométricos opera en <span class="font-mono font-bold text-stone-800">HTTP</span> y el navegador bloquea su carga dentro de un marco <span class="font-mono">HTTPS</span>. Ábrelo en su ventana dedicada para iniciar sesión y descargar los datos, y luego continúa al Paso 2.
+                                </p>
+                                <div class="flex items-center justify-center gap-3 flex-wrap">
+                                    <button type="button" onclick="RhAsisCasc.abrirVentanaBiometrico()"
+                                        class="px-5 py-2.5 bg-[#249444] hover:bg-[#1e7a37] text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs">
+                                        Abrir Conexión Biométricos
+                                    </button>
+                                    <button type="button" onclick="RhAsisCasc.cambiarTabAsistencia('paso2')"
+                                        class="px-5 py-2.5 bg-stone-200 hover:bg-stone-300 text-stone-800 rounded-xl text-xs font-bold transition cursor-pointer">
+                                        Continuar a Paso 2 (SIGI)
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
