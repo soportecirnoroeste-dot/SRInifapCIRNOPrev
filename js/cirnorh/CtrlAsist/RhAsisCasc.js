@@ -195,18 +195,17 @@
                 }
             }
 
-            const apiCall = window.callAppsScript || window.FetchAPI;
             const usuarioActivo = (() => {
                 try { return JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { return {}; }
             })();
             const moduloNombreCorto = usuarioActivo.SRIModNomC || configModulo.deptoKey || "";
 
-            if (!apiCall || !numEmp) {
+            if (!window.API || typeof window.API.obtenerPermisoSubmodulo !== "function" || !numEmp) {
                 return { permiso: 0, numEmp };
             }
 
             try {
-                const res = await apiCall("obtenerPermisoSubmoduloSQL", {
+                const res = await window.API.obtenerPermisoSubmodulo({
                     numEmp: numEmp,
                     empAutor: numEmp,
                     noEmpleadoSesion: numEmp,
@@ -221,7 +220,7 @@
                     return { permiso: niv, numEmp };
                 }
             } catch (e) {
-                console.error("❌ [DINÁMICO] Error al consultar permisos en:", e);
+                console.error("❌ [DINÁMICO] Error al consultar permisos:", e);
             }
 
             return { permiso: 0, numEmp };
@@ -248,17 +247,16 @@
                 return;
             }
 
-            const apiCall = window.callAppsScript || window.FetchAPI;
             const selectElement = document.getElementById('selectCentroCargaAdmin');
 
-            if (!selectElement || selectElement.tagName !== 'SELECT' || !apiCall) return;
+            if (!selectElement || selectElement.tagName !== 'SELECT' || !window.API || typeof window.API.obtenerCamposPorRegional !== 'function') return;
             if (!forzarRecarga && _camposCargadosEnSesion && selectElement.options.length > 1) return;
 
             const numEmp = RhAsisCasc.obtenerNumEmpleadoLogueado();
             const regId = RhAsisCasc.obtenerRegionUsuarioLogueado();
 
             try {
-                const res = await apiCall("obtenerCamposPorRegionalSQL", {
+                const res = await window.API.obtenerCamposPorRegional({
                     ...(regId ? { regId: regId } : {}),
                     ...(numEmp ? { empAutor: numEmp, noEmpleadoSesion: numEmp, usuario: numEmp } : {})
                 });
@@ -483,7 +481,6 @@
 
             const labelCarga = document.getElementById('labelCargaDatos');
             const textCarga = document.getElementById('textoCargaBtn');
-            const apiCall = window.callAppsScript || window.FetchAPI;
             const numEmpSesion = RhAsisCasc.obtenerNumEmpleadoLogueado();
 
             try {
@@ -587,8 +584,8 @@
                 const fechaPrimerRegistroNorm = RhAsisCasc.normalizarFechaFiltro(rawFechaPrimerRegistro);
                 const claveCentroSeleccionado = RhAsisCasc.obtenerClaveCentroActual();
 
-                if (apiCall) {
-                    const verificacion = await apiCall("verificarFechaBiometrico", {
+                if (window.API && typeof window.API.verificarBiometrico === 'function' && typeof window.API.guardarBiometrico === 'function') {
+                    const verificacion = await window.API.verificarBiometrico({
                         numEmp: primerNumEmp,
                         fecha: fechaPrimerRegistroNorm,
                         ...(numEmpSesion ? { empAutor: numEmpSesion, noEmpleadoSesion: numEmpSesion, usuario: numEmpSesion } : {})
@@ -649,7 +646,7 @@
                             ];
                         });
 
-                        const resultado = await apiCall("guardarBiometrico", {
+                        const resultado = await window.API.guardarBiometrico({
                             filas: rowsParaSql,
                             ...(numEmpSesion ? { empAutor: numEmpSesion, noEmpleadoSesion: numEmpSesion, usuario: numEmpSesion } : {})
                         });
@@ -693,8 +690,7 @@
                     return;
                 }
 
-                const apiCall = window.callAppsScript || window.FetchAPI;
-                if (!apiCall) return;
+                if (!window.API || typeof window.API.listarBiometricoPlano !== 'function') return;
 
                 const payload = {
                     nivel: nivel,
@@ -702,7 +698,7 @@
                     ...((nivel < 3 && centroUsuario) ? { cenId: centroUsuario } : {})
                 };
 
-                const res = await apiCall("obtenerTodosLosRegistrosPlano", payload);
+                const res = await window.API.listarBiometricoPlano(payload);
                 let listaRegistros = [];
 
                 if (res) {
