@@ -714,7 +714,63 @@ const API = {
         } finally {
             clearTimeout(timerId);
         }
-    }
+    },
+    async llamarPersonal(accion, datos = {}) {
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+        try {
+            const urlPersonal = obtenerUrlPersonalActual_();
+            const { headers, database } = obtenerContextoBackendDirecto_();
+            const payload = (datos && typeof datos === "object") ? datos : {};
+            const accionLimpia = String(accion || payload.accion || "LISTAR").trim().toUpperCase();
+
+            const response = await fetch(urlPersonal, {
+                method: "POST",
+                mode: "cors",
+                signal: controller.signal,
+                headers,
+                body: JSON.stringify({
+                    ...payload,
+                    accion: accionLimpia,
+                    ...(database && !payload.database ? { database } : {})
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Error HTTP: ${response.status}`);
+            }
+            return await response.json();
+        } catch (error) {
+            console.error(`Error en API.llamarPersonal [${accion}]:`, error);
+            const esListar = String(accion || "LISTAR").trim().toUpperCase() === "LISTAR";
+            return {
+                success: false,
+                message: error?.name === "AbortError"
+                    ? "Tiempo de espera agotado al conectar con el servidor."
+                    : "Error de conexión con el módulo de personal.",
+                ...(esListar ? { data: [] } : {})
+            };
+        } finally {
+            clearTimeout(timerId);
+        }
+    },
+    async obtenerPersonal(params = {}) {
+        const res = await this.llamarPersonal("LISTAR", params);
+        return (res && res.success && Array.isArray(res.data)) ? res.data : [];
+    },
+    async guardarPersonal(datos = {}) {
+        return await this.llamarPersonal("GUARDAR", datos);
+    },
+    async actualizarPersonal(datos = {}) {
+        return await this.llamarPersonal("ACTUALIZAR", datos);
+    },
+    async darDeBajaPersonal(datos = {}) {
+        return await this.llamarPersonal("BAJA", datos);
+    },
+    async cambiarPasswordUsuario(datos = {}) {
+        return await this.llamarPersonal("CAMBIAR_PASSWORD", datos);
+    },
 };
 
 window.API = API;
