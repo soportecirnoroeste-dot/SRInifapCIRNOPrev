@@ -40,6 +40,10 @@ const CNFG_MENU_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.cnfgMenuUrl) ||
     "https://api.srinifapcirno.dpdns.org/api/cnfg-menu";
 
+const PERSONAL_API_URL =
+    (window.SRIAmbiente && window.SRIAmbiente.personalUrl) ||
+    "https://api.srinifapcirno.dpdns.org/api/personal";
+
 const API_TIMEOUT_MS = 25000;
 
 /**
@@ -412,6 +416,17 @@ function obtenerUrlCnfgMenuActual_() {
         return urlPuente.replace("/api/puente-operacion", "/api/cnfg-menu");
     }
     return CNFG_MENU_API_URL;
+}
+
+function obtenerUrlPersonalActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.personalUrl) {
+        return window.SRIAmbiente.personalUrl;
+    }
+    const urlPuente = obtenerUrlPuenteOperacionActual_();
+    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+        return urlPuente.replace("/api/puente-operacion", "/api/personal");
+    }
+    return PERSONAL_API_URL;
 }
 
 /**
