@@ -905,13 +905,37 @@
                     return;
                 }
 
-                let centroRealDelGrid = "";
-                if (registrosAExportar && registrosAExportar.length > 0) {
-                    const primeraFila = registrosAExportar[0];
-                    const rawCentro = Array.isArray(primeraFila) ? primeraFila[0] : (primeraFila.Centro || primeraFila.SRICenId || "");
-                    centroRealDelGrid = String(rawCentro).split('-')[0].trim();
-                }
+                // Normaliza cada fila (venga como objeto SQL o como arreglo) a las 12 columnas + NomEmp
+                const normalizarFilaExport = (r) => {
+                    if (Array.isArray(r)) {
+                        return [
+                            r[0] ?? "", r[1] ?? "", r[2] ?? "", r[3] ?? "",
+                            r[4] ?? "", r[5] ?? "", r[6] ?? "", r[7] ?? "",
+                            r[8] ?? "", r[9] ?? "", r[10] ?? "", r[11] ?? "",
+                            r[12] ?? ""
+                        ];
+                    }
+                    return [
+                        r.Centro ?? r.SRICenId ?? "",
+                        r.NumEmp ?? r.SRIPerNumE ?? "",
+                        r.SRICtrlAHrE ?? r["Hra.Entrada"] ?? "",
+                        r.SRICtrlAHrS ?? r["Hra. Salida"] ?? "",
+                        r.SRICtrlAHrRg ?? r["Hra.Registro"] ?? "",
+                        r.SRICtrlAReg ?? r["Registro"] ?? "",
+                        r.SRICtrlAFeRg ?? r["Fecha Reg."] ?? "",
+                        r.SRICtrlADia ?? r["Día Reg."] ?? "",
+                        r.SRICtrlAMen ?? r["Retardo Men."] ?? "",
+                        r.SRICtrlAMed ?? r["Retardo Med."] ?? "",
+                        r.SRICtrlAMay ?? r["Retardo May."] ?? "",
+                        r.SRICtrlAFalta ?? r["Falta"] ?? "",
+                        r.NomEmp ?? r.SRIEmpNom ?? ""
+                    ];
+                };
 
+                const filasNormalizadas = registrosAExportar.map(normalizarFilaExport);
+
+                const rawCentro = String(filasNormalizadas[0][0] || "");
+                const centroRealDelGrid = rawCentro.split('-')[0].trim();
                 const centroFinalArchivo = centroRealDelGrid || valSelectCarga || valFiltroTabla || _centroRestringidoActual || "Gen";
 
                 if (typeof ExcelJS === 'undefined') {
@@ -937,9 +961,8 @@
                 } catch (err) { }
 
                 const mapearRegistros = (lista) => {
-                    return lista.map(r => {
-                        const celdas = Array.isArray(r) ? [...r] : RhAsisCasc.rawHeaderGlobal.map(h => r[h] || "");
-                        return celdas.map((c, index) => {
+                    return lista.map(celdas => {
+                        return celdas.slice(0, 12).map((c, index) => {
                             let val = c;
                             if (index === 2 || index === 3) {
                                 val = RhAsisCasc.extraerHoraLegible ? RhAsisCasc.extraerHoraLegible(val, false) : val;
@@ -958,13 +981,13 @@
 
                 const gruposAProcesar = {};
                 if (!numEmpFiltro) {
-                    registrosAExportar.forEach(row => {
+                    filasNormalizadas.forEach(row => {
                         const empId = String(row[1] || "S_N").trim();
                         if (!gruposAProcesar[empId]) gruposAProcesar[empId] = [];
                         gruposAProcesar[empId].push(row);
                     });
                 } else {
-                    gruposAProcesar[`Emp_${numEmpFiltro}`] = registrosAExportar;
+                    gruposAProcesar[`Emp_${numEmpFiltro}`] = filasNormalizadas;
                 }
 
                 const chavesGrupos = Object.keys(gruposAProcesar);
@@ -981,15 +1004,7 @@
                     const rowsMapeadas = mapearRegistros(filasGrupo);
                     const etiquetaEmp = numEmpFiltro ? numEmpFiltro : key.replace(/^Emp_/, '');
 
-                    let nombreEmpleadoEncontrado = "";
-                    if (filasGrupo && filasGrupo.length > 0) {
-                        const primeraFila = filasGrupo[0];
-                        if (Array.isArray(primeraFila) && primeraFila[12]) {
-                            nombreEmpleadoEncontrado = String(primeraFila[12]).trim();
-                        } else if (typeof primeraFila === 'object' && primeraFila.NomEmp) {
-                            nombreEmpleadoEncontrado = String(primeraFila.NomEmp).trim();
-                        }
-                    }
+                    const nombreEmpleadoEncontrado = String(filasGrupo[0]?.[12] || "").trim();
 
                     const textoIncidencias = nombreEmpleadoEncontrado
                         ? `INCIDENCIAS DEL EMPLEADO: ${etiquetaEmp} - ${nombreEmpleadoEncontrado.toUpperCase()}`
@@ -1056,13 +1071,15 @@
                         let fontColor = "000000";
                         let isBold = false;
 
-                        if (dRow[11]) {
+                        const tieneMarca = (v) => v !== null && v !== undefined && String(v).trim() !== "" && String(v).trim() !== "0";
+
+                        if (tieneMarca(dRow[11])) {
                             bgColor = "FF0000"; fontColor = "FFFFFF"; isBold = true;
-                        } else if (dRow[10]) {
+                        } else if (tieneMarca(dRow[10])) {
                             bgColor = "E46C0A"; fontColor = "FFFFFF"; isBold = true;
-                        } else if (dRow[9]) {
+                        } else if (tieneMarca(dRow[9])) {
                             bgColor = "FFC000"; isBold = true;
-                        } else if (dRow[8]) {
+                        } else if (tieneMarca(dRow[8])) {
                             bgColor = "FFFF00"; isBold = true;
                         }
 
