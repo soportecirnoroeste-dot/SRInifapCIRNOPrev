@@ -83,15 +83,17 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
 
     if (!window._empleadosCache || window._empleadosCache.length === 0) {
         try {
+            if (!window.API || typeof window.API.obtenerPersonal !== 'function') {
+                throw new Error("window.API.obtenerPersonal no está disponible.");
+            }
             const usuarioActivo = obtenerUsuarioSesion();
             const empSesion = String(usuarioActivo.SRIEmpNum || usuarioActivo.SRIPerNumE || '').trim();
             const params = {
-                usuario: empSesion,
-                empAutor: empSesion,
-                noEmpleadoSesion: empSesion
+                estatus: 'TODOS',
+                ...(empSesion ? { usuario: empSesion, empAutor: empSesion, noEmpleadoSesion: empSesion } : {})
             };
-            const data = await callAppsScript('obtenerPersonalSQL', params);
-            window._empleadosCache = Array.isArray(data) ? data : (data?.data || []);
+            const lista = await window.API.obtenerPersonal(params);
+            window._empleadosCache = Array.isArray(lista) ? lista : [];
         } catch (error) {
             console.error("❌ Error al recuperar empleados:", error);
         }
@@ -214,19 +216,18 @@ async function guardarOActualizarPersonal(event) {
     }
 
     const numEmpObjetivo = String(datosEmpleado.SRIEmpNum || datosEmpleado.SRIPerNumE || '').trim();
-    const existe = (window._empleadosCache || []).some(
+    const esModoEdicion = form.dataset.modoEdicion === "true" || (window._empleadosCache || []).some(
         e => String(e.SRIEmpNum || e.SRIPerNumE || '').trim() === numEmpObjetivo
     );
-    const actionName = existe ? 'actualizarPersonal' : 'guardarPersonal';
 
     const perm = typeof obtenerPermisoSubmoduloRhPersonal_ === 'function'
         ? obtenerPermisoSubmoduloRhPersonal_()
         : { agregar: true, editar: true };
-    if (existe && !perm.editar) {
+    if (esModoEdicion && !perm.editar) {
         mostrarAlertaSistema("No tienes permiso para actualizar empleados.");
         return;
     }
-    if (!existe && !perm.agregar) {
+    if (!esModoEdicion && !perm.agregar) {
         mostrarAlertaSistema("No tienes permiso para registrar nuevo personal.");
         return;
     }
@@ -242,12 +243,19 @@ async function guardarOActualizarPersonal(event) {
     if (btnSubmit) btnSubmit.disabled = true;
 
     try {
-        const res = await callAppsScript(actionName, datosEmpleado);
-        if (res && res.success === false) {
-            mostrarAlertaSistema(res.message || "No se pudo guardar el registro.");
+        if (!window.API) {
+            throw new Error("El objeto global window.API no está disponible.");
+        }
+
+        const res = esModoEdicion
+            ? await window.API.actualizarPersonal(datosEmpleado)
+            : await window.API.guardarPersonal(datosEmpleado);
+
+        if (!res || res.success === false) {
+            mostrarAlertaSistema(res?.message || "No se pudo guardar el registro.");
             return;
         }
-        mostrarAlertaSistema((res && res.message) || "Guardado exitoso");
+        mostrarAlertaSistema(res?.message || "Guardado exitoso");
         cancelarEdicionPersonal();
         cargarDatosGenerales(true);
     } catch (e) {
