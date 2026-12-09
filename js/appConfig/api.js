@@ -36,6 +36,10 @@ const CTRL_PERMISOS_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.ctrlPermisosUrl) ||
     "https://api.srinifapcirno.dpdns.org/api/ctrl-permisos";
 
+const CNFG_MENU_API_URL =
+    (window.SRIAmbiente && window.SRIAmbiente.cnfgMenuUrl) ||
+    "https://api.srinifapcirno.dpdns.org/api/cnfg-menu";
+
 const API_TIMEOUT_MS = 25000;
 
 /**
@@ -399,6 +403,17 @@ function obtenerUrlCtrlPermisosActual_() {
     return CTRL_PERMISOS_API_URL;
 }
 
+function obtenerUrlCnfgMenuActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.cnfgMenuUrl) {
+        return window.SRIAmbiente.cnfgMenuUrl;
+    }
+    const urlPuente = obtenerUrlPuenteOperacionActual_();
+    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+        return urlPuente.replace("/api/puente-operacion", "/api/cnfg-menu");
+    }
+    return CNFG_MENU_API_URL;
+}
+
 /**
  * ==========================================
  * MÉTODOS DE LA API (Endpoints del Cliente)
@@ -625,6 +640,80 @@ const API = {
     },
     async guardarPermisos(datos = {}) {
         return await this.llamarCtrlPermisos("GUARDAR", datos);
+    },
+    async guardarModuloMenu(datos = {}) {
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+        try {
+            const urlMenu = obtenerUrlCnfgMenuActual_();
+            const { headers, database } = obtenerContextoBackendDirecto_();
+            const payload = (datos && typeof datos === "object") ? datos : {};
+
+            const response = await fetch(urlMenu, {
+                method: "POST",
+                mode: "cors",
+                signal: controller.signal,
+                headers,
+                body: JSON.stringify({
+                    ...payload,
+                    tipo: "MODULO",
+                    ...(database && !payload.database ? { database } : {})
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Error HTTP: ${response.status}`);
+            }
+            return await response.json();
+        } catch (error) {
+            console.error("Error en API.guardarModuloMenu:", error);
+            return {
+                success: false,
+                message: error?.name === "AbortError"
+                    ? "Tiempo de espera agotado al conectar con el servidor."
+                    : "Error de conexión al guardar el módulo."
+            };
+        } finally {
+            clearTimeout(timerId);
+        }
+    },
+    async guardarSubmoduloMenu(datos = {}) {
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+        try {
+            const urlMenu = obtenerUrlCnfgMenuActual_();
+            const { headers, database } = obtenerContextoBackendDirecto_();
+            const payload = (datos && typeof datos === "object") ? datos : {};
+
+            const response = await fetch(urlMenu, {
+                method: "POST",
+                mode: "cors",
+                signal: controller.signal,
+                headers,
+                body: JSON.stringify({
+                    ...payload,
+                    tipo: "SUBMODULO",
+                    ...(database && !payload.database ? { database } : {})
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Error HTTP: ${response.status}`);
+            }
+            return await response.json();
+        } catch (error) {
+            console.error("Error en API.guardarSubmoduloMenu:", error);
+            return {
+                success: false,
+                message: error?.name === "AbortError"
+                    ? "Tiempo de espera agotado al conectar con el servidor."
+                    : "Error de conexión al guardar el submódulo."
+            };
+        } finally {
+            clearTimeout(timerId);
+        }
     }
 };
 
