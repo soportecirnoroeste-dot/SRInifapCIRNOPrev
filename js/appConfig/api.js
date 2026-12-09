@@ -32,6 +32,10 @@ const CHAT_NOTIS_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.chatNotisUrl) ||
     "https://api.srinifapcirno.dpdns.org/api/chat-notis";
 
+const CTRL_PERMISOS_API_URL =
+    (window.SRIAmbiente && window.SRIAmbiente.ctrlPermisosUrl) ||
+    "https://api.srinifapcirno.dpdns.org/api/ctrl-permisos";
+
 const API_TIMEOUT_MS = 25000;
 
 /**
@@ -384,6 +388,17 @@ async function callAppsScript(action, payload = {}) {
     }
 }
 
+function obtenerUrlCtrlPermisosActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.ctrlPermisosUrl) {
+        return window.SRIAmbiente.ctrlPermisosUrl;
+    }
+    const urlPuente = obtenerUrlPuenteOperacionActual_();
+    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+        return urlPuente.replace("/api/puente-operacion", "/api/ctrl-permisos");
+    }
+    return CTRL_PERMISOS_API_URL;
+}
+
 /**
  * ==========================================
  * MÉTODOS DE LA API (Endpoints del Cliente)
@@ -560,6 +575,56 @@ const API = {
         } finally {
             clearTimeout(timerId);
         }
+    },
+    async llamarCtrlPermisos(accion, datos = {}) {
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+        try {
+            const urlPerm = obtenerUrlCtrlPermisosActual_();
+            const { headers, database } = obtenerContextoBackendDirecto_();
+            const payload = (datos && typeof datos === "object") ? datos : {};
+
+            const response = await fetch(urlPerm, {
+                method: "POST",
+                mode: "cors",
+                signal: controller.signal,
+                headers,
+                body: JSON.stringify({
+                    ...payload,
+                    accion: String(accion || payload.accion || "MATRIZ").trim().toUpperCase(),
+                    ...(database && !payload.database ? { database } : {})
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Error HTTP: ${response.status}`);
+            }
+            return await response.json();
+        } catch (error) {
+            console.error(`Error en API.llamarCtrlPermisos [${accion}]:`, error);
+            return {
+                success: false,
+                message: error?.name === "AbortError"
+                    ? "Tiempo de espera agotado al conectar con el servidor."
+                    : "Error de conexión al consultar o guardar permisos."
+            };
+        } finally {
+            clearTimeout(timerId);
+        }
+    },
+    async obtenerPermisosColaborador(params = {}) {
+        const res = await this.llamarCtrlPermisos("OBTENER_COLABORADOR", params);
+        return (res && res.success && res.permisos) ? res.permisos : {};
+    },
+    async obtenerPermisoSubmodulo(datos = {}) {
+        return await this.llamarCtrlPermisos("SUBMODULO", datos);
+    },
+    async obtenerMatrizSisPermisos(params = {}) {
+        return await this.llamarCtrlPermisos("MATRIZ", params);
+    },
+    async guardarPermisos(datos = {}) {
+        return await this.llamarCtrlPermisos("GUARDAR", datos);
     }
 };
 
