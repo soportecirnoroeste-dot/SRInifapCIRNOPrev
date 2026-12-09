@@ -324,17 +324,19 @@ async function cargarCatalogosSheets(forzar = false) {
 
     if (forzar || !window._catRegs || window._catRegs.length === 0) {
         try {
-            const usuarioActivo = obtenerUsuarioSesion();
-            const empSesion = String(usuarioActivo.SRIEmpNum || usuarioActivo.SRIPerNumE || '').trim();
-            const data = await callAppsScript('obtenerDatosSistema', {
-                ...(empSesion ? { empAutor: empSesion, noEmpleadoSesion: empSesion, usuario: empSesion } : {})
-            });
-            if (data) {
-                window._catRegs = data.regionales || data.regiones || [];
-                window._catCentros = data.campos || data.centros || [];
-                window._catSitios = data.sitios || [];
-                window._catDepartamentos = data.departamentos || data.deptos || [];
-                window._catPuestos = data.puestos || data.catPuestos || data.puesto || [];
+            if (!window.API) {
+                throw new Error("El objeto global window.API no está disponible.");
+            }
+            const [catRes, camRes] = await Promise.all([
+                window.API.obtenerCatalogoGral({ estatus: 'ACTIVO' }),
+                window.API.obtenerCamposPorRegional({ estatus: 'ACTIVO' })
+            ]);
+            if (catRes || camRes) {
+                window._catRegs = catRes?.regionales || [];
+                window._catCentros = camRes?.data || catRes?.campos || [];
+                window._catSitios = catRes?.sitios || [];
+                window._catDepartamentos = catRes?.departamentos || [];
+                window._catPuestos = catRes?.puestos || [];
                 window._mapRegsCache = null;
                 window._mapCentrosCache = null;
                 window._mapPuestosCache = null;
@@ -357,18 +359,22 @@ async function cargarDatosPersonalSheets(forzar = false) {
     }
 
     try {
+        if (!window.API || typeof window.API.obtenerPersonal !== 'function') {
+            throw new Error("window.API.obtenerPersonal no está disponible.");
+        }
+
         const usuarioActivo = obtenerUsuarioSesion();
         const empSesion = String(usuarioActivo.SRIEmpNum || usuarioActivo.SRIPerNumE || '').trim();
         const params = {
-            usuario: empSesion,
-            empAutor: empSesion,
-            noEmpleadoSesion: empSesion
+            estatus: 'TODOS',
+            ...(empSesion ? { usuario: empSesion, empAutor: empSesion, noEmpleadoSesion: empSesion } : {})
         };
 
-        const data = await callAppsScript('obtenerPersonalSQL', params);
-        window._empleadosCache = Array.isArray(data) ? data : (data?.data || []);
+        const lista = await window.API.obtenerPersonal(params);
+        window._empleadosCache = Array.isArray(lista) ? lista : [];
         aplicarFiltroYRenderizar(window._empleadosCache);
     } catch (error) {
+        console.error("Error en cargarDatosPersonalSheets:", error);
         tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-red-500 italic">Error al conectar con la Base de Datos.</td></tr>`;
     }
 }
