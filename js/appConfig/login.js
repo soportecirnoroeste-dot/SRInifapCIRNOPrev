@@ -21,12 +21,13 @@ async function registrarPresenciaLoginChat_(noEmp, regId) {
 
     marcarPresenciaDirtyLogin_();
 
-    if (typeof window.callAppsScript !== 'function') return;
+    if (!window.API || typeof window.API.registrarInicioSesionChat !== 'function') return;
 
     try {
         await Promise.race([
-            window.callAppsScript('registrarInicioSesionChatSQL', {
+            window.API.registrarInicioSesionChat({
                 empNum: empLimpio,
+                empActual: empLimpio,
                 regId: regLimpio ? (parseInt(regLimpio, 10) || 0) : 0,
                 empAutor: empLimpio,
                 noEmpleadoSesion: empLimpio,
@@ -130,11 +131,12 @@ function limpiarCacheSistemaAnterior() {
 }
 
 async function precargarDatosSistemaEnLogin(noEmp = '', regId = '') {
-    if (typeof window.callAppsScript !== 'function') return;
+    if (!window.API || typeof window.API.obtenerCatalogoGral !== 'function') return;
     try {
         const empLimpio = String(noEmp || '').trim();
         const regLimpio = String(regId || '').trim();
-        const respuestaRed = await window.callAppsScript("obtenerDatosSistema", {
+        const respuestaRed = await window.API.obtenerCatalogoGral({
+            estatus: 'ACTIVO',
             ...(empLimpio ? {
                 empAutor: empLimpio,
                 noEmpleadoSesion: empLimpio,
@@ -169,39 +171,43 @@ async function obtenerPermisosPostLogin(respuestaLogin, identificadorUsuario, no
     }
 
     const numEmpLimpio = String(noEmp || identificadorUsuario || '').trim();
-    if (!numEmpLimpio || typeof window.callAppsScript !== 'function') {
+    if (!numEmpLimpio || !window.API) {
         return {};
     }
 
-    try {
-        const respMatriz = await window.callAppsScript('obtenerMatrizSisPermisos', {
-            numEmp: numEmpLimpio,
-            empAutor: numEmpLimpio,
-            noEmpleadoSesion: numEmpLimpio,
-            usuario: numEmpLimpio
-        });
-        const mapaMatriz = extraerMapaPermisos(respMatriz);
-        if (mapaMatriz && Object.keys(mapaMatriz).length > 0) {
-            return mapaMatriz;
+    if (typeof window.API.obtenerMatrizSisPermisos === 'function') {
+        try {
+            const respMatriz = await window.API.obtenerMatrizSisPermisos({
+                numEmp: numEmpLimpio,
+                empAutor: numEmpLimpio,
+                noEmpleadoSesion: numEmpLimpio,
+                usuario: numEmpLimpio
+            });
+            const mapaMatriz = extraerMapaPermisos(respMatriz);
+            if (mapaMatriz && Object.keys(mapaMatriz).length > 0) {
+                return mapaMatriz;
+            }
+        } catch (err) {
+            console.warn("No se pudieron cargar permisos con obtenerMatrizSisPermisos:", err);
         }
-    } catch (err) {
-        console.warn("No se pudieron cargar permisos con obtenerMatrizSisPermisos:", err);
     }
 
-    try {
-        const respColab = await window.callAppsScript('obtenerPermisosColaboradorSQL', {
-            usuario: numEmpLimpio,
-            numEmp: numEmpLimpio,
-            SRIEmpNum: numEmpLimpio,
-            empAutor: numEmpLimpio,
-            noEmpleadoSesion: numEmpLimpio
-        });
-        const mapaColab = extraerMapaPermisos(respColab);
-        if (mapaColab && Object.keys(mapaColab).length > 0) {
-            return mapaColab;
+    if (typeof window.API.obtenerPermisosColaborador === 'function') {
+        try {
+            const respColab = await window.API.obtenerPermisosColaborador({
+                usuario: numEmpLimpio,
+                numEmp: numEmpLimpio,
+                SRIEmpNum: numEmpLimpio,
+                empAutor: numEmpLimpio,
+                noEmpleadoSesion: numEmpLimpio
+            });
+            const mapaColab = extraerMapaPermisos(respColab);
+            if (mapaColab && Object.keys(mapaColab).length > 0) {
+                return mapaColab;
+            }
+        } catch (err2) {
+            console.warn("Respaldo obtenerPermisosColaborador omitido:", err2);
         }
-    } catch (err2) {
-        console.warn("Respaldo obtenerPermisosColaboradorSQL omitido:", err2);
     }
 
     return {};
@@ -218,12 +224,13 @@ async function registrarSalidaChat_(noEmp, regId) {
 
     marcarPresenciaDirtyLogin_();
 
-    if (typeof window.callAppsScript !== 'function') return;
+    if (!window.API || typeof window.API.cerrarSesionChat !== 'function') return;
 
     try {
         await Promise.race([
-            window.callAppsScript('cerrarSesionChatSQL', {
+            window.API.cerrarSesionChat({
                 empNum: empLimpio,
+                empActual: empLimpio,
                 regId: regLimpio ? (parseInt(regLimpio, 10) || 0) : 0,
                 empAutor: empLimpio,
                 noEmpleadoSesion: empLimpio,
@@ -262,6 +269,10 @@ async function logout() {
                 new Promise(resolve => setTimeout(resolve, 1000))
             ]);
         } catch (e) { }
+    }
+
+    if (window.API && typeof window.API.limpiarSesionToken === 'function') {
+        window.API.limpiarSesionToken();
     }
 
     localStorage.removeItem('usuario_sesion');
