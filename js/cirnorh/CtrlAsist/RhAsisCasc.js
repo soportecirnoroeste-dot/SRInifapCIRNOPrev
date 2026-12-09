@@ -178,53 +178,51 @@
         },
 
         obtenerPermisoUsuarioDinamico: async function () {
-            const numEmp = RhAsisCasc.obtenerNumEmpleadoLogueado();
-            const configModulo = window.cirnorhConfig || {};
-            const modId = String(configModulo.claveDep || "5").trim();
-            const submoduloActual = localStorage.getItem('submoduloActivoId') || new URLSearchParams(window.location.search).get('seccion') || "";
+    const numEmp = RhAsisCasc.obtenerNumEmpleadoLogueado();
+    const configModulo = window.cirnorhConfig || {};
+    const modId = String(configModulo.claveDep || "5").trim();
+    const submoduloActual = localStorage.getItem('submoduloActivoId') || new URLSearchParams(window.location.search).get('seccion') || "";
 
-            if (window.AppPermisos && typeof window.AppPermisos.obtenerPermiso === "function") {
-                const mapa = typeof window.AppPermisos.obtenerMapa === "function" ? window.AppPermisos.obtenerMapa() : {};
-                if (mapa && Object.keys(mapa).length > 0 && submoduloActual) {
-                    const permLocal = window.AppPermisos.obtenerPermiso(modId, submoduloActual);
-                    if (permLocal && Number(permLocal.nivper) > 0) {
-                        const niv = parseInt(permLocal.nivper, 10);
-                        _permisoActualCache = niv;
-                        return { permiso: niv, numEmp };
-                    }
-                }
+    const usuarioActivo = (() => {
+        try { return JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { return {}; }
+    })();
+    const moduloNombreCorto = usuarioActivo.SRIModNomC || configModulo.deptoKey || "";
+
+    if (window.API && typeof window.API.obtenerPermisoSubmodulo === "function" && numEmp) {
+        try {
+            const res = await window.API.obtenerPermisoSubmodulo({
+                numEmp: numEmp,
+                empAutor: numEmp,
+                noEmpleadoSesion: numEmp,
+                modId: modId,
+                moduloNombre: moduloNombreCorto,
+                submoduloNombre: submoduloActual
+            });
+
+            if (res && res.success && res.permiso !== undefined) {
+                const niv = parseInt(res.permiso, 10);
+                _permisoActualCache = niv;
+                return { permiso: niv, numEmp };
             }
+        } catch (e) {
+            console.warn("⚠️ [DINÁMICO] Falló consulta remota, usando respaldo local:", e);
+        }
+    }
 
-            const usuarioActivo = (() => {
-                try { return JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { return {}; }
-            })();
-            const moduloNombreCorto = usuarioActivo.SRIModNomC || configModulo.deptoKey || "";
-
-            if (!window.API || typeof window.API.obtenerPermisoSubmodulo !== "function" || !numEmp) {
-                return { permiso: 0, numEmp };
+    if (window.AppPermisos && typeof window.AppPermisos.obtenerPermiso === "function") {
+        const mapa = typeof window.AppPermisos.obtenerMapa === "function" ? window.AppPermisos.obtenerMapa() : {};
+        if (mapa && Object.keys(mapa).length > 0 && submoduloActual) {
+            const permLocal = window.AppPermisos.obtenerPermiso(modId, submoduloActual);
+            if (permLocal && Number(permLocal.nivper) > 0) {
+                const niv = parseInt(permLocal.nivper, 10);
+                _permisoActualCache = niv;
+                return { permiso: niv, numEmp };
             }
+        }
+    }
 
-            try {
-                const res = await window.API.obtenerPermisoSubmodulo({
-                    numEmp: numEmp,
-                    empAutor: numEmp,
-                    noEmpleadoSesion: numEmp,
-                    modId: modId,
-                    moduloNombre: moduloNombreCorto,
-                    submoduloNombre: submoduloActual
-                });
-
-                if (res && res.success && res.permiso !== undefined) {
-                    const niv = parseInt(res.permiso, 10);
-                    _permisoActualCache = niv;
-                    return { permiso: niv, numEmp };
-                }
-            } catch (e) {
-                console.error("❌ [DINÁMICO] Error al consultar permisos:", e);
-            }
-
-            return { permiso: 0, numEmp };
-        },
+    return { permiso: 0, numEmp };
+},
 
         obtenerClaveCentroActual: function () {
             const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 4);
