@@ -174,6 +174,8 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
     const contenedorDinamico = document.getElementById('contenido-submodulo-dinamico');
     if (!contenedorDinamico) return;
 
+    window._esAdminGeneralGlobal = false;
+
     contenedorDinamico.className = "w-full space-y-6 bg-white p-6 md:p-8 rounded-2xl soft-shadow border border-[#249444]/10 mb-8 animate-fade-in";
 
     contenedorDinamico.innerHTML = `
@@ -184,21 +186,30 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
     `;
 
     const { emp } = typeof obtenerSesionOperadorSis_ === 'function' ? obtenerSesionOperadorSis_() : { emp: '' };
-    const payloadSesion = emp ? { empAutor: emp, noEmpleadoSesion: emp, usuario: emp } : {};
+    const payloadSesion = emp ? { empAutor: emp, noEmpleadoSesion: emp } : {};
+    const empObjetivo = String(noEmp).trim();
 
     try {
         if (!window.datosSistema || !window.datosSistema.departamentos || !window.datosSistema.submodulos) {
-            const dataSys = await invocarBackendSis('obtenerDatosSistema', payloadSesion);
+            const dataSys = await invocarBackendSis('obtenerDatosSistema', {
+                ...payloadSesion,
+                ...(emp ? { usuario: emp } : {})
+            });
             window._catDepartamentos = dataSys?.departamentos || dataSys?.deptos || [];
             window.allSubModulosData = dataSys?.submodulos || dataSys?.subModulos || [];
             window.datosSistema = dataSys;
         }
 
-        const resPermisos = await invocarBackendSis('obtenerMatrizSisPermisos', {
-            numEmp: String(noEmp).trim(),
-            ...payloadSesion
-        });
-        const permisosMap = resPermisos?.permisos || resPermisos || {};
+        const objetoConsultaMatriz = {
+            ...payloadSesion,
+            numEmp: empObjetivo,
+            usuario: empObjetivo,
+            SRIEmpNum: empObjetivo,
+            noEmp: empObjetivo
+        };
+
+        const resPermisos = await invocarBackendSis('obtenerMatrizSisPermisos', objetoConsultaMatriz);
+        const permisosMap = (resPermisos && typeof resPermisos.permisos === 'object') ? resPermisos.permisos : {};
 
         const deptos = window._catDepartamentos || [];
         const submodulos = window.allSubModulosData || [];
@@ -241,7 +252,7 @@ async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
                         const idSub = String(sub.SRISubMId || sub.SModClave || sub.sModClave || sub.id || '').trim();
                         const iconoSub = String(sub.SRISubMIco || sub.SModIcon || sub.icono || '').trim() || iconoSubFallback;
 
-                        const pData = permisosMap?.[idMod]?.[idSub] || permisosMap?.[idSub] || null;
+                        const pData = permisosMap?.[idMod]?.[idSub] || null;
 
                         let nivPer = 0;
                         if (pData && typeof pData === 'object') {
