@@ -118,8 +118,8 @@ async function asegurarPermisosUsuarioSis() {
 
     try {
         let resp = null;
-        if (typeof window.callAppsScript === 'function') {
-            resp = await window.callAppsScript('obtenerMatrizSisPermisos', {
+        if (window.API && typeof window.API.obtenerMatrizSisPermisos === 'function') {
+            resp = await window.API.obtenerMatrizSisPermisos({
                 numEmp: noEmp,
                 empAutor: noEmp,
                 noEmpleadoSesion: noEmp,
@@ -161,14 +161,16 @@ async function cargarDatosDelSistema(forzarRed = false) {
     window.allSubModulosData = datosCacheados?.submodulos || [];
     window.datosSistema = datosCacheados;
 
-    if (typeof window.callAppsScript === 'function' && esDepartamentoCirnosisActivo()) {
+    if (window.API && esDepartamentoCirnosisActivo()) {
         try {
             const noEmp = obtenerEmpSesionSis_();
-            const respuesta = await window.callAppsScript('obtenerDatosSistema', {
-                empAutor: noEmp,
-                noEmpleadoSesion: noEmp,
-                usuario: noEmp
-            });
+            const extraSesion = noEmp ? { empAutor: noEmp, noEmpleadoSesion: noEmp, usuario: noEmp } : {};
+            const respuesta = typeof window.API.getSistemaDatos === 'function'
+                ? await window.API.getSistemaDatos(extraSesion)
+                : (typeof window.API.obtenerCatalogoGral === 'function'
+                    ? await window.API.obtenerCatalogoGral({ estatus: 'ACTIVO', ...extraSesion })
+                    : null);
+
             if (respuesta && respuesta.success && respuesta.submodulos) {
                 window.allSubModulosData = respuesta.submodulos;
                 window.datosSistema = respuesta;
@@ -445,4 +447,3 @@ document.addEventListener('DOMContentLoaded', () => {
         procesarCargaInicialSeccionSis({ state: { depto: 'cirnosis', seccion: estado.seccion || null } });
     }, 120);
 });
-
