@@ -1,5 +1,29 @@
 // js/cirnorh/personal_form.js
 
+function configurarEstadoCamposFichaPersonal_(form, editable, esEdicion = false) {
+    if (!form) return;
+    form.dataset.soloLectura = editable ? 'false' : 'true';
+
+    form.querySelectorAll('input, select, textarea').forEach(el => {
+        el.disabled = !editable;
+    });
+
+    const inputNumEmp = document.getElementById('input-SRIPerNumE');
+    if (inputNumEmp) {
+        if (esEdicion) {
+            inputNumEmp.setAttribute('readonly', true);
+        } else {
+            inputNumEmp.removeAttribute('readonly');
+        }
+    }
+
+    const btnGuardar = document.getElementById('btn-guardar-personal') || form.querySelector('button[type="submit"]');
+    if (btnGuardar) {
+        btnGuardar.classList.toggle('hidden', !editable);
+        btnGuardar.disabled = !editable;
+    }
+}
+
 async function mostrarFormularioNuevoPersonal() {
     const perm = typeof obtenerPermisoSubmoduloRhPersonal_ === 'function'
         ? obtenerPermisoSubmoduloRhPersonal_()
@@ -14,11 +38,12 @@ async function mostrarFormularioNuevoPersonal() {
     const listadoContainer = document.getElementById('contenedor-listado-personal');
     const form = document.getElementById('form-nuevo-personal');
     const titulo = document.getElementById('titulo-formulario');
-    const inputNumEmp = document.getElementById('input-SRIPerNumE');
 
     if (formContainer && form) {
         form.reset();
         delete form.dataset.modoEdicion;
+        configurarEstadoCamposFichaPersonal_(form, true, false);
+
         if (!window._catRegs || window._catRegs.length === 0) {
             await cargarCatalogosSheets(false);
         } else {
@@ -32,7 +57,6 @@ async function mostrarFormularioNuevoPersonal() {
             poblarSelectoresCascada(regSesion, '', '', '');
         }
 
-        if (inputNumEmp) inputNumEmp.removeAttribute('readonly');
         if (titulo) titulo.innerHTML = `Capturar Nuevo Empleado`;
 
         formContainer.classList.remove('hidden');
@@ -75,11 +99,15 @@ function seleccionarOpcionFlexible(selectElement, valorBuscado) {
 async function seleccionarEmpleadoParaEditar(numEmpParam) {
     const perm = typeof obtenerPermisoSubmoduloRhPersonal_ === 'function'
         ? obtenerPermisoSubmoduloRhPersonal_()
-        : { editar: true };
-    if (!perm.editar) {
-        mostrarAlertaSistema("No tienes permiso para editar datos de personal.");
+        : { ver: true, editar: true, nivper: 5 };
+
+    const puedeVer = Boolean(perm.ver || perm.editar || perm.esAdmin || perm.poderTotal || Number(perm.nivper || 0) >= 1);
+    if (!puedeVer) {
+        mostrarAlertaSistema("No tienes permiso para consultar datos de personal.");
         return;
     }
+
+    const puedeEditarFicha = Boolean(perm.editar || perm.esAdmin || perm.poderTotal || Number(perm.nivper || 0) >= 3);
 
     if (!window._empleadosCache || window._empleadosCache.length === 0) {
         try {
@@ -120,7 +148,6 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
     const gestionContainer = document.getElementById('contenedor-gestion-personal');
     const listadoContainer = document.getElementById('contenedor-listado-personal');
     const titulo = document.getElementById('titulo-formulario');
-    const inputNumEmp = document.getElementById('input-SRIPerNumE');
 
     if (formContainer && form) {
         form.reset();
@@ -141,8 +168,6 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
         }
 
         form.elements['SRIPerNumE'].value = limpiarValor(empNumReal);
-        if (inputNumEmp) inputNumEmp.setAttribute('readonly', true);
-
         form.elements['SRIPerNomE'].value = limpiarValor(empNomReal);
         form.elements['SRIPerNExt'].value = limpiarValor(emp.SRIEmpNExt || emp.SRIPerNExt);
         form.elements['SRIPerNCel'].value = limpiarValor(emp.SRIEmpNCel || emp.SRIPerNCel);
@@ -175,9 +200,12 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
             }
         }
 
+        const prefijoTitulo = puedeEditarFicha ? 'Editando empleado' : 'Detalle de empleado';
         if (titulo) {
-            titulo.innerHTML = `Editando empleado: <span class="text-[#249444]">${limpiarValor(empNomReal)}</span>`;
+            titulo.innerHTML = `${prefijoTitulo}: <span class="text-[#249444]">${limpiarValor(empNomReal)}</span>`;
         }
+
+        configurarEstadoCamposFichaPersonal_(form, puedeEditarFicha, true);
 
         formContainer.classList.remove('hidden');
         if (gestionContainer) gestionContainer.classList.add('hidden');
@@ -188,6 +216,11 @@ async function seleccionarEmpleadoParaEditar(numEmpParam) {
 async function guardarOActualizarPersonal(event) {
     event.preventDefault();
     const form = event.target;
+    if (form.dataset.soloLectura === 'true') {
+        mostrarAlertaSistema("Tu nivel de permiso solo permite consultar esta ficha.");
+        return;
+    }
+
     const formData = new FormData(form);
     let datosEmpleado = Object.fromEntries(formData.entries());
 
