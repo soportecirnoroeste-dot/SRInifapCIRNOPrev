@@ -257,6 +257,43 @@ async function callBiometricoDirecto(payload = {}) {
 /**
  * Llama al endpoint directo /api/chat-notis
  */
+/**
+ * Obtiene el ID de regional de la sesión activa (session_regId / SRIRegId / regId)
+ */
+function obtenerRegIdSesionActual_() {
+    const storages = [sessionStorage, localStorage];
+
+    for (const st of storages) {
+        if (!st) continue;
+
+        const regDirecto = st.getItem("session_regId") || st.getItem("sri_regId");
+        if (regDirecto && /^\d+$/.test(String(regDirecto).trim())) {
+            return parseInt(String(regDirecto).trim(), 10);
+        }
+
+        const rawActivo = st.getItem("usuarioActivo");
+        if (rawActivo) {
+            try {
+                const obj = JSON.parse(rawActivo);
+                const cand =
+                    obj?.SRIRegId ??
+                    obj?.regId ??
+                    obj?.usuario?.SRIRegId ??
+                    obj?.usuario?.regId ??
+                    obj?.perfil?.SRIRegId ??
+                    obj?.perfil?.regId;
+                if (cand !== undefined && cand !== null && /^\d+$/.test(String(cand).trim())) {
+                    return parseInt(String(cand).trim(), 10);
+                }
+            } catch (_) {}
+        }
+    }
+    return 0;
+}
+
+/**
+ * Llama al endpoint directo /api/chat-notis
+ */
 async function callChatNotisDirecto(accion, datos = {}) {
     const controller = new AbortController();
     const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -266,6 +303,7 @@ async function callChatNotisDirecto(accion, datos = {}) {
         const { headers, database } = obtenerContextoBackendDirecto_();
         const payload = (datos && typeof datos === "object") ? datos : {};
         const empSesion = obtenerEmpSesionActual();
+        const regSesion = obtenerRegIdSesionActual_();
         const accionLimpia = String(accion || payload.accion || "RESUMEN").trim().toUpperCase();
 
         const response = await fetch(urlChat, {
@@ -275,6 +313,7 @@ async function callChatNotisDirecto(accion, datos = {}) {
             headers,
             body: JSON.stringify({
                 ...(empSesion && !payload.empActual && !payload.empNum ? { empActual: empSesion } : {}),
+                ...(regSesion > 0 && payload.regId === undefined && payload.SRIRegId === undefined ? { regId: regSesion } : {}),
                 ...payload,
                 accion: accionLimpia,
                 ...(database && !payload.database ? { database } : {})
@@ -427,6 +466,40 @@ function obtenerUrlPersonalActual_() {
         return urlPuente.replace("/api/puente-operacion", "/api/personal");
     }
     return PERSONAL_API_URL;
+}
+
+/**
+ * Obtiene el ID de regional de la sesión activa (session_regId / SRIRegId / regId)
+ */
+function obtenerRegIdSesionActual_() {
+    const storages = [sessionStorage, localStorage];
+
+    for (const st of storages) {
+        if (!st) continue;
+
+        const regDirecto = st.getItem("session_regId") || st.getItem("sri_regId");
+        if (regDirecto && /^\d+$/.test(String(regDirecto).trim())) {
+            return parseInt(String(regDirecto).trim(), 10);
+        }
+
+        const rawActivo = st.getItem("usuarioActivo");
+        if (rawActivo) {
+            try {
+                const obj = JSON.parse(rawActivo);
+                const cand =
+                    obj?.SRIRegId ??
+                    obj?.regId ??
+                    obj?.usuario?.SRIRegId ??
+                    obj?.usuario?.regId ??
+                    obj?.perfil?.SRIRegId ??
+                    obj?.perfil?.regId;
+                if (cand !== undefined && cand !== null && /^\d+$/.test(String(cand).trim())) {
+                    return parseInt(String(cand).trim(), 10);
+                }
+            } catch (_) {}
+        }
+    }
+    return 0;
 }
 
 /**
