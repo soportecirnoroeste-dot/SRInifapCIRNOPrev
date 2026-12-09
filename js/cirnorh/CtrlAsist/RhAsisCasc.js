@@ -38,12 +38,32 @@
         urlsSistemasExternos: {
             paso1: {
                 titulo: 'Paso 1 · Conexión Biométricos',
-                url: 'http://biometrico.inifap.gob.mx/LoginBio.aspx?ReturnUrl=%2f'
+                url: 'http://biometrico.inifap.gob.mx/LoginBio.aspx?ReturnUrl=%2fAspx%2fCarga.aspx',
+                ventanaNombre: 'VisorBiometricoINIFAP'
             },
             paso2: {
                 titulo: 'Paso 2 · Conexión SIGI',
                 url: 'https://sigi.inifap.gob.mx/Login.aspx?ReturnUrl=%2flogueo.aspx'
             }
+        },
+
+        abrirVentanaBiometrico: function () {
+            const config = RhAsisCasc.urlsSistemasExternos.paso1;
+            if (!config) return null;
+            const ancho = Math.min(1280, Math.floor(window.screen.availWidth * 0.9));
+            const alto = Math.min(820, Math.floor(window.screen.availHeight * 0.88));
+            const izquierda = Math.max(0, Math.floor((window.screen.availWidth - ancho) / 2));
+            const arriba = Math.max(0, Math.floor((window.screen.availHeight - alto) / 2));
+
+            const win = window.open(
+                config.url,
+                config.ventanaNombre,
+                `width=${ancho},height=${alto},left=${izquierda},top=${arriba},resizable=yes,scrollbars=yes,status=yes`
+            );
+            if (win && typeof win.focus === 'function') {
+                win.focus();
+            }
+            return win;
         },
 
         cambiarTabAsistencia: function (tabId) {
