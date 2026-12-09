@@ -140,8 +140,6 @@ async function cargarDatosDelSistema(forzarRed = false) {
 
         if (window.API && typeof window.API.getSistemaDatos === 'function') {
             respuesta = await window.API.getSistemaDatos(extraSesion);
-        } else if (typeof window.callAppsScript === 'function') {
-            respuesta = await window.callAppsScript('getSistemaDatos', extraSesion);
         }
 
         if (respuesta && (respuesta.success || respuesta.submodulos || respuesta.departamentos)) {
