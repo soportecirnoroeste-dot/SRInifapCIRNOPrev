@@ -1,6 +1,7 @@
 /**
  * ============================================================================
- * api.js - Cliente Frontend (Login, Puente SQL y Biométrico directo a backend / Resto a GAS)
+ * api.js - Cliente Frontend (Login, Puente SQL, Biométrico, CamposCentros,
+ *          CatalogoGral y ChatyNotis directo a backend / Resto a GAS)
  * ============================================================================
  */
 const APPS_SCRIPT_URL =
@@ -26,6 +27,10 @@ const CAMPOS_CENTROS_API_URL =
 const CATALOGO_GRAL_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.catalogoGralUrl) ||
     "https://api.srinifapcirno.dpdns.org/api/catalogo-gral";
+
+const CHAT_NOTIS_API_URL =
+    (window.SRIAmbiente && window.SRIAmbiente.chatNotisUrl) ||
+    "https://api.srinifapcirno.dpdns.org/api/chat-notis";
 
 const API_TIMEOUT_MS = 25000;
 
@@ -69,6 +74,48 @@ function obtenerUrlBiometricoActual_() {
         return urlPuente.replace("/api/puente-operacion", "/api/biometrico");
     }
     return BIOMETRICO_API_URL;
+}
+
+/**
+ * Obtiene la URL activa del endpoint directo de campos y centros (/api/campos-centros)
+ */
+function obtenerUrlCamposCentrosActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.camposCentrosUrl) {
+        return window.SRIAmbiente.camposCentrosUrl;
+    }
+    const urlPuente = obtenerUrlPuenteOperacionActual_();
+    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+        return urlPuente.replace("/api/puente-operacion", "/api/campos-centros");
+    }
+    return CAMPOS_CENTROS_API_URL;
+}
+
+/**
+ * Obtiene la URL activa del endpoint directo de catálogo general (/api/catalogo-gral)
+ */
+function obtenerUrlCatalogoGralActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.catalogoGralUrl) {
+        return window.SRIAmbiente.catalogoGralUrl;
+    }
+    const urlPuente = obtenerUrlPuenteOperacionActual_();
+    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+        return urlPuente.replace("/api/puente-operacion", "/api/catalogo-gral");
+    }
+    return CATALOGO_GRAL_API_URL;
+}
+
+/**
+ * Helper: resuelve la URL activa del endpoint directo de chat y notificaciones (/api/chat-notis)
+ */
+function obtenerUrlChatNotisActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.chatNotisUrl) {
+        return window.SRIAmbiente.chatNotisUrl;
+    }
+    const urlPuente = obtenerUrlPuenteOperacionActual_();
+    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+        return urlPuente.replace("/api/puente-operacion", "/api/chat-notis");
+    }
+    return CHAT_NOTIS_API_URL;
 }
 
 /**
@@ -185,6 +232,60 @@ async function callBiometricoDirecto(payload = {}) {
             : "Error de conexión con el módulo biométrico.";
 
         console.error("Error en callBiometricoDirecto:", error);
+        return {
+            success: false,
+            message: mensajeError,
+            error: error?.message || String(error)
+        };
+    } finally {
+        clearTimeout(timerId);
+    }
+}
+
+/**
+ * Llama al endpoint directo /api/chat-notis
+ */
+async function callChatNotisDirecto(accion, datos = {}) {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+    try {
+        const urlChat = obtenerUrlChatNotisActual_();
+        const { headers, database } = obtenerContextoBackendDirecto_();
+        const payload = (datos && typeof datos === "object") ? datos : {};
+        const empSesion = obtenerEmpSesionActual();
+        const accionLimpia = String(accion || payload.accion || "RESUMEN").trim().toUpperCase();
+
+        const response = await fetch(urlChat, {
+            method: "POST",
+            mode: "cors",
+            signal: controller.signal,
+            headers,
+            body: JSON.stringify({
+                ...(empSesion && !payload.empActual && !payload.empNum ? { empActual: empSesion } : {}),
+                ...payload,
+                accion: accionLimpia,
+                ...(database && !payload.database ? { database } : {})
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status}`);
+        }
+
+        const rawText = await response.text();
+        try {
+            return JSON.parse(rawText);
+        } catch (_) {
+            throw new Error("La respuesta del servidor no es JSON válido.");
+        }
+    } catch (error) {
+        const esTimeout = error?.name === "AbortError";
+        const mensajeError = esTimeout
+            ? "Tiempo de espera agotado al conectar con el servidor."
+            : "Error de conexión con chat y notificaciones.";
+
+        console.error(`Error en callChatNotisDirecto [${accion}]:`, error);
         return {
             success: false,
             message: mensajeError,
@@ -317,6 +418,30 @@ const API = {
     async listarBiometricoPlano(datos = {}) {
         return await callBiometricoDirecto({ ...datos, accion: "LISTAR_PLANO" });
     },
+    async llamarChatNotis(accion, datos = {}) {
+        return await callChatNotisDirecto(accion, datos);
+    },
+    async obtenerResumenChatYNotis(datos = {}) {
+        return await callChatNotisDirecto("RESUMEN", datos);
+    },
+    async obtenerConversacionChat(datos = {}) {
+        return await callChatNotisDirecto("CONVERSACION", datos);
+    },
+    async enviarMensajeChat(datos = {}) {
+        return await callChatNotisDirecto("ENVIAR", datos);
+    },
+    async marcarChatLeido(datos = {}) {
+        return await callChatNotisDirecto("MARCAR_LEIDO", datos);
+    },
+    async cambiarEstadoPresencia(datos = {}) {
+        return await callChatNotisDirecto("CAMBIAR_ESTADO", datos);
+    },
+    async registrarInicioSesionChat(datos = {}) {
+        return await callChatNotisDirecto("INICIO_SESION", datos);
+    },
+    async cerrarSesionChat(datos = {}) {
+        return await callChatNotisDirecto("CERRAR_SESION", datos);
+    },
     async login(usuario, password) {
         const controller = new AbortController();
         const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -368,7 +493,7 @@ const API = {
         const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
 
         try {
-            const urlCampos = obtenerUrlPuenteOperacionActual_().replace("/api/puente-operacion", "/api/campos-centros");
+            const urlCampos = obtenerUrlCamposCentrosActual_();
             const { headers, database } = obtenerContextoBackendDirecto_();
             const payload = (datos && typeof datos === "object") ? datos : {};
 
@@ -405,7 +530,7 @@ const API = {
         const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
 
         try {
-            const urlCatalogo = obtenerUrlPuenteOperacionActual_().replace("/api/puente-operacion", "/api/catalogo-gral");
+            const urlCatalogo = obtenerUrlCatalogoGralActual_();
             const { headers, database } = obtenerContextoBackendDirecto_();
             const payload = (params && typeof params === "object") ? params : {};
 
