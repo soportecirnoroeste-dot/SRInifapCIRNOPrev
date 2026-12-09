@@ -162,14 +162,14 @@
                 return _menuItemsCache;
             }
 
-            if (typeof window.callAppsScript === 'function') {
+            if (window.API && typeof window.API.obtenerCatalogoGral === 'function') {
                 try {
                     const noEmp = obtenerEmpSesion_();
                     const payload = {
                         estatus: 'TODOS',
                         ...(noEmp ? { empAutor: noEmp, noEmpleadoSesion: noEmp, usuario: noEmp } : {})
                     };
-                    const resp = await window.callAppsScript('obtenerDatosSistema', payload);
+                    const resp = await window.API.obtenerCatalogoGral(payload);
 
                     if (resp && resp.success) {
                         if (Array.isArray(resp.departamentos) && resp.departamentos.length > 0) {
