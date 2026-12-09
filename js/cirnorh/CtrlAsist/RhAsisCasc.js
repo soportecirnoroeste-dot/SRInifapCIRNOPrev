@@ -34,6 +34,98 @@
             "Retardo Men.", "Retardo Med.", "Retardo May.", "Falta"
         ],
 
+        urlsSistemasExternos: {
+            biometrico: {
+                titulo: 'Conexión Biométricos',
+                url: 'http://biometrico.inifap.gob.mx/LoginBio.aspx?ReturnUrl=%2f'
+            },
+            sigi: {
+                titulo: 'Login SIGI',
+                url: 'https://sigi.inifap.gob.mx/Login.aspx?ReturnUrl=%2flogueo.aspx'
+            }
+        },
+
+        abrirVisorSistemaExterno: function (clave) {
+            const config = RhAsisCasc.urlsSistemasExternos?.[clave];
+            if (!config) return;
+
+            let panel = document.getElementById('contenedorVisorSistemaExterno');
+            if (!panel) {
+                const cardPrincipal = document.querySelector('#app-container > div, main > div, body > div');
+                if (!cardPrincipal) return;
+
+                panel = document.createElement('div');
+                panel.id = 'contenedorVisorSistemaExterno';
+                panel.className = "bg-white rounded-2xl shadow-sm border border-stone-200 p-5 space-y-3";
+                panel.innerHTML = `
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span id="tituloVisorExterno" class="font-bold text-stone-800 text-xs uppercase tracking-wider"></span>
+                            <span id="avisoProtocoloExterno" class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-lg hidden"></span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="RhAsisCasc.recargarVisorExterno()"
+                                class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-xs font-bold transition cursor-pointer">
+                                Recargar
+                            </button>
+                            <a id="enlaceAbrirFueraExterno" href="${config.url}" target="_blank" rel="noopener noreferrer"
+                                class="px-3 py-1.5 bg-[#249444] hover:bg-[#1e7a37] text-white rounded-lg text-xs font-bold transition no-underline">
+                                Abrir en ventana
+                            </a>
+                            <button type="button" onclick="RhAsisCasc.cerrarVisorSistemaExterno()"
+                                class="px-3 py-1.5 bg-stone-200 hover:bg-stone-300 text-stone-700 rounded-lg text-xs font-bold transition cursor-pointer">
+                                Cerrar
+                            </button>
+                        </div>
+                    </div>
+                    <div class="w-full rounded-xl overflow-hidden border border-stone-200 bg-stone-50">
+                        <iframe id="iframeSistemaExterno" src="" title="" class="w-full h-[70vh] min-h-[500px] border-0 block"></iframe>
+                    </div>
+                `;
+                cardPrincipal.appendChild(panel);
+            }
+
+            panel.classList.remove('hidden');
+
+            const tituloEl = document.getElementById('tituloVisorExterno');
+            const iframeEl = document.getElementById('iframeSistemaExterno');
+            const enlaceEl = document.getElementById('enlaceAbrirFueraExterno');
+            const avisoEl = document.getElementById('avisoProtocoloExterno');
+
+            if (tituloEl) tituloEl.textContent = config.titulo;
+            if (enlaceEl) enlaceEl.href = config.url;
+            if (iframeEl) {
+                iframeEl.title = config.titulo;
+                iframeEl.src = config.url;
+            }
+
+            if (avisoEl) {
+                const esMixto = window.location.protocol === 'https:' && config.url.startsWith('http:');
+                if (esMixto) {
+                    avisoEl.textContent = "Sitio en HTTP: si el navegador bloquea el marco, usa 'Abrir en ventana'.";
+                    avisoEl.classList.remove('hidden');
+                } else {
+                    avisoEl.classList.add('hidden');
+                }
+            }
+
+            panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        },
+
+        recargarVisorExterno: function () {
+            const iframeEl = document.getElementById('iframeSistemaExterno');
+            if (iframeEl && iframeEl.src) {
+                iframeEl.src = iframeEl.src;
+            }
+        },
+
+        cerrarVisorSistemaExterno: function () {
+            const iframeEl = document.getElementById('iframeSistemaExterno');
+            const panel = document.getElementById('contenedorVisorSistemaExterno');
+            if (iframeEl) iframeEl.src = 'about:blank';
+            if (panel) panel.classList.add('hidden');
+        },
+
         normalizarIdCentro: function (valor) {
             if (valor === null || valor === undefined) return "";
             const str = String(valor).trim();
@@ -178,51 +270,51 @@
         },
 
         obtenerPermisoUsuarioDinamico: async function () {
-    const numEmp = RhAsisCasc.obtenerNumEmpleadoLogueado();
-    const configModulo = window.cirnorhConfig || {};
-    const modId = String(configModulo.claveDep || "5").trim();
-    const submoduloActual = localStorage.getItem('submoduloActivoId') || new URLSearchParams(window.location.search).get('seccion') || "";
+            const numEmp = RhAsisCasc.obtenerNumEmpleadoLogueado();
+            const configModulo = window.cirnorhConfig || {};
+            const modId = String(configModulo.claveDep || "5").trim();
+            const submoduloActual = localStorage.getItem('submoduloActivoId') || new URLSearchParams(window.location.search).get('seccion') || "";
 
-    const usuarioActivo = (() => {
-        try { return JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { return {}; }
-    })();
-    const moduloNombreCorto = usuarioActivo.SRIModNomC || configModulo.deptoKey || "";
+            const usuarioActivo = (() => {
+                try { return JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { return {}; }
+            })();
+            const moduloNombreCorto = usuarioActivo.SRIModNomC || configModulo.deptoKey || "";
 
-    if (window.API && typeof window.API.obtenerPermisoSubmodulo === "function" && numEmp) {
-        try {
-            const res = await window.API.obtenerPermisoSubmodulo({
-                numEmp: numEmp,
-                empAutor: numEmp,
-                noEmpleadoSesion: numEmp,
-                modId: modId,
-                moduloNombre: moduloNombreCorto,
-                submoduloNombre: submoduloActual
-            });
+            if (window.API && typeof window.API.obtenerPermisoSubmodulo === "function" && numEmp) {
+                try {
+                    const res = await window.API.obtenerPermisoSubmodulo({
+                        numEmp: numEmp,
+                        empAutor: numEmp,
+                        noEmpleadoSesion: numEmp,
+                        modId: modId,
+                        moduloNombre: moduloNombreCorto,
+                        submoduloNombre: submoduloActual
+                    });
 
-            if (res && res.success && res.permiso !== undefined) {
-                const niv = parseInt(res.permiso, 10);
-                _permisoActualCache = niv;
-                return { permiso: niv, numEmp };
+                    if (res && res.success && res.permiso !== undefined) {
+                        const niv = parseInt(res.permiso, 10);
+                        _permisoActualCache = niv;
+                        return { permiso: niv, numEmp };
+                    }
+                } catch (e) {
+                    console.warn("⚠️ [DINÁMICO] Falló consulta remota, usando respaldo local:", e);
+                }
             }
-        } catch (e) {
-            console.warn("⚠️ [DINÁMICO] Falló consulta remota, usando respaldo local:", e);
-        }
-    }
 
-    if (window.AppPermisos && typeof window.AppPermisos.obtenerPermiso === "function") {
-        const mapa = typeof window.AppPermisos.obtenerMapa === "function" ? window.AppPermisos.obtenerMapa() : {};
-        if (mapa && Object.keys(mapa).length > 0 && submoduloActual) {
-            const permLocal = window.AppPermisos.obtenerPermiso(modId, submoduloActual);
-            if (permLocal && Number(permLocal.nivper) > 0) {
-                const niv = parseInt(permLocal.nivper, 10);
-                _permisoActualCache = niv;
-                return { permiso: niv, numEmp };
+            if (window.AppPermisos && typeof window.AppPermisos.obtenerPermiso === "function") {
+                const mapa = typeof window.AppPermisos.obtenerMapa === "function" ? window.AppPermisos.obtenerMapa() : {};
+                if (mapa && Object.keys(mapa).length > 0 && submoduloActual) {
+                    const permLocal = window.AppPermisos.obtenerPermiso(modId, submoduloActual);
+                    if (permLocal && Number(permLocal.nivper) > 0) {
+                        const niv = parseInt(permLocal.nivper, 10);
+                        _permisoActualCache = niv;
+                        return { permiso: niv, numEmp };
+                    }
+                }
             }
-        }
-    }
 
-    return { permiso: 0, numEmp };
-},
+            return { permiso: 0, numEmp };
+        },
 
         obtenerClaveCentroActual: function () {
             const puedeElegirCentro = (_permisoActualCache !== null && _permisoActualCache >= 4);
@@ -386,16 +478,16 @@
                                     <div class="flex flex-wrap items-end gap-2">
                                         <div class="flex flex-col gap-1">
                                             <span class="text-[10px] font-bold text-[#249444] uppercase tracking-wider">Paso 1</span>
-                                            <a href="http://biometrico.inifap.gob.mx/LoginBio.aspx?ReturnUrl=%2f" target="_blank" rel="noopener noreferrer" class="px-4 py-2 bg-stone-800 hover:bg-stone-900 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer h-[34px] no-underline">
+                                            <button type="button" onclick="RhAsisCasc.abrirVisorSistemaExterno('biometrico')" class="px-4 py-2 bg-stone-800 hover:bg-stone-900 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer h-[34px]">
                                                 <span>Conexión Biometricos</span>
-                                            </a>
+                                            </button>
                                         </div>
 
                                         <div class="flex flex-col gap-1">
                                             <span class="text-[10px] font-bold text-[#249444] uppercase tracking-wider">Paso 2</span>
-                                            <a href="https://sigi.inifap.gob.mx/Login.aspx?ReturnUrl=%2flogueo.aspx" target="_blank" rel="noopener noreferrer" class="px-4 py-2 bg-stone-800 hover:bg-stone-900 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer h-[34px] no-underline">
+                                            <button type="button" onclick="RhAsisCasc.abrirVisorSistemaExterno('sigi')" class="px-4 py-2 bg-stone-800 hover:bg-stone-900 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer h-[34px]">
                                                 <span>Login SIGI</span>
-                                            </a>
+                                            </button>
                                         </div>
 
                                         <div class="flex flex-col gap-1">
@@ -905,7 +997,6 @@
                     return;
                 }
 
-                // Normaliza cada fila (venga como objeto SQL o como arreglo) a las 12 columnas + NomEmp
                 const normalizarFilaExport = (r) => {
                     if (Array.isArray(r)) {
                         return [
