@@ -245,11 +245,15 @@ function actualizarEstadoCheckboxAdminGeneral() {
     const chkAdmin = document.getElementById('chk-admin-general');
     if (!chkAdmin) return;
 
-    if (window._esAdminGeneralGlobal === true) {
-        chkAdmin.checked = true;
-    } else {
-        chkAdmin.checked = false;
+    const checkboxes = Array.from(document.querySelectorAll('.chk-permiso'));
+    if (checkboxes.length === 0) {
+        chkAdmin.checked = Boolean(window._esAdminGeneralGlobal);
+        return;
     }
+
+    const todosMarcados = checkboxes.every(chk => chk.checked);
+    chkAdmin.checked = todosMarcados;
+    window._esAdminGeneralGlobal = todosMarcados;
 }
 
 async function guardarMatrizPermisosSis(noEmp) {
