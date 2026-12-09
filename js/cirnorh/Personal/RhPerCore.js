@@ -38,27 +38,35 @@ function obtenerClaveCachePersonal_() {
 
 function obtenerPermisoSubmoduloRhPersonal_() {
     if (!window.AppPermisos || typeof window.AppPermisos.obtenerMapa !== 'function') {
-        return { ver: 1, agregar: 1, editar: 1, eliminar: 1, esAdmin: 1, poderTotal: 1, nivper: 5 };
+        return { ver: true, agregar: true, editar: true, eliminar: true, esAdmin: true, poderTotal: true, nivper: 5 };
     }
     const mapa = window.AppPermisos.obtenerMapa();
     if (!mapa || Object.keys(mapa).length === 0) {
-        return { ver: 1, agregar: 1, editar: 1, eliminar: 1, esAdmin: 1, poderTotal: 1, nivper: 5 };
+        return { ver: true, agregar: true, editar: true, eliminar: true, esAdmin: true, poderTotal: true, nivper: 5 };
     }
     const modRH = mapa['5'] || mapa['cirnorh'] || {};
     const entrada = modRH['1'] || modRH['personal'] || null;
     if (entrada && typeof entrada === 'object') {
         const niv = Number(entrada.nivper ?? entrada.nivPer ?? 0) || 0;
+        const esAdmin = entrada.esAdmin !== undefined ? Number(entrada.esAdmin) === 1 : niv >= 4;
+        const poderTotal = entrada.poderTotal !== undefined ? Number(entrada.poderTotal) === 1 : niv >= 5;
         return {
             ver: entrada.ver !== undefined ? Number(entrada.ver) === 1 : niv >= 1,
             agregar: entrada.agregar !== undefined ? Number(entrada.agregar) === 1 : niv >= 2,
             editar: entrada.editar !== undefined ? Number(entrada.editar) === 1 : niv >= 3,
             eliminar: entrada.eliminar !== undefined ? Number(entrada.eliminar) === 1 : niv >= 4,
-            esAdmin: entrada.esAdmin !== undefined ? Number(entrada.esAdmin) === 1 : niv >= 4,
-            poderTotal: entrada.poderTotal !== undefined ? Number(entrada.poderTotal) === 1 : niv >= 5,
+            esAdmin,
+            poderTotal,
             nivper: niv
         };
     }
     return { ver: false, agregar: false, editar: false, eliminar: false, esAdmin: false, poderTotal: false, nivper: 0 };
+}
+
+function puedeVerTodosCentrosPersonal_(perm) {
+    const p = perm || obtenerPermisoSubmoduloRhPersonal_();
+    const niv = Number(p.nivper || 0);
+    return Boolean(p.poderTotal || p.esAdmin || niv >= 4);
 }
 
 function hidratarCatalogosDesdeStorage() {
@@ -113,11 +121,12 @@ function obtenerUsuarioSesion() {
                     try { parsedActivo = JSON.parse(rawActivo); } catch (e) {}
                 }
                 const regGuardada = parsedActivo.SRIRegId || st.getItem('session_regId') || '';
+                const cenGuardada = parsedActivo.SRICenId || st.getItem('session_cenId') || '';
                 return {
                     SRIEmpNum: String(directNoEmp).trim(),
                     SRIPerNumE: String(directNoEmp).trim(),
                     SRIRegId: regGuardada,
-                    SRICenId: parsedActivo.SRICenId || '',
+                    SRICenId: cenGuardada,
                     ...parsedActivo
                 };
             }
@@ -131,7 +140,7 @@ function obtenerUsuarioSesion() {
                     if (parsed && typeof parsed === 'object') {
                         const numE = parsed.SRIEmpNum || parsed.noEmpleado || parsed.SRIPerNumE || parsed.numEmp || parsed.usuario || parsed.id || '';
                         const regId = parsed.SRIRegId || parsed.regId || parsed.reg || st.getItem('session_regId') || '';
-                        const cenId = parsed.SRICenId || parsed.cenId || parsed.centro || '';
+                        const cenId = parsed.SRICenId || parsed.cenId || parsed.centro || st.getItem('session_cenId') || '';
 
                         if (numE || regId || cenId) {
                             window.usuarioLogueado = parsed;
@@ -239,8 +248,8 @@ function cargarPersonalRh(cargarLista = true) {
                 <div><label class="block font-bold text-stone-700 mb-1">Ciudad:</label><input type="text" name="SRIPerCd" class="w-full p-2.5 border border-stone-300 rounded-lg focus:outline-none focus:border-[#249444]"></div>
                 <div><label class="block font-bold text-stone-700 mb-1">Estado:</label><input type="text" name="SRIPerEdo" class="w-full p-2.5 border border-stone-300 rounded-lg focus:outline-none focus:border-[#249444]"></div>
                 
-                <div class="sm:col-span-2 md:col-span-3 flex items-end gap-2 pt-2">
-                    <button type="submit" class="py-2.5 px-6 bg-[#249444] text-white font-bold rounded-lg hover:bg-[#047857] transition flex items-center justify-center gap-1.5 cursor-pointer">
+                <div id="acciones-formulario-personal" class="sm:col-span-2 md:col-span-3 flex items-end gap-2 pt-2">
+                    <button type="submit" id="btn-guardar-personal" class="py-2.5 px-6 bg-[#249444] text-white font-bold rounded-lg hover:bg-[#047857] transition flex items-center justify-center gap-1.5 cursor-pointer">
                         Guardar
                     </button>
                     <button type="button" onclick="cancelarEdicionPersonal()" class="px-4 py-2.5 bg-stone-100 text-stone-600 font-bold rounded-lg hover:bg-stone-200 transition cursor-pointer">Cancelar</button>
@@ -464,24 +473,44 @@ function filtrarSitiosPorCentro(claveCentro = '', sitActual = '') {
     selSit.value = sitActual && String(sitActual) !== '0' ? String(sitActual).trim() : "N/A";
 }
 
-function filtrarPorRegionOperador_(empleados) {
+function filtrarPorAlcanceOperador_(empleados) {
     const lista = Array.isArray(empleados) ? empleados : [];
+    const perm = obtenerPermisoSubmoduloRhPersonal_();
+    const verTodosCentros = puedeVerTodosCentrosPersonal_(perm);
+
     const usuarioActivo = obtenerUsuarioSesion();
-    const regOperador = String(usuarioActivo.SRIRegId || '').trim();
-    if (!regOperador) return lista;
+    const regOperador = extraerClave(usuarioActivo.SRIRegId || '');
+    let cenOperador = extraerClave(usuarioActivo.SRICenId || '');
+
+    if (!cenOperador && usuarioActivo.SRIEmpNum && Array.isArray(window._empleadosCache)) {
+        const filaPropia = window._empleadosCache.find(e =>
+            matchClave(e.SRIEmpNum || e.SRIPerNumE, usuarioActivo.SRIEmpNum)
+        );
+        if (filaPropia) {
+            cenOperador = extraerClave(filaPropia.SRICenId || '');
+        }
+    }
+
     return lista.filter(emp => {
-        const regEmp = String(emp.SRIRegId || '').trim();
-        return !regEmp || matchClave(regEmp, regOperador);
+        const regEmp = extraerClave(emp.SRIRegId || '');
+        if (regOperador && regEmp && !matchClave(regEmp, regOperador)) {
+            return false;
+        }
+        if (!verTodosCentros && cenOperador) {
+            const cenEmp = extraerClave(emp.SRICenId || '');
+            return Boolean(cenEmp) && matchClave(cenEmp, cenOperador);
+        }
+        return true;
     });
 }
 
 function aplicarFiltroYRenderizar(empleados) {
-    renderizarTablaPersonal(filtrarPorRegionOperador_(empleados));
+    renderizarTablaPersonal(filtrarPorAlcanceOperador_(empleados));
 }
 
 function filtrarTablaPersonal(textoBusqueda) {
     const query = String(textoBusqueda || '').toLowerCase().trim();
-    let baseEmpleados = filtrarPorRegionOperador_(window._empleadosCache || []);
+    let baseEmpleados = filtrarPorAlcanceOperador_(window._empleadosCache || []);
 
     if (!query) {
         renderizarTablaPersonal(baseEmpleados);
@@ -504,6 +533,7 @@ function renderizarTablaPersonal(registros) {
     }
 
     const perm = obtenerPermisoSubmoduloRhPersonal_();
+    const puedeAbrirFicha = Boolean(perm.ver || perm.editar || perm.esAdmin || perm.poderTotal);
 
     if (!window._mapRegsCache && window._catRegs) {
         window._mapRegsCache = {};
@@ -543,7 +573,7 @@ function renderizarTablaPersonal(registros) {
         const nombre = row.SRIEmpNom || row.SRIPerNomE || '';
         const valNa = (v) => (!v || v === '0' || String(v).trim() === '') ? 'N/A' : v;
 
-        const nombreHtml = perm.editar
+        const nombreHtml = puedeAbrirFicha
             ? `<button type="button" onclick="seleccionarEmpleadoParaEditar('${noEmp}')" class="font-semibold text-[#249444] hover:underline text-left truncate w-full cursor-pointer" title="${valNa(nombre)}">
                     ${valNa(nombre)}
                </button>`
@@ -571,7 +601,14 @@ function cancelarEdicionPersonal() {
     if (form) {
         form.reset();
         delete form.dataset.modoEdicion;
+        delete form.dataset.soloLectura;
+        form.querySelectorAll('input, select, textarea').forEach(el => {
+            el.disabled = false;
+        });
     }
+    const btnGuardar = document.getElementById('btn-guardar-personal');
+    if (btnGuardar) btnGuardar.classList.remove('hidden');
+
     if (formContainer) formContainer.classList.add('hidden');
     if (gestionContainer) gestionContainer.classList.remove('hidden');
     if (listadoContainer) listadoContainer.classList.remove('hidden');
