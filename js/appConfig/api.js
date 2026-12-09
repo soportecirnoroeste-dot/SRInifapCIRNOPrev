@@ -1,13 +1,8 @@
 /**
  * ============================================================================
- * api.js - Cliente Frontend (Login, Puente SQL, Biométrico, CamposCentros,
- *          CatalogoGral y ChatyNotis directo a backend / Resto a GAS)
+ * api.js - Cliente Frontend directo a Backend Node / SQL Server
  * ============================================================================
  */
-const APPS_SCRIPT_URL =
-    (window.SRIAmbiente && window.SRIAmbiente.appsScriptUrl) ||
-    "https://script.google.com/macros/s/AKfycbxCHnQUUDwzdyxkzY9ZzpzGtdWlfTkfBBS0ht6UdHD-ptwiRM1cP6Ilr_ZpHbDg_RhNTw/exec";
-
 const LOGIN_API_URL =
     (window.SRIAmbiente && window.SRIAmbiente.loginUrl) ||
     "https://api.srinifapcirno.dpdns.org/api/login";
@@ -45,13 +40,6 @@ const PERSONAL_API_URL =
     "https://api.srinifapcirno.dpdns.org/api/personal";
 
 const API_TIMEOUT_MS = 25000;
-
-/**
- * Obtiene la URL activa de Google Apps Script según el ambiente
- */
-function obtenerUrlAppsScriptActual_() {
-    return (window.SRIAmbiente && window.SRIAmbiente.appsScriptUrl) || APPS_SCRIPT_URL;
-}
 
 /**
  * Obtiene la URL activa del endpoint directo de login
@@ -130,6 +118,39 @@ function obtenerUrlChatNotisActual_() {
     return CHAT_NOTIS_API_URL;
 }
 
+function obtenerUrlCtrlPermisosActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.ctrlPermisosUrl) {
+        return window.SRIAmbiente.ctrlPermisosUrl;
+    }
+    const urlPuente = obtenerUrlPuenteOperacionActual_();
+    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+        return urlPuente.replace("/api/puente-operacion", "/api/ctrl-permisos");
+    }
+    return CTRL_PERMISOS_API_URL;
+}
+
+function obtenerUrlCnfgMenuActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.cnfgMenuUrl) {
+        return window.SRIAmbiente.cnfgMenuUrl;
+    }
+    const urlPuente = obtenerUrlPuenteOperacionActual_();
+    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+        return urlPuente.replace("/api/puente-operacion", "/api/cnfg-menu");
+    }
+    return CNFG_MENU_API_URL;
+}
+
+function obtenerUrlPersonalActual_() {
+    if (window.SRIAmbiente && window.SRIAmbiente.personalUrl) {
+        return window.SRIAmbiente.personalUrl;
+    }
+    const urlPuente = obtenerUrlPuenteOperacionActual_();
+    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+        return urlPuente.replace("/api/puente-operacion", "/api/personal");
+    }
+    return PERSONAL_API_URL;
+}
+
 /**
  * Construye headers y base de datos para peticiones directas al backend local
  */
@@ -147,6 +168,68 @@ function obtenerContextoBackendDirecto_() {
     const ambiente = (window.SRIAmbiente && window.SRIAmbiente.nombre) || "PREV";
 
     return { headers, database, ambiente };
+}
+
+/**
+ * Obtiene el número de empleado de la sesión activa (session_noEmp / usuarioActivo)
+ */
+function obtenerEmpSesionActual() {
+    const storages = [sessionStorage, localStorage];
+
+    for (const st of storages) {
+        if (!st) continue;
+
+        const noEmpDirecto = st.getItem("session_noEmp");
+        if (noEmpDirecto && /^\d+$/.test(String(noEmpDirecto).trim())) {
+            return String(noEmpDirecto).trim();
+        }
+
+        const rawActivo = st.getItem("usuarioActivo");
+        if (rawActivo) {
+            try {
+                const obj = JSON.parse(rawActivo);
+                const cand = obj?.SRIEmpNum || obj?.noEmpleado || obj?.numEmp;
+                if (cand && /^\d+$/.test(String(cand).trim())) {
+                    return String(cand).trim();
+                }
+            } catch (_) {}
+        }
+    }
+    return "";
+}
+
+/**
+ * Obtiene el ID de regional de la sesión activa (session_regId / SRIRegId / regId)
+ */
+function obtenerRegIdSesionActual_() {
+    const storages = [sessionStorage, localStorage];
+
+    for (const st of storages) {
+        if (!st) continue;
+
+        const regDirecto = st.getItem("session_regId") || st.getItem("sri_regId");
+        if (regDirecto && /^\d+$/.test(String(regDirecto).trim())) {
+            return parseInt(String(regDirecto).trim(), 10);
+        }
+
+        const rawActivo = st.getItem("usuarioActivo");
+        if (rawActivo) {
+            try {
+                const obj = JSON.parse(rawActivo);
+                const cand =
+                    obj?.SRIRegId ??
+                    obj?.regId ??
+                    obj?.usuario?.SRIRegId ??
+                    obj?.usuario?.regId ??
+                    obj?.perfil?.SRIRegId ??
+                    obj?.perfil?.regId;
+                if (cand !== undefined && cand !== null && /^\d+$/.test(String(cand).trim())) {
+                    return parseInt(String(cand).trim(), 10);
+                }
+            } catch (_) {}
+        }
+    }
+    return 0;
 }
 
 /**
@@ -257,43 +340,6 @@ async function callBiometricoDirecto(payload = {}) {
 /**
  * Llama al endpoint directo /api/chat-notis
  */
-/**
- * Obtiene el ID de regional de la sesión activa (session_regId / SRIRegId / regId)
- */
-function obtenerRegIdSesionActual_() {
-    const storages = [sessionStorage, localStorage];
-
-    for (const st of storages) {
-        if (!st) continue;
-
-        const regDirecto = st.getItem("session_regId") || st.getItem("sri_regId");
-        if (regDirecto && /^\d+$/.test(String(regDirecto).trim())) {
-            return parseInt(String(regDirecto).trim(), 10);
-        }
-
-        const rawActivo = st.getItem("usuarioActivo");
-        if (rawActivo) {
-            try {
-                const obj = JSON.parse(rawActivo);
-                const cand =
-                    obj?.SRIRegId ??
-                    obj?.regId ??
-                    obj?.usuario?.SRIRegId ??
-                    obj?.usuario?.regId ??
-                    obj?.perfil?.SRIRegId ??
-                    obj?.perfil?.regId;
-                if (cand !== undefined && cand !== null && /^\d+$/.test(String(cand).trim())) {
-                    return parseInt(String(cand).trim(), 10);
-                }
-            } catch (_) {}
-        }
-    }
-    return 0;
-}
-
-/**
- * Llama al endpoint directo /api/chat-notis
- */
 async function callChatNotisDirecto(accion, datos = {}) {
     const controller = new AbortController();
     const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -348,161 +394,6 @@ async function callChatNotisDirecto(accion, datos = {}) {
 }
 
 /**
- * Obtiene el número de empleado de la sesión activa (session_noEmp / usuarioActivo)
- */
-function obtenerEmpSesionActual() {
-    const storages = [sessionStorage, localStorage];
-
-    for (const st of storages) {
-        if (!st) continue;
-
-        const noEmpDirecto = st.getItem("session_noEmp");
-        if (noEmpDirecto && /^\d+$/.test(String(noEmpDirecto).trim())) {
-            return String(noEmpDirecto).trim();
-        }
-
-        const rawActivo = st.getItem("usuarioActivo");
-        if (rawActivo) {
-            try {
-                const obj = JSON.parse(rawActivo);
-                const cand = obj?.SRIEmpNum || obj?.noEmpleado || obj?.numEmp;
-                if (cand && /^\d+$/.test(String(cand).trim())) {
-                    return String(cand).trim();
-                }
-            } catch (_) {}
-        }
-    }
-    return "";
-}
-
-/**
- * Función genérica para enviar peticiones POST a Google Apps Script
- */
-async function callAppsScript(action, payload = {}) {
-    const controller = new AbortController();
-    const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
-
-    try {
-        const urlDestino = obtenerUrlAppsScriptActual_();
-        const empSesion = obtenerEmpSesionActual();
-        const datosPayload = (payload && typeof payload === "object") ? payload : {};
-
-        const bodyFinal = {
-            action,
-            ...(empSesion ? {
-                empAutor: empSesion,
-                noEmpleadoSesion: empSesion,
-                usuario: datosPayload.usuario || empSesion
-            } : {}),
-            ...datosPayload
-        };
-
-        const response = await fetch(urlDestino, {
-            method: "POST",
-            mode: "cors",
-            redirect: "follow",
-            signal: controller.signal,
-            headers: {
-                "Content-Type": "text/plain;charset=utf-8"
-            },
-            body: JSON.stringify(bodyFinal)
-        });
-
-        if (!response.ok) {
-            throw new Error(`Error HTTP: ${response.status}`);
-        }
-
-        const rawText = await response.text();
-        try {
-            return JSON.parse(rawText);
-        } catch (_) {
-            throw new Error("La respuesta del servidor no es JSON válido.");
-        }
-    } catch (error) {
-        const esTimeout = error?.name === "AbortError";
-        const mensajeError = esTimeout
-            ? "Tiempo de espera agotado al conectar con el servidor."
-            : "Error de conexión con el servidor en la nube.";
-
-        console.error(`Error al comunicarse con Google Apps Script [${action}]:`, error);
-        return {
-            success: false,
-            message: mensajeError,
-            error: error?.message || String(error)
-        };
-    } finally {
-        clearTimeout(timerId);
-    }
-}
-
-function obtenerUrlCtrlPermisosActual_() {
-    if (window.SRIAmbiente && window.SRIAmbiente.ctrlPermisosUrl) {
-        return window.SRIAmbiente.ctrlPermisosUrl;
-    }
-    const urlPuente = obtenerUrlPuenteOperacionActual_();
-    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
-        return urlPuente.replace("/api/puente-operacion", "/api/ctrl-permisos");
-    }
-    return CTRL_PERMISOS_API_URL;
-}
-
-function obtenerUrlCnfgMenuActual_() {
-    if (window.SRIAmbiente && window.SRIAmbiente.cnfgMenuUrl) {
-        return window.SRIAmbiente.cnfgMenuUrl;
-    }
-    const urlPuente = obtenerUrlPuenteOperacionActual_();
-    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
-        return urlPuente.replace("/api/puente-operacion", "/api/cnfg-menu");
-    }
-    return CNFG_MENU_API_URL;
-}
-
-function obtenerUrlPersonalActual_() {
-    if (window.SRIAmbiente && window.SRIAmbiente.personalUrl) {
-        return window.SRIAmbiente.personalUrl;
-    }
-    const urlPuente = obtenerUrlPuenteOperacionActual_();
-    if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
-        return urlPuente.replace("/api/puente-operacion", "/api/personal");
-    }
-    return PERSONAL_API_URL;
-}
-
-/**
- * Obtiene el ID de regional de la sesión activa (session_regId / SRIRegId / regId)
- */
-function obtenerRegIdSesionActual_() {
-    const storages = [sessionStorage, localStorage];
-
-    for (const st of storages) {
-        if (!st) continue;
-
-        const regDirecto = st.getItem("session_regId") || st.getItem("sri_regId");
-        if (regDirecto && /^\d+$/.test(String(regDirecto).trim())) {
-            return parseInt(String(regDirecto).trim(), 10);
-        }
-
-        const rawActivo = st.getItem("usuarioActivo");
-        if (rawActivo) {
-            try {
-                const obj = JSON.parse(rawActivo);
-                const cand =
-                    obj?.SRIRegId ??
-                    obj?.regId ??
-                    obj?.usuario?.SRIRegId ??
-                    obj?.usuario?.regId ??
-                    obj?.perfil?.SRIRegId ??
-                    obj?.perfil?.regId;
-                if (cand !== undefined && cand !== null && /^\d+$/.test(String(cand).trim())) {
-                    return parseInt(String(cand).trim(), 10);
-                }
-            } catch (_) {}
-        }
-    }
-    return 0;
-}
-
-/**
  * ==========================================
  * MÉTODOS DE LA API (Endpoints del Cliente)
  * ==========================================
@@ -510,10 +401,22 @@ function obtenerRegIdSesionActual_() {
 
 const API = {
     async checkHealth() {
-        return await callAppsScript("health");
+        const res = await this.obtenerCatalogoGral({ estatus: "ACTIVO" });
+        return {
+            success: Boolean(res && res.success),
+            message: res?.message || (res?.success ? "OK" : "Error en backend")
+        };
     },
     async getSistemaDatos(extra = {}) {
-        return await callAppsScript("getSistemaDatos", extra);
+        const [catalogo, campos] = await Promise.all([
+            this.obtenerCatalogoGral(extra),
+            this.obtenerCamposPorRegional(extra)
+        ]);
+        return {
+            success: Boolean(catalogo?.success || campos?.success),
+            catalogo,
+            campos
+        };
     },
     async obtenerEntornoPuente(extra = {}) {
         return await callPuenteOperacion("OBTENER", extra);
