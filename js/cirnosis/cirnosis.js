@@ -1,6 +1,13 @@
 // ==========================================
 // PUENTES GLOBALES Y ROUTER PROTEGIDO (CIRNOSIS)
 // ==========================================
+function capitalizarPrimeraLetra_(texto) {
+    const limpio = String(texto ?? '').trim();
+    if (!limpio) return '';
+    const minus = limpio.toLocaleLowerCase('es-MX');
+    return minus.charAt(0).toLocaleUpperCase('es-MX') + minus.slice(1);
+}
+
 window.manejarAccionSeccion_cirnosis = function (idOpt) {
     manejarAccionSeccionSis(idOpt);
 };
@@ -207,7 +214,7 @@ window.cirnosisConfig = {
 
         return permitidos.map(sub => {
             const idSheet = String(sub.SModClave ?? sub.sModClave ?? sub.SRISubMId ?? '').trim();
-            const nombreSheet = String(sub.SModNom ?? sub.sModNom ?? sub.SRISubMDes ?? 'Módulo').trim();
+            const nombreSheet = capitalizarPrimeraLetra_(sub.SModNom ?? sub.sModNom ?? sub.SRISubMDes ?? 'Módulo');
             const iconoSheet = sub.SModIcon ?? sub.sModIcon ?? sub.SRISubMIco ?? sub.icono ?? '';
             const iconoPorDefecto = "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='18' height='18' x='3' y='3' rx='2'/></svg>";
             const perm = window.AppPermisos ? window.AppPermisos.obtenerPermiso(this.claveDep, idSheet) : { ver: 1 };
@@ -264,8 +271,8 @@ window.cargarMenuDepartamentoSis = function () {
     }
 
     const tarjetasHtml = opcionesVisibles.map(opt => {
-        const tituloLimpio = String(opt.title || 'Módulo').trim();
-        const descripcionCorta = `Módulo de gestión para ${tituloLimpio.toLowerCase()}.`;
+        const tituloLimpio = capitalizarPrimeraLetra_(opt.title || 'Módulo');
+        const descripcionCorta = `Módulo de gestión para ${tituloLimpio.toLocaleLowerCase('es-MX')}.`;
         const iconoTarjeta = opt.icon || `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>`;
 
         return `
