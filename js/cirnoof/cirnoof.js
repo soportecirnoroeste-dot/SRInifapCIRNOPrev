@@ -1,6 +1,13 @@
 // ==========================================
 // ROUTER PROTEGIDO Y VISTAS (CIRNOOF)
 // ==========================================
+function capitalizarPrimeraLetraOfi_(texto) {
+    const limpio = String(texto ?? '').trim();
+    if (!limpio) return '';
+    const minus = limpio.toLocaleLowerCase('es-MX');
+    return minus.charAt(0).toLocaleUpperCase('es-MX') + minus.slice(1);
+}
+
 function cifrarRutaInternaOfi_(claveDep, subId = '') {
     const depLimpio = String(claveDep || window.cirnoofConfig?.claveDep || '2').trim();
     if (window.SriRutaSegura && typeof window.SriRutaSegura.cifrar === 'function') {
@@ -162,6 +169,7 @@ function renderizarVistaModuloOfi(idOpt, descripcion) {
     const opt = window.cirnoofConfig.options.find(o => o.id === subId);
     if (opt) {
         configurarBotonRegresarOfi_(true);
+        const tituloOpt = capitalizarPrimeraLetraOfi_(opt.title || 'Módulo');
 
         contenedor.innerHTML = `
             <section class="bg-white rounded-2xl p-6 md:p-8 soft-shadow border border-[#249444]/10 mb-8 animate-fade-in">
@@ -170,7 +178,7 @@ function renderizarVistaModuloOfi(idOpt, descripcion) {
                         ${opt.icon}
                     </div>
                     <div>
-                        <h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">${opt.title} - Oficialía</h3>
+                        <h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">${tituloOpt} - Oficialía</h3>
                         <p class="text-xs text-stone-500">${descripcion}</p>
                     </div>
                 </div>
@@ -241,8 +249,8 @@ window.cargarMenuDepartamentoOfi = function () {
     }
 
     const tarjetasHtml = opcionesVisibles.map(opt => {
-        const tituloLimpio = String(opt.title || 'Módulo').trim();
-        const descripcionCorta = `Módulo de gestión para ${tituloLimpio.toLowerCase()}.`;
+        const tituloLimpio = capitalizarPrimeraLetraOfi_(opt.title || 'Módulo');
+        const descripcionCorta = `Módulo de gestión para ${tituloLimpio.toLocaleLowerCase('es-MX')}.`;
         const iconoTarjeta = opt.icon || '';
 
         return `
