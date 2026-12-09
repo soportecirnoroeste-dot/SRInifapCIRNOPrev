@@ -1,355 +1,220 @@
-// ==========================================
-// MÓDULO DE PERMISOS - SISPER FORM (VISTAS)
-// ==========================================
+// js/cirnorh/asistencia/RhAsisForm.js
 
-function renderizarListadoPermisosSis() {
-    const elementosPagina = document.querySelectorAll('h1, h2, h3, div, section');
-    elementosPagina.forEach(el => {
-        const texto = (el.innerText || "").trim().toUpperCase();
-        if ((texto === "PERSONAL" || texto.includes("MENÚ DEL DEPARTAMENTO")) && el.id !== 'contenido-submodulo-dinamico') {
-            const contenedorPadre = el.closest('div.flex, div.bg-white, section') || el;
-            contenedorPadre.style.display = 'none';
-        }
-    });
+window.RhAsisForm = {
+    groupedData: {},
+    rawHeader: [],
 
-    let contenedorDinamico = document.getElementById('contenido-submodulo-dinamico');
+    manejarCargaArchivo: function (input) {
+        return new Promise((resolve, reject) => {
+            const file = input.files && input.files[0];
+            if (!file) {
+                reject("No se seleccionó ningún archivo.");
+                return;
+            }
 
-    if (!contenedorDinamico) {
-        const areaTrabajo = document.getElementById('app-container') || document.querySelector('main') || document.body;
-        if (areaTrabajo) {
-            contenedorDinamico = document.createElement('div');
-            contenedorDinamico.id = 'contenido-submodulo-dinamico';
-            areaTrabajo.appendChild(contenedorDinamico);
-        }
-    }
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                try {
+                    const data = new Uint8Array(evt.target.result);
+                    const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+                    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
 
-    if (contenedorDinamico) {
-        contenedorDinamico.style.display = 'block';
-        contenedorDinamico.className = "w-full space-y-6 bg-white p-6 md:p-8 rounded-2xl soft-shadow border border-[#249444]/10 mb-8 animate-fade-in";
-        contenedorDinamico.innerHTML = `
-            <div class="flex items-center gap-3 pb-4 border-b border-stone-100">
-                <div class="p-2.5 bg-[#f0fdf4] border border-[#c6f6d5] text-[#059669] rounded-xl flex items-center justify-center">
-                    <svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' class='lucide lucide-user-round-key'><path d='M19 11v6'/><path d='M19 13h2'/><path d='M2 21a8 8 0 0 1 12.868-6.349'/><circle cx='10' cy='8' r='5'/><circle cx='19' cy='19' r='2'/></svg>
-                </div>
-                <div><h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">Permisos</h3></div>
-            </div>
-
-            <div id="contenedor-gestion-permisos" class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-stone-50 p-4 rounded-xl border border-stone-200">
-                <div><h4 class="font-bold text-stone-800 text-sm">Gestión de Permisos</h4></div>
-                <div class="flex gap-2">
-                    <button type="button" onclick="actualizarDatosPermisosSis()" class="px-4 py-2 bg-stone-200 text-stone-700 rounded-xl text-xs font-bold hover:bg-stone-300 transition flex items-center gap-2 cursor-pointer">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
-                        Actualizar Datos
-                    </button>
-                </div>
-            </div>
-
-            <div id="contenedor-listado-permisos" class="bg-white rounded-xl border border-stone-200 overflow-hidden shadow-sm">
-                <div class="p-4 border-b border-stone-100 flex flex-wrap justify-between items-center gap-4 bg-white">
-                    <div class="font-bold text-xs text-stone-700 uppercase tracking-wider">Listado General de Empleados</div>
-                    
-                    <div class="relative">
-                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-stone-400">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                        </span>
-                        <input type="text" id="input-buscar-permisos" oninput="filtrarTarjetasPermisosSis()" placeholder="Buscar por nombre, puesto, centro..." 
-                            class="w-64 sm:w-72 pl-9 pr-4 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-[#249444] text-stone-700 transition-all shadow-xs uppercase">
-                    </div>
-                </div>
-                
-                <div class="rounded-xl bg-white">
-                    <div class="max-h-[500px] overflow-y-auto overflow-x-auto custom-scrollbar">
-                        <table class="w-full border-collapse text-xs min-w-[1000px] table-fixed">
-                            <thead class="bg-stone-100 font-bold text-stone-700 sticky top-0 z-10 border-b border-stone-200">
-                                <tr>
-                                    <th class="p-3 w-[18%] text-left border-b border-stone-200">REGIÓN</th>
-                                    <th class="p-3 w-[25%] text-left border-b border-stone-200">CENTRO</th>
-                                    <th class="p-3 w-[10%] text-center border-b border-stone-200">NO. EMP</th>
-                                    <th class="p-3 w-[20%] text-left border-b border-stone-200">NOMBRE</th>
-                                    <th class="p-3 w-[15%] text-left border-b border-stone-200">PUESTO</th>
-                                    <th class="p-3 w-[12%] text-left border-b border-stone-200">DEPARTAMENTO</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tabla-personal-body" class="divide-y divide-stone-100">
-                                <tr><td colspan="6" class="p-6 text-center text-stone-400 italic">SINCRONIZANDO DATOS...</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        `;
-
-        cargarDatosPermisosConCatalogos();
-    }
-}
-
-function renderizarTarjetasPermisosSis(empleados) {
-    const tbody = document.getElementById('tabla-personal-body');
-    if (!tbody) return;
-
-    if (!empleados || empleados.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-stone-400">No se encontraron colaboradores registrados.</td></tr>`;
-        return;
-    }
-
-    if ((!window._mapRegsCache || Object.keys(window._mapRegsCache).length === 0) && window._catRegs) {
-        window._mapRegsCache = {};
-        window._catRegs.forEach(r => {
-            const k = String(r.SRIRegId || r.regId || r.RegId || r.id || '').trim();
-            const v = r.SRIRegNom || r.SRIRegDesc || r.regNom || r.regDesc || r.NomReg || r.nombre || '';
-            if (k) window._mapRegsCache[k] = v;
-        });
-    }
-
-    if ((!window._mapCentrosCache || Object.keys(window._mapCentrosCache).length === 0) && window._catCentros) {
-        window._mapCentrosCache = {};
-        window._catCentros.forEach(c => {
-            const k = String(c.SRICenId || c.cenId || c.CenId || c.id || '').trim();
-            const v = c.SRICenNom || c.SRICenDesc || c.cenNom || c.cenDesc || c.NomCen || c.nombre || '';
-            if (k) window._mapCentrosCache[k] = v;
-        });
-    }
-
-    if ((!window._mapDeptosCache || Object.keys(window._mapDeptosCache).length === 0) && window._catDepartamentos) {
-        window._mapDeptosCache = {};
-        window._catDepartamentos.forEach(d => {
-            const nomCor = String(d.SRIModNomC || d.claveDep || '').trim();
-            const nomLargo = d.SRIModNom || d.SRIModNomL || d.nomDep || d.nombre || '';
-            if (nomCor) window._mapDeptosCache[nomCor] = nomLargo;
-        });
-    }
-
-    if ((!window._mapPuestosCache || Object.keys(window._mapPuestosCache).length === 0) && window._catPuestos) {
-        window._mapPuestosCache = {};
-        window._catPuestos.forEach(p => {
-            const k = String(p.SRIPrtoId || p.SRIPtoId || p.NumPto || p.clave || '').trim();
-            const v = p.SRIPrtoDesc || p.SRIPtoDesc || p.NomPto || p.nombre || '';
-            if (k) window._mapPuestosCache[k] = v;
-        });
-    }
-
-    let html = "";
-    empleados.forEach(emp => {
-        const cReg = String(emp.SRIRegId || emp.regId || '').trim();
-        const cCentro = String(emp.SRICenId || emp.cenId || '').trim();
-        const numEmp = String(emp.SRIEmpNum || emp.SRIPerNumE || '').trim();
-        const nombre = emp.SRIEmpNom || emp.SRIPerNomE || "SIN NOMBRE";
-
-        const nomReg = window._mapRegsCache?.[cReg] || emp.SRIRegNom || emp.SRIRegDesc || emp.regNom || '';
-        const regTexto = nomReg ? `${cReg} - ${nomReg}` : cReg;
-
-        const nomCentro = window._mapCentrosCache?.[cCentro] || emp.SRICenNom || emp.SRICenDesc || emp.cenNom || '';
-        const centroTexto = nomCentro ? `${cCentro} - ${nomCentro}` : cCentro;
-
-        const cNumPto = String(emp.SRIPtoId || emp.SRIPrtoId || '').trim();
-        let puestoVisual = window._mapPuestosCache?.[cNumPto] || emp.SRIPtoDesc || emp.SRIPrtoDesc || cNumPto;
-
-        const cDepto = String(emp.SRIModNomC || '').trim();
-        let deptoVisual = window._mapDeptosCache?.[cDepto] || emp.SRIModNom || cDepto || 'N/A';
-
-        html += `
-            <tr class="hover:bg-stone-50/80 transition-all border-b border-stone-100">
-                <td class="p-3 font-mono text-stone-600">${regTexto}</td>
-                <td class="p-3 font-mono text-stone-600">${centroTexto}</td>
-                <td class="p-3 font-mono text-stone-600 text-center">${numEmp}</td>
-                <td class="p-3 font-bold text-[#249444] uppercase">
-                    <button type="button" onclick="abrirMatrizPermisosUsuario('${nombre.replace(/'/g, "\\'")}', '${numEmp}')" class="hover:underline text-left cursor-pointer focus:outline-none">
-                        ${nombre}
-                    </button>
-                </td>
-                <td class="p-3 text-stone-600 uppercase">${puestoVisual}</td>
-                <td class="p-3 text-stone-600 uppercase">${deptoVisual}</td>
-            </tr>
-        `;
-    });
-
-    tbody.innerHTML = html;
-}
-
-window.renderizarListadoPermisosSis = renderizarListadoPermisosSis;
-window.renderizarTarjetasPermisosSis = renderizarTarjetasPermisosSis;
-window.abrirMatrizPermisosUsuario = abrirMatrizPermisosUsuario;
-
-async function abrirMatrizPermisosUsuario(nombreColaborador, noEmp) {
-    const contenedorDinamico = document.getElementById('contenido-submodulo-dinamico');
-    if (!contenedorDinamico) return;
-
-    window._esAdminGeneralGlobal = false;
-
-    contenedorDinamico.className = "w-full space-y-6 bg-white p-6 md:p-8 rounded-2xl soft-shadow border border-[#249444]/10 mb-8 animate-fade-in";
-
-    contenedorDinamico.innerHTML = `
-        <div class="w-full space-y-6 text-center py-12 animate-fade-in">
-            <div class="inline-block animate-spin rounded-full h-10 w-10 border-4 border-[#249444] border-t-transparent"></div>
-            <p class="text-xs text-stone-500 font-bold mt-3 uppercase tracking-wider">Cargando matriz de permisos para ${nombreColaborador}...</p>
-        </div>
-    `;
-
-    const { emp } = typeof obtenerSesionOperadorSis_ === 'function' ? obtenerSesionOperadorSis_() : { emp: '' };
-    const payloadSesion = emp ? { empAutor: emp, noEmpleadoSesion: emp } : {};
-    const empObjetivo = String(noEmp).trim();
-
-    try {
-        if (!window.datosSistema || !window.datosSistema.departamentos || !window.datosSistema.submodulos) {
-            const dataSys = await invocarBackendSis('obtenerDatosSistema', payloadSesion);
-            window._catDepartamentos = dataSys?.departamentos || dataSys?.deptos || [];
-            window.allSubModulosData = dataSys?.submodulos || dataSys?.subModulos || [];
-            window.datosSistema = dataSys;
-        }
-
-        const resPermisos = await invocarBackendSis('obtenerMatrizSisPermisos', {
-            ...payloadSesion,
-            numEmp: empObjetivo,
-            usuario: empObjetivo,
-            SRIEmpNum: empObjetivo,
-            noEmp: empObjetivo
-        });
-        const permisosMap = (resPermisos && typeof resPermisos.permisos === 'object') ? resPermisos.permisos : {};
-
-        const deptos = window._catDepartamentos || [];
-        const submodulos = window.allSubModulosData || [];
-        const expandidos = window._deptosPermisosExpandidos || new Set();
-
-        const iconoDeptoFallback = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
-        const iconoSubFallback = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>`;
-
-        let filasHTML = "";
-        let tieneNivel5Global = false;
-
-        if (deptos.length > 0) {
-            deptos.forEach(dep => {
-                const idMod = String(dep.SRIModId || dep.claveDep || dep.id || '').trim();
-                const nombreDep = dep.SRIModNom || dep.nomDep || dep.nombre || `Departamento ${idMod}`;
-                const iconoDep = String(dep.SRIModIcon || dep.icono || '').trim() || iconoDeptoFallback;
-
-                const subsDelDepto = submodulos.filter(sub => String(sub.SRIModId || sub.ClaveDep || sub.claveDep || '').trim() === idMod);
-                const expandido = expandidos.has(idMod);
-
-                filasHTML += `
-                    <tr class="bg-amber-50/40 hover:bg-amber-50/80 font-bold text-stone-800 border-t border-stone-200 transition">
-                        <td class="p-3 pl-4 uppercase tracking-wider" colspan="5">
-                            <button type="button" data-depto-toggle="${idMod}" onclick="toggleDeptoPermisosSis('${idMod}')"
-                                class="flex items-center gap-2.5 text-left font-extrabold text-amber-900 uppercase text-[11px] tracking-wide cursor-pointer w-full">
-                                <span id="flecha-depto-perm-${idMod}" class="text-amber-700 font-mono text-xs w-3">${expandido ? '▾' : '▸'}</span>
-                                <span class="w-6 h-6 rounded-md bg-white border border-amber-200/80 text-[#249444] flex items-center justify-center shrink-0 [&>svg]:w-3.5 [&>svg]:h-3.5">
-                                    ${iconoDep}
-                                </span>
-                                <span>DEPARTAMENTO: ${nombreDep}</span>
-                                <span class="text-[10px] font-semibold text-stone-400 normal-case">(${subsDelDepto.length})</span>
-                            </button>
-                        </td>
-                    </tr>
-                `;
-
-                if (subsDelDepto.length > 0) {
-                    subsDelDepto.forEach(sub => {
-                        const nombreSub = sub.SRISubMDes || sub.SModNom || sub.sModNom || sub.nombre || 'Submódulo';
-                        const idSub = String(sub.SRISubMId || sub.SModClave || sub.sModClave || sub.id || '').trim();
-                        const iconoSub = String(sub.SRISubMIco || sub.SModIcon || sub.icono || '').trim() || iconoSubFallback;
-
-                        const pData = permisosMap?.[idMod]?.[idSub] || null;
-
-                        let nivPer = 0;
-                        if (pData && typeof pData === 'object') {
-                            nivPer = Number(pData.nivper !== undefined ? pData.nivper : pData.nivPer || pData.ver || 0);
-                        } else if (pData !== null && pData !== undefined) {
-                            nivPer = Number(pData) || 0;
-                        }
-
-                        if (nivPer >= 5) {
-                            tieneNivel5Global = true;
-                        }
-
-                        const chkVer = nivPer >= 1 ? 'checked' : '';
-                        const chkAgregar = nivPer >= 2 ? 'checked' : '';
-                        const chkEditar = nivPer >= 3 ? 'checked' : '';
-                        const chkEliminar = nivPer >= 4 ? 'checked' : '';
-
-                        filasHTML += `
-                            <tr data-depto-grupo="${idMod}" class="fila-sub-permiso ${expandido ? '' : 'hidden'} hover:bg-stone-50 transition-all border-b border-stone-100">
-                                <td class="p-2.5 pl-9 font-medium text-stone-700">
-                                    <div class="flex items-center gap-2 text-[11px] uppercase font-semibold">
-                                        <span class="text-stone-400 font-mono">└</span>
-                                        <span class="w-5 h-5 rounded bg-emerald-50 border border-emerald-200/70 text-[#249444] flex items-center justify-center shrink-0 [&>svg]:w-3 [&>svg]:h-3">
-                                            ${iconoSub}
-                                        </span>
-                                        <span>${nombreSub}</span>
-                                    </div>
-                                </td>
-                                <td class="p-2.5 text-center"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="ver" ${chkVer} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
-                                <td class="p-2.5 text-center"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="agregar" ${chkAgregar} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
-                                <td class="p-2.5 text-center"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="editar" ${chkEditar} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
-                                <td class="p-2.5 text-center pr-4"><input type="checkbox" data-depto="${idMod}" data-submodulo="${idSub}" data-tipo="eliminar" ${chkEliminar} class="accent-[#249444] w-4 h-4 cursor-pointer chk-permiso"></td>
-                            </tr>
-                        `;
-                    });
-                } else {
-                    filasHTML += `
-                        <tr data-depto-grupo="${idMod}" class="fila-sub-permiso ${expandido ? '' : 'hidden'} border-b border-stone-100 bg-stone-50/40">
-                            <td class="p-3 pl-9 text-stone-400 italic text-xs" colspan="5">└ Sin submódulos registrados para este departamento.</td>
-                        </tr>
-                    `;
+                    RhAsisForm.processData(rows);
+                    resolve(true);
+                } catch (err) {
+                    reject(err);
                 }
-            });
+            };
+            reader.onerror = (error) => reject(error);
+            reader.readAsArrayBuffer(file);
+        });
+    },
+
+    processData: function (rows) {
+        RhAsisForm.groupedData = {};
+
+        if (!rows || rows.length === 0) return;
+
+        let headerIndex = -1;
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            if (!row || row.length === 0) continue;
+            const rowStr = row.join(" ").toLowerCase();
+            if (rowStr.includes('centro') || rowStr.includes('num') || rowStr.includes('emp') || rowStr.includes('entrada') || rowStr.includes('salida') || rowStr.includes('fecha')) {
+                headerIndex = i;
+                RhAsisForm.rawHeader = row;
+                break;
+            }
         }
 
-        window._esAdminGeneralGlobal = tieneNivel5Global;
+        if (headerIndex === -1) {
+            headerIndex = 0;
+            RhAsisForm.rawHeader = rows[0] && rows[0].length >= 12 ? rows[0] : [
+                "Centro", "Núm. Emp", "Hra.Entrada", "Hra. Salida",
+                "Hra.Registro", "Registro", "Fecha Reg.", "Día Reg.",
+                "Retardo Men.", "Retardo Med.", "Retardo May.", "Falta"
+            ];
+        }
 
-        contenedorDinamico.innerHTML = `
-            <div class="flex items-center justify-between flex-wrap gap-3 pb-4 border-b border-stone-100">
-                <div class="flex items-center gap-3">
-                    <div class="p-2.5 bg-[#f0fdf4] border border-[#c6f6d5] text-[#059669] rounded-xl flex items-center justify-center">
-                        <svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M19 11v6'/><path d='M19 13h2'/><path d='M2 21a8 8 0 0 1 12.868-6.349'/><circle cx='10' cy='8' r='5'/><circle cx='19' cy='19' r='2'/></svg>
-                    </div>
-                    <div><h3 class="font-black text-stone-800 text-lg uppercase tracking-wide">Permisos</h3></div>
-                </div>
+        const startRow = headerIndex !== -1 ? headerIndex + 1 : 0;
+        let countValidos = 0;
 
-                <div class="flex items-center gap-2 flex-wrap">
-                    <button type="button" onclick="alternarTodosDeptosPermisosSis()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition cursor-pointer">
-                        Expandir / Contraer
-                    </button>
-                    <div class="flex items-center gap-2 bg-stone-50 px-4 py-2 rounded-xl border border-stone-200">
-                        <input type="checkbox" id="chk-admin-general" ${tieneNivel5Global ? 'checked' : ''} onchange="togglePermisosAdministrador(this)" class="accent-[#249444] w-4 h-4 cursor-pointer">
-                        <label for="chk-admin-general" class="text-xs font-bold text-stone-700 uppercase cursor-pointer select-none">Administrador (Todos los permisos Nivel 5)</label>
-                    </div>
-                </div>
-            </div>
+        for (let i = startRow; i < rows.length; i++) {
+            const row = rows[i];
+            if (!row || row.length === 0) continue;
 
-            <div class="rounded-xl border border-stone-200 overflow-hidden shadow-sm">
-                <div class="p-4 border-b border-stone-100 bg-white">
-                    <p class="text-xs text-stone-500">Editando permisos para: <span class="font-bold text-stone-800">${nombreColaborador}</span> (No. Empleado: ${noEmp})</p>
-                </div>
-                <div class="max-h-[500px] overflow-y-auto custom-scrollbar">
-                    <table class="w-full text-left border-collapse text-xs">
-                        <thead class="sticky top-0 z-10 bg-stone-100">
-                            <tr class="text-stone-600 font-bold border-b border-stone-200 text-[11px]">
-                                <th class="p-3 pl-4">DEPARTAMENTO / SUBMÓDULO</th>
-                                <th class="p-3 text-center">VER (N1)</th>
-                                <th class="p-3 text-center">AGREGAR (N2)</th>
-                                <th class="p-3 text-center">EDITAR (N3)</th>
-                                <th class="p-3 text-center pr-4">ELIMINAR / ADMIN MÓDULO (N4)</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-stone-100 text-stone-700">${filasHTML}</tbody>
-                    </table>
-                </div>
-            </div>
-            
-            <div class="flex items-center gap-3 pt-2">
-                <button onclick="guardarMatrizPermisosSis('${noEmp}')" class="bg-[#249444] hover:bg-[#1e7a37] text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all shadow-sm cursor-pointer">Guardar</button>
-                <button onclick="cargarPermisosSis()" class="bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold px-6 py-2.5 rounded-xl transition-all cursor-pointer">Cancelar</button>
-            </div>
-        `;
+            let empId = "";
+            for (let c = 0; c < row.length; c++) {
+                if (row[c] !== "" && row[c] !== null && row[c] !== undefined) {
+                    empId = String(row[c]).trim();
+                    break;
+                }
+            }
+
+            if (!empId || empId.toLowerCase().includes('total') || empId.toLowerCase().includes('suma') || empId.toLowerCase().includes('instituto')) {
+                continue;
+            }
+
+            if (!RhAsisForm.groupedData[empId]) {
+                RhAsisForm.groupedData[empId] = {
+                    nombre: String(row[2] || row[1] || "Empleado").trim(),
+                    rows: []
+                };
+            }
+
+            while (row.length < 12) {
+                row.push("");
+            }
+
+            RhAsisForm.groupedData[empId].rows.push(row);
+            countValidos++;
+        }
+
+        if (Object.keys(RhAsisForm.groupedData).length === 0) {
+            for (let i = 0; i < rows.length; i++) {
+                const row = rows[i];
+                if (!row || row.length === 0 || row.every(cell => cell === "")) continue;
+                const empId = "GENERAL";
+                if (!RhAsisForm.groupedData[empId]) {
+                    RhAsisForm.groupedData[empId] = { nombre: "General", rows: [] };
+                }
+                while (row.length < 12) { row.push(""); }
+                RhAsisForm.groupedData[empId].rows.push(row);
+                countValidos++;
+            }
+        }
+    },
+
+    guardarDatosProcesados: function () {
+        if (Object.keys(RhAsisForm.groupedData).length === 0) {
+            if (typeof mostrarAlertaSistema === "function") {
+                mostrarAlertaSistema("No hay datos cargados para guardar.");
+            }
+            return;
+        }
 
         try {
-            if (typeof actualizarEstadoCheckboxAdminGeneral === 'function') {
-                actualizarEstadoCheckboxAdminGeneral();
+            if (typeof mostrarAlertaSistema === "function") {
+                mostrarAlertaSistema("✅ ¡Datos del biométrico procesados correctamente!");
             }
         } catch (e) {
-            console.warn("Aviso en actualización de checkbox general:", e);
+            console.error(e);
+            if (typeof mostrarAlertaSistema === "function") {
+                mostrarAlertaSistema("Error al procesar los datos.");
+            }
         }
-    } catch (err) {
-        console.error("❌ Error al abrir matriz de permisos:", err);
-        contenedorDinamico.innerHTML = `<div class="p-6 text-center text-red-500 text-xs">Error al cargar los datos: ${err.message}</div>`;
+    },
+
+    generateWorkbook: function () {
+        const wb = XLSX.utils.book_new();
+        const fondoHoja = "E9F5E9";
+        const MaxFila = 200;
+        const MaxCol = 26;
+
+        Object.keys(RhAsisForm.groupedData).forEach(id => {
+            const emp = RhAsisForm.groupedData[id];
+            const wsData = [
+                ["inifap", "", "INSTITUTO NACIONAL DE INVESTIGACIONES FORESTALES AGRÍCOLAS Y PECUARIAS"],
+                ["Instituto Nacional de Investigaciones", "", "COORDINACIÓN DE ADMINISTRACIÓN Y SISTEMAS"],
+                ["Forestales, Agrícolas y Pecuarias", "", "DIRECCIÓN DE DESARROLLO HUMANO Y PROFESIONALIZACIÓN"],
+                ["", "", "INCIDENCIAS GENERADAS DE ACUERDO AL REGISTRO ELECTRÓNICO V2"],
+                ["", "", "Reporte: RH_CONTROL_ASISTENCIA_V2"],
+                [],
+                RhAsisForm.rawHeader,
+                ...emp.rows
+            ];
+            const ws = XLSX.utils.aoa_to_sheet(wsData);
+            ws['!ref'] = `A1:${XLSX.utils.encode_col(MaxCol - 1)}${MaxFila}`;
+            ws['!view'] = { showGridLines: false };
+
+            const tableRows = wsData.slice(6);
+            const colWidths = RhAsisForm.rawHeader.map((_, colIndex) => {
+                if (colIndex === 0) return { wch: 15 };
+                let maxWidth = 10;
+                tableRows.forEach(row => {
+                    const cellValue = row[colIndex];
+                    const text = cellValue ? String(cellValue) : "";
+                    const currentWidth = cellValue instanceof Date ? 12 : text.length + 2;
+                    if (currentWidth > maxWidth) maxWidth = currentWidth;
+                });
+                return { wch: maxWidth };
+            });
+            ws['!cols'] = colWidths;
+
+            for (let r = 0; r < MaxFila; r++) {
+                for (let c = 0; c < MaxCol; c++) {
+                    const cellRef = XLSX.utils.encode_cell({ r: r, c: c });
+                    if (!ws[cellRef]) ws[cellRef] = { v: "" };
+                    const style = {
+                        fill: { type: 'pattern', pattern: 'solid', fgColor: { rgb: fondoHoja } },
+                        font: { sz: 9, name: "Arial" },
+                        alignment: { vertical: "center", horizontal: "center" }
+                    };
+                    if (r === 0 && c === 0) {
+                        style.font = { bold: true, sz: 24, color: { rgb: "249444" }, name: "Arial Black" };
+                        style.alignment.horizontal = "left";
+                    }
+                    if (r >= 1 && r <= 2 && c >= 0 && c <= 1) {
+                        style.font = { sz: 8, color: { rgb: "1A1A1B" }, bold: true };
+                        style.alignment.horizontal = "left";
+                        style.alignment.wrapText = true;
+                    }
+                    if (r === 6 && c < RhAsisForm.rawHeader.length) {
+                        style.fill = { type: 'pattern', pattern: 'solid', fgColor: { rgb: "D9D9D9" } };
+                        style.font.bold = true;
+                        style.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } };
+                    }
+                    if (r >= 7) {
+                        const dRow = emp.rows[r - 7];
+                        if (dRow && c < RhAsisForm.rawHeader.length) {
+                            let bgColor = fondoHoja;
+                            let fontColor = "000000";
+                            if (dRow[13]) { bgColor = "FF0000"; fontColor = "FFFFFF"; }
+                            else if (dRow[12]) { bgColor = "E46C0A"; fontColor = "FFFFFF"; }
+                            else if (dRow[11]) { bgColor = "FFC000"; }
+                            else if (dRow[10]) { bgColor = "FFFF00"; }
+                            style.fill = { type: 'pattern', pattern: 'solid', fgColor: { rgb: bgColor } };
+                            style.font.color = { rgb: fontColor };
+                            style.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } };
+                        }
+                    }
+                    ws[cellRef].s = style;
+                }
+            }
+            XLSX.utils.book_append_sheet(wb, ws, String(id).substring(0, 31));
+        });
+        return wb;
+    },
+
+    exportarExcel: function () {
+        const wb = RhAsisForm.generateWorkbook();
+        XLSX.writeFile(wb, `Reporte_Biometrico_INIFAP.xlsx`);
+    },
+
+    mostrarModalJustificante: function () {
+        if (typeof mostrarAlertaSistema === "function") {
+            mostrarAlertaSistema("Formulario para cargar justificantes médicos.");
+        }
     }
-}
+};
