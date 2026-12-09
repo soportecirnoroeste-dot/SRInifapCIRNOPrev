@@ -750,13 +750,33 @@
     }
 
     async function llamarAccion_(accion, extra = {}) {
-        if (typeof window.callAppsScript !== 'function') {
+        if (!window.API) {
             throw new Error('Servicio de conexión no disponible.');
         }
-        return await window.callAppsScript(accion, {
+
+        const payload = {
             ...obtenerPayloadSesion_(),
             ...extra
-        });
+        };
+
+        switch (accion) {
+            case 'registrarInicioSesionChatSQL':
+                return await window.API.registrarInicioSesionChat(payload);
+            case 'cerrarSesionChatSQL':
+                return await window.API.cerrarSesionChat(payload);
+            case 'cambiarEstadoPresenciaSQL':
+                return await window.API.cambiarEstadoPresencia(payload);
+            case 'obtenerResumenChatYNotisSQL':
+                return await window.API.obtenerResumenChatYNotis(payload);
+            case 'obtenerConversacionChatSQL':
+                return await window.API.obtenerConversacionChat(payload);
+            case 'enviarMensajeChatSQL':
+                return await window.API.enviarMensajeChat(payload);
+            case 'marcarChatLeidoSQL':
+                return await window.API.marcarChatLeido(payload);
+            default:
+                return await window.API.llamarChatNotis(accion, payload);
+        }
     }
 
     function iconoSemillaFlotante_(heightPx = 200, alerta = false) {
