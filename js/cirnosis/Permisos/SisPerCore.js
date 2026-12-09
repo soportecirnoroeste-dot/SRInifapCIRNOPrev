@@ -3,10 +3,63 @@
 // ==========================================
 async function invocarBackendSis(action, payload = {}) {
     try {
-        if (typeof window.callAppsScript === 'function') {
-            return await window.callAppsScript(action, payload);
+        const accionLimpia = String(action || '').trim();
+        const datos = (payload && typeof payload === 'object') ? payload : {};
+
+        if (!window.API) {
+            throw new Error("El objeto global window.API no está disponible.");
         }
-        throw new Error("La función global callAppsScript no está disponible.");
+
+        if (accionLimpia === 'obtenerDatosSistema') {
+            const [catRes, camRes] = await Promise.all([
+                window.API.obtenerCatalogoGral({ estatus: 'ACTIVO', ...datos }),
+                window.API.obtenerCamposPorRegional({ estatus: 'ACTIVO', ...datos })
+            ]);
+
+            if (!catRes?.success && !camRes?.success) {
+                throw new Error(catRes?.message || camRes?.message || "Error al cargar catálogos del sistema.");
+            }
+
+            return {
+                success: true,
+                regionales: catRes?.regionales || [],
+                campos: camRes?.data || catRes?.campos || [],
+                centros: camRes?.data || catRes?.campos || [],
+                sitios: catRes?.sitios || [],
+                departamentos: catRes?.departamentos || [],
+                puestos: catRes?.puestos || [],
+                submodulos: catRes?.submodulos || []
+            };
+        }
+
+        if (accionLimpia === 'obtenerPersonalSQL' || accionLimpia === 'obtenerPersonal') {
+            const lista = await window.API.obtenerPersonal({
+                estatus: 'TODOS',
+                ...datos
+            });
+            return {
+                success: true,
+                data: Array.isArray(lista) ? lista : []
+            };
+        }
+
+        if (accionLimpia === 'guardarPermisos') {
+            return await window.API.guardarPermisos(datos);
+        }
+
+        if (accionLimpia === 'obtenerPermisosColaborador') {
+            return await window.API.obtenerPermisosColaborador(datos);
+        }
+
+        if (accionLimpia === 'obtenerMatrizSisPermisos') {
+            return await window.API.obtenerMatrizSisPermisos(datos);
+        }
+
+        if (typeof window.API[accionLimpia] === 'function') {
+            return await window.API[accionLimpia](datos);
+        }
+
+        throw new Error(`Acción no soportada en invocarBackendSis: ${accionLimpia}`);
     } catch (err) {
         console.error(`❌ Error en invocarBackendSis [${action}]:`, err);
         throw err;
