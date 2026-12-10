@@ -1020,7 +1020,6 @@
         desbloquearAudioEnInteraccion_();
         reproducirSonidoNoti_();
         if (texto) {
-            mostrarToastVisualMensaje_(titulo, texto, onClick);
             const cuerpoNoti = titulo && titulo !== 'Sistema regional interno'
                 ? `${titulo}: ${texto}`
                 : texto;
