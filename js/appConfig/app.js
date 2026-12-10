@@ -187,7 +187,7 @@ const SistemaGlobal = {
         const noEmp = this.obtenerNumeroEmpleadoActual();
         const [permisosUsuario] = await Promise.all([
             this.resolverPermisosUsuario(noEmp, true),
-            this.asegurarCatalogosCargados()
+            this.asegurarCatalogosCargados(true)
         ]);
         window.userPermisosCache = permisosUsuario;
         window.userNoEmpCache = noEmp;
