@@ -2700,6 +2700,48 @@
         });
     }
 
+    let ultimoSonidoTs_ = 0;
+    let ultimoAvisoConexionFirma_ = '';
+
+    async function reproducirSonidoDesconexion_() {
+        const ahora = Date.now();
+        if (ahora - ultimoSonidoTs_ < 900) return;
+        ultimoSonidoTs_ = ahora;
+
+        try {
+            const ctx = obtenerAudioContext_();
+            if (!ctx) return;
+
+            if (ctx.state === 'suspended') {
+                await ctx.resume().catch(() => {});
+            }
+
+            const base = ctx.currentTime + 0.01;
+            const notas = [
+                { freq: 587.33, inicio: 0.00, duracion: 0.14, pico: 0.18 },
+                { freq: 440.00, inicio: 0.11, duracion: 0.18, pico: 0.15 }
+            ];
+
+            notas.forEach((nota) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(nota.freq, base + nota.inicio);
+
+                gain.gain.setValueAtTime(0.0001, base + nota.inicio);
+                gain.gain.exponentialRampToValueAtTime(nota.pico, base + nota.inicio + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, base + nota.inicio + nota.duracion);
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                osc.start(base + nota.inicio);
+                osc.stop(base + nota.inicio + nota.duracion + 0.02);
+            });
+        } catch (e) { }
+    }
+
     window.SriComunicacionPanel = {
         abrirChat: () => mostrarCentroComunicacion('chat'),
         abrirPendientes: () => mostrarCentroComunicacion('pendientes'),
