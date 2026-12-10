@@ -379,8 +379,12 @@ var AuthModule = {
                 const permisosDirectos = extraerMapaPermisos(res);
                 if (permisosDirectos && Object.keys(permisosDirectos).length > 0) {
                     guardarPermisosEnSesion(permisosDirectos);
+                    await precargarDatosSistemaEnLogin(noEmp, regId);
                 } else {
-                    const mapaPermisos = await obtenerPermisosPostLogin(res, usuarioId, noEmp);
+                    const [mapaPermisos] = await Promise.all([
+                        obtenerPermisosPostLogin(res, usuarioId, noEmp),
+                        precargarDatosSistemaEnLogin(noEmp, regId)
+                    ]);
                     guardarPermisosEnSesion(mapaPermisos);
                 }
 
