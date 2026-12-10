@@ -123,7 +123,7 @@ function limpiarCacheSistemaAnterior() {
 
         const llavesSession = Object.keys(sessionStorage);
         llavesSession.forEach((k) => {
-            if (k.startsWith('submodulo_activo_')) {
+            if (k.startsWith('submodulo_activo_') || k.startsWith('sri_resumen_chat_v1_')) {
                 sessionStorage.removeItem(k);
             }
         });
@@ -464,5 +464,5 @@ async function procesarAccesoExitoso(respuestaServidor) {
 
     guardarPermisosEnSesion(mapaPermisos);
     await registrarPresenciaLoginChat_(noEmp, regId);
-    window.location.href = "main.html";
+    window.location.href = "./index.html";
 }
