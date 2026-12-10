@@ -41,7 +41,7 @@
                 url: 'https://biometrico.inifap.gob.mx/LoginBio.aspx?ReturnUrl=%2f'
             },
             paso2: {
-                titulo: 'Paso 2 · Conexión SIGI',
+                titulo: 'Paso 2 · Conexión y Baja de Rep. SIGI',
                 url: 'https://sigi.inifap.gob.mx/Login.aspx?ReturnUrl=%2flogueo.aspx'
             }
         },
