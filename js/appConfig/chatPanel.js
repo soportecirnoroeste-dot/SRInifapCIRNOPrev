@@ -1126,16 +1126,20 @@
         const esSalida = tipo === 'desconectado';
         const tituloAviso = esSalida ? 'Se desconectó' : 'Se conectó';
         const nombreCorto = String(persona.nombre || '').trim();
+        const textoCompleto = `${tituloAviso}: ${nombreCorto}`;
 
-        mostrarToastVisualMensaje_(
-            tituloAviso,
-            nombreCorto,
-            !esSalida
-                ? () => {
-                    registrarChatEnBurbujas_(persona, true);
-                    abrirBurbujaChat_(persona.empNum);
-                }
-                : null
+        mostrarToastNotificacion_(
+            'Sistema regional interno',
+            textoCompleto,
+            {
+                tag: 'sri-conexion-' + String(persona.empNum || nombreCorto),
+                onClick: !esSalida
+                    ? () => {
+                        registrarChatEnBurbujas_(persona, true);
+                        abrirBurbujaChat_(persona.empNum);
+                    }
+                    : null
+            }
         );
     }
 
