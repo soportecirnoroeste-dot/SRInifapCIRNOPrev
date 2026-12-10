@@ -99,52 +99,36 @@
             audioElemento_.volume = 1.0;
             audioElemento_.currentTime = 0;
             await audioElemento_.play();
-        } catch (e) {
-            await reproducirSintetizadoFallback_();
-        }
+        } catch (e) { }
     }
 
     async function reproducirDesconexion_() {
         const ahora = Date.now();
-        if (ahora - ultimoSonidoTs_ < COOLDOWN_AUDIO_MS) return;
+        if (ahora - ultimoSonidoTs_ < 500) return;
         ultimoSonidoTs_ = ahora;
 
         try {
-            if (audioElemento_) {
-                audioElemento_.pause();
-                audioElemento_.currentTime = 0;
-            }
-
             const ctx = obtenerAudioContext_();
             if (!ctx) return;
-
-            if (ctx.state === 'suspended') {
-                await ctx.resume().catch(() => {});
-            }
+            if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
 
             const base = ctx.currentTime + 0.02;
-            const notas = [
-                { freq: 493.88, inicio: 0.00, duracion: 0.16, pico: 0.20 },
-                { freq: 369.99, inicio: 0.14, duracion: 0.22, pico: 0.16 }
-            ];
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
 
-            notas.forEach((nota) => {
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(520, base);
+            osc.frequency.exponentialRampToValueAtTime(340, base + 0.22);
 
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(nota.freq, base + nota.inicio);
+            gain.gain.setValueAtTime(0.0001, base);
+            gain.gain.exponentialRampToValueAtTime(0.14, base + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, base + 0.24);
 
-                gain.gain.setValueAtTime(0.0001, base + nota.inicio);
-                gain.gain.exponentialRampToValueAtTime(nota.pico, base + nota.inicio + 0.015);
-                gain.gain.exponentialRampToValueAtTime(0.0001, base + nota.inicio + nota.duracion);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
 
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-
-                osc.start(base + nota.inicio);
-                osc.stop(base + nota.inicio + nota.duracion + 0.02);
-            });
+            osc.start(base);
+            osc.stop(base + 0.25);
         } catch (e) { }
     }
 
@@ -183,4 +167,10 @@
         reproducirDesconexion: reproducirDesconexion_,
         notificarEscritorio: notificarEscritorio_
     };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', iniciarNorman_);
+    } else {
+        iniciarNorman_();
+    }
 })();
