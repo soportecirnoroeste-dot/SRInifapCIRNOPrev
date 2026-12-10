@@ -3,15 +3,25 @@
 // ========================================================
 (function () {
     const NOTI_AUDIO_SRC = './SRI_Notis.mp3';
-    const ICONO_FALLBACK = './IA_SRI.png';
-    const COOLDOWN_AUDIO_MS = 1400;
+    const ICONO_LIMPIO = './IA_SRI.png';
+    const COOLDOWN_AUDIO_MS = 900;
 
     let audioCtx_ = null;
     let audioElemento_ = null;
     let permisoSolicitado_ = false;
+    let usuarioInteractuo_ = false;
     let ultimoSonidoTs_ = 0;
 
+    function marcarInteraccion_() {
+        usuarioInteractuo_ = true;
+    }
+
+    function puedeUsarAudioCtx_() {
+        return Boolean(usuarioInteractuo_ || navigator.userActivation?.hasBeenActive);
+    }
+
     function obtenerAudioContext_() {
+        if (!puedeUsarAudioCtx_()) return null;
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return null;
         if (!audioCtx_ || audioCtx_.state === 'closed') {
@@ -47,45 +57,9 @@
         } catch (e) { }
     }
 
-    async function reproducirSintetizadoFallback_() {
-        try {
-            const ctx = obtenerAudioContext_();
-            if (!ctx) return;
-
-            if (ctx.state === 'suspended') {
-                await ctx.resume().catch(() => {});
-            }
-
-            const base = ctx.currentTime + 0.01;
-            const notas = [
-                { freq: 523.25, inicio: 0.00, duracion: 0.12, pico: 0.24 },
-                { freq: 659.25, inicio: 0.08, duracion: 0.12, pico: 0.28 },
-                { freq: 783.99, inicio: 0.16, duracion: 0.20, pico: 0.32 }
-            ];
-
-            notas.forEach((nota) => {
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(nota.freq, base + nota.inicio);
-
-                gain.gain.setValueAtTime(0.0001, base + nota.inicio);
-                gain.gain.exponentialRampToValueAtTime(nota.pico, base + nota.inicio + 0.012);
-                gain.gain.exponentialRampToValueAtTime(0.0001, base + nota.inicio + nota.duracion);
-
-                osc.connect(gain);
-                osc.connect(ctx.destination);
-
-                osc.start(base + nota.inicio);
-                osc.stop(base + nota.inicio + nota.duracion + 0.02);
-            });
-        } catch (e) { }
-    }
-
     async function reproducirNoti_() {
         const ahora = Date.now();
-        if (ahora - ultimoSonidoTs_ < 500) return;
+        if (ahora - ultimoSonidoTs_ < COOLDOWN_AUDIO_MS) return;
         ultimoSonidoTs_ = ahora;
 
         try {
@@ -103,14 +77,24 @@
     }
 
     async function reproducirDesconexion_() {
+        if (!puedeUsarAudioCtx_()) return;
+
         const ahora = Date.now();
-        if (ahora - ultimoSonidoTs_ < 500) return;
+        if (ahora - ultimoSonidoTs_ < COOLDOWN_AUDIO_MS) return;
         ultimoSonidoTs_ = ahora;
 
         try {
+            if (audioElemento_) {
+                audioElemento_.pause();
+                audioElemento_.currentTime = 0;
+            }
+
             const ctx = obtenerAudioContext_();
             if (!ctx) return;
-            if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+
+            if (ctx.state === 'suspended') {
+                await ctx.resume().catch(() => {});
+            }
 
             const base = ctx.currentTime + 0.02;
             const osc = ctx.createOscillator();
@@ -139,7 +123,7 @@
 
             const notif = new Notification(String(titulo || 'Sistema regional interno').trim(), {
                 body: String(cuerpo || '').trim(),
-                icon: ICONO_FALLBACK,
+                icon: ICONO_LIMPIO,
                 tag,
                 renotify: true,
                 silent: false
@@ -157,8 +141,15 @@
         } catch (e) { }
     }
 
-    document.addEventListener('pointerdown', preparar_, { passive: true });
-    document.addEventListener('keydown', preparar_, { passive: true });
+    document.addEventListener('pointerdown', () => {
+        marcarInteraccion_();
+        preparar_();
+    }, { passive: true });
+
+    document.addEventListener('keydown', () => {
+        marcarInteraccion_();
+        preparar_();
+    }, { passive: true });
 
     window.SriNotisPanel = {
         preparar: preparar_,
@@ -167,10 +158,4 @@
         reproducirDesconexion: reproducirDesconexion_,
         notificarEscritorio: notificarEscritorio_
     };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', iniciarNorman_);
-    } else {
-        iniciarNorman_();
-    }
 })();
