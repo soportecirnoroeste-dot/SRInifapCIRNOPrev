@@ -86,8 +86,6 @@
         chatsAbiertos: [],
         burbujaActivaEmp: null,
         mensajesBurbuja: [],
-        contactoSeleccionado: null,
-        mensajesChat: [],
         noLeidosPorContactoPrev: null,
         ultimoMensajeEntrantePorEmp: {},
         idsActivosPrevios: null,
@@ -96,14 +94,12 @@
         ultimoFlagPresenciaVisto: '',
         cargando: false,
         cargandoDesdeTs: 0,
-        enviandoChat: false,
         enviandoBurbuja: false,
         enviandoIA: false,
         cambiandoEstado: false,
         pollTimer: null,
         pollIntervaloActualMs: 0,
         hintTimer: null,
-        conexionAvisoTimer: null,
         toastMensajeTimer: null,
         recordatorioGranitoTimer: null,
         alertaSecreTimer: null
@@ -183,7 +179,7 @@
             if (Notification.permission !== 'granted') return;
 
             const iconUrl = faviconOriginalHref_ || SECRETARIA_IMG_SRC;
-            const notif = new Notification(String(titulo || 'SRI INIFAP').trim(), {
+            const notif = new Notification(String(titulo || 'Sistema regional interno').trim(), {
                 body: String(cuerpo || '').trim(),
                 icon: iconUrl,
                 tag,
@@ -213,16 +209,13 @@
             toast.id = 'sri-toast-mensaje-entrante';
             toast.className = 'fixed top-24 right-5 z-[145] max-w-sm bg-white border border-[#249444]/40 border-l-4 border-l-[#249444] rounded-2xl shadow-2xl px-4 py-3 flex items-start gap-3 transition-all duration-300 cursor-pointer hover:bg-emerald-50/40';
             document.body.appendChild(toast);
-        } else {
-            toast.classList.remove('top-16');
-            toast.classList.add('top-24');
         }
 
         toast.innerHTML = `
             <span class="w-2.5 h-2.5 rounded-full bg-[#249444] animate-pulse mt-1 shrink-0"></span>
             <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo || 'Nuevo mensaje')}</p>
-                <p class="text-xs text-stone-700 mt-0.5 line-clamp-2 normal-case">${escapHtml_(limpio)}</p>
+                <p class="text-xs text-stone-700 mt-0.5 line-clamp-2 normal-case" style="text-transform:none;">${escapHtml_(limpio)}</p>
             </div>
             <button id="btn-cerrar-toast-mensaje" type="button" title="Cerrar"
                 class="w-5 h-5 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-sm font-bold leading-none cursor-pointer shrink-0">&times;</button>
@@ -1060,7 +1053,7 @@
                             <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(a.titulo || 'Norman')}</span>
                             <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(formatearHoraCorta_(a.fecha))}</span>
                         </div>
-                        <p class="text-xs text-stone-700 mt-1 line-clamp-2 normal-case">${escapHtml_(a.texto)}</p>
+                        <p class="text-xs text-stone-700 mt-1 line-clamp-2 normal-case" style="text-transform:none;">${escapHtml_(a.texto)}</p>
                     </button>
                 `;
             }).join('')
@@ -1106,25 +1099,8 @@
         });
     }
 
-    function ocultarAvisoConexionAsistente_() {
-        if (estado.conexionAvisoTimer) {
-            clearTimeout(estado.conexionAvisoTimer);
-            estado.conexionAvisoTimer = null;
-        }
-        const aviso = document.getElementById('sri-aviso-conexion-detras');
-        const colFlotante = document.getElementById('sri-columna-flotante-derecha');
-        if (aviso) {
-            aviso.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
-            aviso.classList.remove('opacity-100', 'scale-100');
-        }
-        if (colFlotante) {
-            colFlotante.style.transform = 'translateX(0px)';
-        }
-    }
-
     function mostrarAvisoConexionAsistente_(persona, tipo = 'conectado') {
         if (!persona || !persona.nombre) return;
-        ocultarAvisoConexionAsistente_();
 
         const esSalida = tipo === 'desconectado';
         const tituloAviso = esSalida ? 'Se desconectó' : 'Se conectó';
@@ -1644,6 +1620,7 @@
                     <form id="form-enviar-asistente-sri" class="p-3 bg-white border-t border-stone-200 flex items-center gap-2">
                         <input id="input-texto-asistente-sri" type="text" autocomplete="off"
                             placeholder="Dicta una nota o pendiente a Norman..."
+                            style="text-transform:none;"
                             class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444] normal-case">
                         <button type="submit"
                             class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
@@ -1687,16 +1664,9 @@
                     class="hidden pointer-events-auto w-[330px] sm:w-[360px] h-[430px] bg-white rounded-2xl shadow-2xl border border-[#249444]/20 border-t-4 border-t-[#249444] flex flex-col overflow-hidden">
                 </div>
 
-                <div class="relative flex items-end justify-end">
-                    <div id="sri-aviso-conexion-detras"
-                        class="opacity-0 scale-95 pointer-events-none transition-all duration-300 ease-out absolute right-0 bottom-2 z-10 max-w-[225px] bg-white border border-emerald-200 shadow-lg rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-emerald-50/40">
-                    </div>
-
-                    <div id="sri-columna-flotante-derecha"
-                        class="relative z-20 flex flex-col items-end gap-2.5 pointer-events-auto transition-transform duration-300 ease-out"
-                        style="transform: translateX(0px);">
-                        <div id="sri-burbujas-chat-stack" class="flex flex-col items-center gap-2.5"></div>
-                    </div>
+                <div id="sri-columna-flotante-derecha"
+                    class="relative z-20 flex flex-col items-end gap-2.5 pointer-events-auto">
+                    <div id="sri-burbujas-chat-stack" class="flex flex-col items-center gap-2.5"></div>
                 </div>
             `;
             document.body.appendChild(rootBurbujas);
@@ -1752,7 +1722,6 @@
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 desbloquearAudioEnInteraccion_();
-                ocultarAvisoConexionAsistente_();
                 const empId = btn.getAttribute('data-burbuja-abrir');
                 if (String(estado.burbujaActivaEmp) === String(empId)) {
                     cerrarPopoverBurbuja_();
@@ -1836,7 +1805,7 @@
 
                 return `
                     <div class="max-w-[85%] px-3 py-2 shadow-2xs ${claseBurbuja}">
-                        <p class="text-xs whitespace-pre-wrap break-words normal-case">${escapHtml_(m.texto)}</p>
+                        <p class="text-xs whitespace-pre-wrap break-words normal-case" style="text-transform:none;">${escapHtml_(m.texto)}</p>
                         <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
                     </div>
                 `;
@@ -1872,6 +1841,7 @@
             <form id="form-enviar-burbuja-sri" class="p-3 bg-white border-t border-stone-200 flex items-center gap-2">
                 <input id="input-texto-burbuja-sri" type="text" autocomplete="off"
                     placeholder="Escribe un mensaje..."
+                    style="text-transform:none;"
                     class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444] normal-case">
                 <button type="submit"
                     class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
@@ -2002,7 +1972,6 @@
             return;
         }
 
-        estado.contactoSeleccionado = null;
         renderizarContactosSeparados_(cuerpo);
     }
 
@@ -2019,7 +1988,7 @@
                         <label class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
                             <input type="checkbox" data-pendiente-toggle="${escapHtml_(p.id)}" ${p.hecho ? 'checked' : ''}
                                 class="w-4 h-4 rounded accent-[#249444] cursor-pointer shrink-0">
-                            <span class="text-xs break-words normal-case ${tachado}">${escapHtml_(p.texto)}</span>
+                            <span class="text-xs break-words normal-case ${tachado}" style="text-transform:none;">${escapHtml_(p.texto)}</span>
                         </label>
                         <button type="button" data-pendiente-borrar="${escapHtml_(p.id)}" title="Eliminar pendiente"
                             class="w-6 h-6 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-sm font-bold cursor-pointer shrink-0">&times;</button>
@@ -2039,6 +2008,7 @@
                 <form id="form-agregar-pendiente-sri" class="flex items-center gap-2 mb-3">
                     <input id="input-nuevo-pendiente-sri" type="text" autocomplete="off" maxlength="160"
                         placeholder="Nuevo pendiente de trabajar..."
+                        style="text-transform:none;"
                         class="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:bg-white focus:border-[#249444] normal-case">
                     <button type="submit"
                         class="px-3 py-2 text-xs font-bold uppercase text-white bg-[#249444] hover:bg-[#1e7a37] rounded-xl cursor-pointer shrink-0">
@@ -2185,6 +2155,7 @@
                     <input id="input-detalle-ocupado" type="text" maxlength="120" ${bloqueadoDetalle ? 'disabled' : ''}
                         value="${escapHtml_(estado.miDetalle || '')}"
                         placeholder="Detalle de ocupado (ej. En junta, soporte)..."
+                        style="text-transform:none;"
                         class="${inputDetalleClase}">
                     <button id="btn-accion-detalle-ocupado" type="button" data-modo="${bloqueadoDetalle ? 'editar' : 'guardar'}"
                         class="${btnDetalleClase}">
@@ -2320,7 +2291,7 @@
 
         if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
             cont.innerHTML = `
-                <div class="bg-emerald-50/85 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700 normal-case">
+                <div class="bg-emerald-50/85 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700 normal-case" style="text-transform:none;">
                     ¡Hola, Elena! Soy <strong>Norman</strong>, tu asistente. Aquí te llevo el pulso de tus pendientes y guardo las notas que me escribas.
                     ${resumenPendientes}
                 </div>
@@ -2336,7 +2307,7 @@
 
             return `
                 <div class="max-w-[90%] px-3.5 py-2.5 shadow-2xs ${claseBurbuja}">
-                    <p class="text-xs leading-relaxed whitespace-pre-wrap break-words normal-case">${escapHtml_(m.texto)}</p>
+                    <p class="text-xs leading-relaxed whitespace-pre-wrap break-words normal-case" style="text-transform:none;">${escapHtml_(m.texto)}</p>
                     <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
                 </div>
             `;
@@ -2409,7 +2380,6 @@
 
     function abrirConversacionContacto_(contacto) {
         if (!contacto || !contacto.empNum) return;
-        estado.contactoSeleccionado = null;
         registrarChatEnBurbujas_(contacto, true);
         abrirBurbujaChat_(contacto.empNum);
     }
