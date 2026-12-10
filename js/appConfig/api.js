@@ -682,7 +682,12 @@
                     errHttp.status = response.status;
                     throw errHttp;
                 }
-                return await response.json();
+
+                const dataJson = await response.json();
+                if (dataJson && dataJson.success) {
+                    await refrescarCacheCatalogosTrasMenu_();
+                }
+                return dataJson;
             } catch (error) {
                 const statusCode = error?.status || 0;
                 console.error("Error en API.guardarModuloMenu:", error);
@@ -726,7 +731,12 @@
                     errHttp.status = response.status;
                     throw errHttp;
                 }
-                return await response.json();
+
+                const dataJson = await response.json();
+                if (dataJson && dataJson.success) {
+                    await refrescarCacheCatalogosTrasMenu_();
+                }
+                return dataJson;
             } catch (error) {
                 const statusCode = error?.status || 0;
                 console.error("Error en API.guardarSubmoduloMenu:", error);
