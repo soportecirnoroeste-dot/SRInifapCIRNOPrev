@@ -164,9 +164,6 @@ function limpiarTokenSesionActual_() {
     try { localStorage.removeItem("sri_session_token"); } catch (_) {}
 }
 
-/**
- * Construye headers y base de datos para peticiones directas al backend local
- */
 function obtenerContextoBackendDirecto_() {
     const headers = {
         "Content-Type": "application/json"
@@ -188,9 +185,6 @@ function obtenerContextoBackendDirecto_() {
     return { headers, database, ambiente };
 }
 
-/**
- * Obtiene el número de empleado de la sesión activa (session_noEmp / usuarioActivo)
- */
 function obtenerEmpSesionActual() {
     const storages = [sessionStorage, localStorage];
 
@@ -216,9 +210,6 @@ function obtenerEmpSesionActual() {
     return "";
 }
 
-/**
- * Obtiene el ID de regional de la sesión activa (session_regId / SRIRegId / regId)
- */
 function obtenerRegIdSesionActual_() {
     const storages = [sessionStorage, localStorage];
 
@@ -277,7 +268,9 @@ async function callPuenteOperacion(modo, { sqlTexto = null, ambiente = null, dat
         });
 
         if (!response.ok) {
-            throw new Error(`Error HTTP: ${response.status}`);
+            const errHttp = new Error(`Error HTTP: ${response.status}`);
+            errHttp.status = response.status;
+            throw errHttp;
         }
 
         const rawText = await response.text();
@@ -288,6 +281,7 @@ async function callPuenteOperacion(modo, { sqlTexto = null, ambiente = null, dat
         }
     } catch (error) {
         const esTimeout = error?.name === "AbortError";
+        const statusCode = error?.status || 0;
         const mensajeError = esTimeout
             ? "Tiempo de espera agotado al conectar con el servidor."
             : "Error de conexión con el puente SQL.";
@@ -295,6 +289,8 @@ async function callPuenteOperacion(modo, { sqlTexto = null, ambiente = null, dat
         console.error(`Error en callPuenteOperacion [${modo}]:`, error);
         return {
             success: false,
+            status: statusCode,
+            unauthorized: statusCode === 401,
             message: mensajeError,
             error: error?.message || String(error)
         };
@@ -327,7 +323,9 @@ async function callBiometricoDirecto(payload = {}) {
         });
 
         if (!response.ok) {
-            throw new Error(`Error HTTP: ${response.status}`);
+            const errHttp = new Error(`Error HTTP: ${response.status}`);
+            errHttp.status = response.status;
+            throw errHttp;
         }
 
         const rawText = await response.text();
@@ -338,6 +336,7 @@ async function callBiometricoDirecto(payload = {}) {
         }
     } catch (error) {
         const esTimeout = error?.name === "AbortError";
+        const statusCode = error?.status || 0;
         const mensajeError = esTimeout
             ? "Tiempo de espera agotado al conectar con el servidor."
             : "Error de conexión con el módulo biométrico.";
@@ -345,6 +344,8 @@ async function callBiometricoDirecto(payload = {}) {
         console.error("Error en callBiometricoDirecto:", error);
         return {
             success: false,
+            status: statusCode,
+            unauthorized: statusCode === 401,
             message: mensajeError,
             error: error?.message || String(error)
         };
@@ -380,7 +381,9 @@ async function callChatNotisDirecto(accion, datos = {}) {
         });
 
         if (!response.ok) {
-            throw new Error(`Error HTTP: ${response.status}`);
+            const errHttp = new Error(`Error HTTP: ${response.status}`);
+            errHttp.status = response.status;
+            throw errHttp;
         }
 
         const rawText = await response.text();
@@ -391,6 +394,7 @@ async function callChatNotisDirecto(accion, datos = {}) {
         }
     } catch (error) {
         const esTimeout = error?.name === "AbortError";
+        const statusCode = error?.status || 0;
         const mensajeError = esTimeout
             ? "Tiempo de espera agotado al conectar con el servidor."
             : "Error de conexión con chat y notificaciones.";
@@ -398,6 +402,8 @@ async function callChatNotisDirecto(accion, datos = {}) {
         console.error(`Error en callChatNotisDirecto [${accion}]:`, error);
         return {
             success: false,
+            status: statusCode,
+            unauthorized: statusCode === 401,
             message: mensajeError,
             error: error?.message || String(error)
         };
@@ -494,7 +500,9 @@ const API = {
             });
 
             if (!response.ok) {
-                throw new Error(`Error HTTP: ${response.status}`);
+                const errHttp = new Error(`Error HTTP: ${response.status}`);
+                errHttp.status = response.status;
+                throw errHttp;
             }
 
             const rawText = await response.text();
@@ -512,6 +520,7 @@ const API = {
             return parsed;
         } catch (error) {
             const esTimeout = error?.name === "AbortError";
+            const statusCode = error?.status || 0;
             const mensajeError = esTimeout
                 ? "Tiempo de espera agotado al conectar con el servidor."
                 : "Error de conexión al iniciar sesión.";
@@ -519,6 +528,8 @@ const API = {
             console.error("Error en API.login directo:", error);
             return {
                 success: false,
+                status: statusCode,
+                unauthorized: statusCode === 401,
                 message: mensajeError,
                 error: error?.message || String(error)
             };
@@ -547,13 +558,18 @@ const API = {
             });
 
             if (!response.ok) {
-                throw new Error(`Error HTTP: ${response.status}`);
+                const errHttp = new Error(`Error HTTP: ${response.status}`);
+                errHttp.status = response.status;
+                throw errHttp;
             }
             return await response.json();
         } catch (error) {
+            const statusCode = error?.status || 0;
             console.error("Error en API.obtenerCamposPorRegional:", error);
             return {
                 success: false,
+                status: statusCode,
+                unauthorized: statusCode === 401,
                 message: error?.name === "AbortError"
                     ? "Tiempo de espera agotado al conectar con el servidor."
                     : "Error de conexión al obtener centros.",
@@ -584,13 +600,18 @@ const API = {
             });
 
             if (!response.ok) {
-                throw new Error(`Error HTTP: ${response.status}`);
+                const errHttp = new Error(`Error HTTP: ${response.status}`);
+                errHttp.status = response.status;
+                throw errHttp;
             }
             return await response.json();
         } catch (error) {
+            const statusCode = error?.status || 0;
             console.error("Error en API.obtenerCatalogoGral:", error);
             return {
                 success: false,
+                status: statusCode,
+                unauthorized: statusCode === 401,
                 message: error?.name === "AbortError"
                     ? "Tiempo de espera agotado al conectar con el servidor."
                     : "Error de conexión al obtener catálogos generales."
@@ -623,13 +644,18 @@ const API = {
             });
 
             if (!response.ok) {
-                throw new Error(`Error HTTP: ${response.status}`);
+                const errHttp = new Error(`Error HTTP: ${response.status}`);
+                errHttp.status = response.status;
+                throw errHttp;
             }
             return await response.json();
         } catch (error) {
+            const statusCode = error?.status || 0;
             console.error(`Error en API.llamarCtrlPermisos [${accion}]:`, error);
             return {
                 success: false,
+                status: statusCode,
+                unauthorized: statusCode === 401,
                 message: error?.name === "AbortError"
                     ? "Tiempo de espera agotado al conectar con el servidor."
                     : "Error de conexión al consultar o guardar permisos."
@@ -675,13 +701,18 @@ const API = {
             });
 
             if (!response.ok) {
-                throw new Error(`Error HTTP: ${response.status}`);
+                const errHttp = new Error(`Error HTTP: ${response.status}`);
+                errHttp.status = response.status;
+                throw errHttp;
             }
             return await response.json();
         } catch (error) {
+            const statusCode = error?.status || 0;
             console.error("Error en API.guardarModuloMenu:", error);
             return {
                 success: false,
+                status: statusCode,
+                unauthorized: statusCode === 401,
                 message: error?.name === "AbortError"
                     ? "Tiempo de espera agotado al conectar con el servidor."
                     : "Error de conexión al guardar el módulo."
@@ -714,13 +745,18 @@ const API = {
             });
 
             if (!response.ok) {
-                throw new Error(`Error HTTP: ${response.status}`);
+                const errHttp = new Error(`Error HTTP: ${response.status}`);
+                errHttp.status = response.status;
+                throw errHttp;
             }
             return await response.json();
         } catch (error) {
+            const statusCode = error?.status || 0;
             console.error("Error en API.guardarSubmoduloMenu:", error);
             return {
                 success: false,
+                status: statusCode,
+                unauthorized: statusCode === 401,
                 message: error?.name === "AbortError"
                     ? "Tiempo de espera agotado al conectar con el servidor."
                     : "Error de conexión al guardar el submódulo."
@@ -754,14 +790,19 @@ const API = {
             });
 
             if (!response.ok) {
-                throw new Error(`Error HTTP: ${response.status}`);
+                const errHttp = new Error(`Error HTTP: ${response.status}`);
+                errHttp.status = response.status;
+                throw errHttp;
             }
             return await response.json();
         } catch (error) {
+            const statusCode = error?.status || 0;
             console.error(`Error en API.llamarPersonal [${accion}]:`, error);
             const esListar = String(accion || "LISTAR").trim().toUpperCase() === "LISTAR";
             return {
                 success: false,
+                status: statusCode,
+                unauthorized: statusCode === 401,
                 message: error?.name === "AbortError"
                     ? "Tiempo de espera agotado al conectar con el servidor."
                     : "Error de conexión con el módulo de personal.",
@@ -788,5 +829,3 @@ const API = {
         return await this.llamarPersonal("CAMBIAR_PASSWORD", datos);
     }
 };
-
-window.API = API;
