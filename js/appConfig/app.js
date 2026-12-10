@@ -186,7 +186,7 @@ const SistemaGlobal = {
     async inicializarMain() {
         const noEmp = this.obtenerNumeroEmpleadoActual();
         const [permisosUsuario] = await Promise.all([
-            this.resolverPermisosUsuario(noEmp),
+            this.resolverPermisosUsuario(noEmp, true),
             this.asegurarCatalogosCargados()
         ]);
         window.userPermisosCache = permisosUsuario;
@@ -361,7 +361,7 @@ const SistemaGlobal = {
 
             let [datosReales, permisosUsuario] = await Promise.all([
                 this.asegurarCatalogosCargados(forzarRed),
-                this.resolverPermisosUsuario(noEmp, forzarRed)
+                this.resolverPermisosUsuario(noEmp, true)
             ]);
 
             const depsIniciales = datosReales?.departamentos || datosReales?.modulos || [];
