@@ -1,5 +1,5 @@
 // ========================================================
-// CENTRO DE COMUNICACIÓN, PENDIENTES, BURBUJAS Y ASISTENTE
+// CENTRO DE COMUNICACIÓN, PRESENCIA Y BURBUJAS DE CHAT
 // ========================================================
 (function () {
     const POLL_INTERVAL_MS = 5000;
@@ -9,7 +9,6 @@
     const PROTECCION_ESTADO_MS = 3000;
     const CACHE_RESUMEN_TTL_MS = 120000;
     const SECRETARIA_IMG_SRC = './IA_SRI.png';
-    const NOTI_AUDIO_SRC = './SRI_Notis.mp3';
     const STORAGE_CHATS_ABIERTOS = 'sri_chats_abiertos_v1';
     const STORAGE_PENDIENTES_PREFIX = 'sri_pendientes_trabajar_';
     const STORAGE_RESUMEN_PREFIX = 'sri_resumen_chat_v1_';
@@ -100,18 +99,62 @@
         pollTimer: null,
         pollIntervaloActualMs: 0,
         hintTimer: null,
-        toastMensajeTimer: null,
         recordatorioGranitoTimer: null,
         alertaSecreTimer: null
     };
 
-    let audioCtxSingleton_ = null;
-    let audioNotiElemento_ = null;
     let tituloBasePestana_ = '';
     let faviconOriginalHref_ = null;
     let faviconImgCache_ = null;
     let ultimoConteoPestana_ = -1;
-    let permisoEscritorioSolicitado_ = false;
+    let ultimoAvisoConexionFirma_ = '';
+
+    function notisPanel_() {
+        return window.SriNotisPanel || null;
+    }
+
+    function desbloquearNotisYAudio_() {
+        const np = notisPanel_();
+        if (np && typeof np.preparar === 'function') {
+            np.preparar();
+        }
+    }
+
+    function reproducirSonidoNoti_() {
+        const np = notisPanel_();
+        if (np && typeof np.reproducirNoti === 'function') {
+            return np.reproducirNoti();
+        }
+    }
+
+    function reproducirSonidoDesconexion_() {
+        const np = notisPanel_();
+        if (np && typeof np.reproducirDesconexion === 'function') {
+            return np.reproducirDesconexion();
+        }
+    }
+
+    function dispararNotificacionEscritorio_(titulo, cuerpo, opts = {}) {
+        const np = notisPanel_();
+        if (np && typeof np.notificarEscritorio === 'function') {
+            np.notificarEscritorio(titulo, cuerpo, opts);
+        }
+    }
+
+    function mostrarToastNotificacion_(titulo = 'Nuevo mensaje', texto = '', { tag = 'sri-mensaje', onClick = null, sonido = 'noti' } = {}) {
+        desbloquearNotisYAudio_();
+        if (sonido === 'desconexion') {
+            reproducirSonidoDesconexion_();
+        } else {
+            reproducirSonidoNoti_();
+        }
+        if (texto) {
+            const cuerpoNoti = titulo && titulo !== 'Sistema regional interno'
+                ? `${titulo}: ${texto}`
+                : texto;
+            dispararNotificacionEscritorio_('Sistema regional interno', cuerpoNoti, { tag, onClick });
+        }
+    }
 
     function esErrorRateLimit_(err) {
         const msg = String(err?.message || err || '');
@@ -138,106 +181,6 @@
         if (objetivo > (estado.bloqueadoHastaTs || 0)) {
             estado.bloqueadoHastaTs = objetivo;
         }
-    }
-
-    function obtenerAudioContext_() {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return null;
-        if (!audioCtxSingleton_ || audioCtxSingleton_.state === 'closed') {
-            audioCtxSingleton_ = new AudioCtx();
-        }
-        return audioCtxSingleton_;
-    }
-
-    function solicitarPermisoNotificacionEscritorio_() {
-        try {
-            if (!('Notification' in window)) return;
-            if (Notification.permission === 'default' && !permisoEscritorioSolicitado_) {
-                permisoEscritorioSolicitado_ = true;
-                Notification.requestPermission().catch(() => {});
-            }
-        } catch (e) { }
-    }
-
-    function desbloquearAudioEnInteraccion_() {
-        solicitarPermisoNotificacionEscritorio_();
-        const ctx = obtenerAudioContext_();
-        if (ctx && ctx.state === 'suspended') {
-            ctx.resume().catch(() => {});
-        }
-        try {
-            if (!audioNotiElemento_ && NOTI_AUDIO_SRC) {
-                audioNotiElemento_ = new Audio(NOTI_AUDIO_SRC);
-                audioNotiElemento_.preload = 'auto';
-            }
-        } catch (e) { }
-    }
-
-    function dispararNotificacionEscritorio_(titulo, cuerpo, { tag = 'sri-noti', onClick = null } = {}) {
-        try {
-            if (!('Notification' in window)) return;
-            if (Notification.permission !== 'granted') return;
-
-            const iconUrl = faviconOriginalHref_ || SECRETARIA_IMG_SRC;
-            const notif = new Notification(String(titulo || 'Sistema regional interno').trim(), {
-                body: String(cuerpo || '').trim(),
-                icon: iconUrl,
-                tag,
-                renotify: true,
-                silent: false
-            });
-
-            if (typeof onClick === 'function') {
-                notif.onclick = () => {
-                    try {
-                        window.focus();
-                    } catch (e) { }
-                    onClick();
-                    notif.close();
-                };
-            }
-        } catch (e) { }
-    }
-
-    function mostrarToastVisualMensaje_(titulo, texto, onClick = null) {
-        const limpio = String(texto || '').trim();
-        if (!limpio) return;
-
-        let toast = document.getElementById('sri-toast-mensaje-entrante');
-        if (!toast) {
-            toast = document.createElement('div');
-            toast.id = 'sri-toast-mensaje-entrante';
-            toast.className = 'fixed top-24 right-5 z-[145] max-w-sm bg-white border border-[#249444]/40 border-l-4 border-l-[#249444] rounded-2xl shadow-2xl px-4 py-3 flex items-start gap-3 transition-all duration-300 cursor-pointer hover:bg-emerald-50/40';
-            document.body.appendChild(toast);
-        }
-
-        toast.innerHTML = `
-            <span class="w-2.5 h-2.5 rounded-full bg-[#249444] animate-pulse mt-1 shrink-0"></span>
-            <div class="min-w-0 flex-1">
-                <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo || 'Nuevo mensaje')}</p>
-                <p class="text-xs text-stone-700 mt-0.5 line-clamp-2 normal-case" style="text-transform:none;">${escapHtml_(limpio)}</p>
-            </div>
-            <button id="btn-cerrar-toast-mensaje" type="button" title="Cerrar"
-                class="w-5 h-5 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-sm font-bold leading-none cursor-pointer shrink-0">&times;</button>
-        `;
-
-        toast.classList.remove('hidden');
-
-        toast.onclick = (e) => {
-            if (e.target && e.target.id === 'btn-cerrar-toast-mensaje') return;
-            toast.classList.add('hidden');
-            if (typeof onClick === 'function') onClick();
-        };
-
-        document.getElementById('btn-cerrar-toast-mensaje')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            toast.classList.add('hidden');
-        });
-
-        if (estado.toastMensajeTimer) clearTimeout(estado.toastMensajeTimer);
-        estado.toastMensajeTimer = setTimeout(() => {
-            toast.classList.add('hidden');
-        }, 6000);
     }
 
     function inicializarIndicadorPestana_() {
@@ -431,6 +374,7 @@
         if (sonar) {
             mostrarToastNotificacion_(nuevo.titulo, nuevo.texto, {
                 tag: 'sri-norman-' + nuevo.id,
+                sonido: 'noti',
                 onClick: () => {
                     if (accion === 'asistente') abrirAsistenteFlotante();
                     else mostrarCentroComunicacion('pendientes');
@@ -963,70 +907,6 @@
         `;
     }
 
-    async function reproducirSonidoSintetizadoFallback_() {
-        try {
-            const ctx = obtenerAudioContext_();
-            if (!ctx) return;
-
-            if (ctx.state === 'suspended') {
-                await ctx.resume().catch(() => {});
-            }
-
-            const base = ctx.currentTime + 0.01;
-            const notas = [
-                { freq: 523.25, inicio: 0.00, duracion: 0.12, pico: 0.28 },
-                { freq: 659.25, inicio: 0.08, duracion: 0.12, pico: 0.34 },
-                { freq: 783.99, inicio: 0.16, duracion: 0.20, pico: 0.38 }
-            ];
-
-            notas.forEach((nota) => {
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(nota.freq, base + nota.inicio);
-
-                gain.gain.setValueAtTime(0.0001, base + nota.inicio);
-                gain.gain.exponentialRampToValueAtTime(nota.pico, base + nota.inicio + 0.012);
-                gain.gain.exponentialRampToValueAtTime(0.0001, base + nota.inicio + nota.duracion);
-
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-
-                osc.start(base + nota.inicio);
-                osc.stop(base + nota.inicio + nota.duracion + 0.02);
-            });
-        } catch (e) { }
-    }
-
-    async function reproducirSonidoNoti_() {
-        try {
-            desbloquearAudioEnInteraccion_();
-
-            if (!audioNotiElemento_) {
-                audioNotiElemento_ = new Audio(NOTI_AUDIO_SRC);
-                audioNotiElemento_.preload = 'auto';
-            }
-
-            audioNotiElemento_.volume = 0.85;
-            audioNotiElemento_.currentTime = 0;
-            await audioNotiElemento_.play();
-        } catch (e) {
-            await reproducirSonidoSintetizadoFallback_();
-        }
-    }
-
-    function mostrarToastNotificacion_(titulo = 'Nuevo mensaje', texto = '', { tag = 'sri-mensaje', onClick = null } = {}) {
-        desbloquearAudioEnInteraccion_();
-        reproducirSonidoNoti_();
-        if (texto) {
-            const cuerpoNoti = titulo && titulo !== 'Sistema regional interno'
-                ? `${titulo}: ${texto}`
-                : texto;
-            dispararNotificacionEscritorio_('Sistema regional interno', cuerpoNoti, { tag, onClick });
-        }
-    }
-
     function mostrarModalNotificaciones_() {
         let modal = document.getElementById('sri-modal-notificaciones');
         if (!modal) {
@@ -1111,6 +991,7 @@
             textoCompleto,
             {
                 tag: 'sri-conexion-' + String(persona.empNum || nombreCorto),
+                sonido: esSalida ? 'desconexion' : 'noti',
                 onClick: !esSalida
                     ? () => {
                         registrarChatEnBurbujas_(persona, true);
@@ -1279,7 +1160,7 @@
     }
 
     async function refrescarManualCentro_() {
-        desbloquearAudioEnInteraccion_();
+        desbloquearNotisYAudio_();
         establecerEstadoBotonActualizar_('cargando');
         estado.bloqueadoHastaTs = 0;
         estado.sesionNoAutorizada = false;
@@ -1720,7 +1601,7 @@
         stack.querySelectorAll('[data-burbuja-abrir]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                desbloquearAudioEnInteraccion_();
+                desbloquearNotisYAudio_();
                 const empId = btn.getAttribute('data-burbuja-abrir');
                 if (String(estado.burbujaActivaEmp) === String(empId)) {
                     cerrarPopoverBurbuja_();
@@ -1888,7 +1769,7 @@
 
         document.getElementById('form-enviar-burbuja-sri')?.addEventListener('submit', async (ev) => {
             ev.preventDefault();
-            desbloquearAudioEnInteraccion_();
+            desbloquearNotisYAudio_();
             const inp = document.getElementById('input-texto-burbuja-sri');
             const txt = (inp?.value || '').trim();
             if (!txt || estado.enviandoBurbuja) return;
@@ -2249,7 +2130,7 @@
 
         cuerpo.querySelectorAll('[data-emp-chat]').forEach(btn => {
             btn.addEventListener('click', () => {
-                desbloquearAudioEnInteraccion_();
+                desbloquearNotisYAudio_();
                 const empId = btn.getAttribute('data-emp-chat');
                 const contacto = resolverContactoValido_(empId);
                 if (contacto) abrirConversacionContacto_(contacto);
@@ -2317,7 +2198,7 @@
 
     async function manejarEnvioAsistente_(ev) {
         ev.preventDefault();
-        desbloquearAudioEnInteraccion_();
+        desbloquearNotisYAudio_();
         const inp = document.getElementById('input-texto-asistente-sri');
         const txt = (inp?.value || '').trim();
         if (!txt || estado.enviandoIA) return;
@@ -2557,6 +2438,7 @@
                     contactoMensajeNuevo.ultimoMensaje,
                     {
                         tag: 'sri-chat-' + String(contactoMensajeNuevo.empNum),
+                        sonido: 'noti',
                         onClick: () => {
                             registrarChatEnBurbujas_(contactoMensajeNuevo, true);
                             abrirBurbujaChat_(contactoMensajeNuevo.empNum);
@@ -2586,15 +2468,30 @@
                 const setActual = new Set(estado.conectados.map(c => String(c.empNum)));
 
                 const recienConectado = estado.conectados.find(c => !setPrevio.has(String(c.empNum)));
+                const idDesconectado = !recienConectado
+                    ? Array.from(setPrevio).find(id => !setActual.has(id))
+                    : null;
+
                 if (recienConectado) {
-                    mostrarAvisoConexionAsistente_(recienConectado, 'conectado');
-                } else {
-                    const idDesconectado = Array.from(setPrevio).find(id => !setActual.has(id));
-                    if (idDesconectado) {
-                        const personaSalio = estado.noConectados.find(c => String(c.empNum) === idDesconectado)
-                            || estado.contactos.find(c => String(c.empNum) === idDesconectado);
-                        if (personaSalio) {
+                    const firmaConn = `conectado:${recienConectado.empNum}`;
+                    if (firmaConn !== ultimoAvisoConexionFirma_) {
+                        ultimoAvisoConexionFirma_ = firmaConn;
+                        mostrarAvisoConexionAsistente_(recienConectado, 'conectado');
+                        setTimeout(() => {
+                            if (ultimoAvisoConexionFirma_ === firmaConn) ultimoAvisoConexionFirma_ = '';
+                        }, 4000);
+                    }
+                } else if (idDesconectado) {
+                    const personaSalio = estado.noConectados.find(c => String(c.empNum) === idDesconectado)
+                        || estado.contactos.find(c => String(c.empNum) === idDesconectado);
+                    if (personaSalio) {
+                        const firmaDesc = `desconectado:${personaSalio.empNum}`;
+                        if (firmaDesc !== ultimoAvisoConexionFirma_) {
+                            ultimoAvisoConexionFirma_ = firmaDesc;
                             mostrarAvisoConexionAsistente_(personaSalio, 'desconectado');
+                            setTimeout(() => {
+                                if (ultimoAvisoConexionFirma_ === firmaDesc) ultimoAvisoConexionFirma_ = '';
+                            }, 4000);
                         }
                     }
                 }
@@ -2676,8 +2573,8 @@
 
         ajustarRitmoSondeo_();
 
-        document.addEventListener('pointerdown', desbloquearAudioEnInteraccion_, { passive: true });
-        document.addEventListener('keydown', desbloquearAudioEnInteraccion_, { passive: true });
+        document.addEventListener('pointerdown', desbloquearNotisYAudio_, { passive: true });
+        document.addEventListener('keydown', desbloquearNotisYAudio_, { passive: true });
 
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
@@ -2700,55 +2597,13 @@
         });
     }
 
-    let ultimoSonidoTs_ = 0;
-    let ultimoAvisoConexionFirma_ = '';
-
-    async function reproducirSonidoDesconexion_() {
-        const ahora = Date.now();
-        if (ahora - ultimoSonidoTs_ < 900) return;
-        ultimoSonidoTs_ = ahora;
-
-        try {
-            const ctx = obtenerAudioContext_();
-            if (!ctx) return;
-
-            if (ctx.state === 'suspended') {
-                await ctx.resume().catch(() => {});
-            }
-
-            const base = ctx.currentTime + 0.01;
-            const notas = [
-                { freq: 587.33, inicio: 0.00, duracion: 0.14, pico: 0.18 },
-                { freq: 440.00, inicio: 0.11, duracion: 0.18, pico: 0.15 }
-            ];
-
-            notas.forEach((nota) => {
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(nota.freq, base + nota.inicio);
-
-                gain.gain.setValueAtTime(0.0001, base + nota.inicio);
-                gain.gain.exponentialRampToValueAtTime(nota.pico, base + nota.inicio + 0.015);
-                gain.gain.exponentialRampToValueAtTime(0.0001, base + nota.inicio + nota.duracion);
-
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-
-                osc.start(base + nota.inicio);
-                osc.stop(base + nota.inicio + nota.duracion + 0.02);
-            });
-        } catch (e) { }
-    }
-
     window.SriComunicacionPanel = {
         abrirChat: () => mostrarCentroComunicacion('chat'),
         abrirPendientes: () => mostrarCentroComunicacion('pendientes'),
         abrirNotificaciones: mostrarModalNotificaciones_,
         registrarAvisoNorman: registrarAvisoNorman_,
         probarSonidoNoti: reproducirSonidoNoti_,
-        solicitarPermisos: desbloquearAudioEnInteraccion_,
+        solicitarPermisos: desbloquearNotisYAudio_,
         abrirAsistente: abrirAsistenteFlotante,
         cerrarAsistente: cerrarAsistenteFlotante,
         abrirBurbuja: abrirBurbujaChat_,
