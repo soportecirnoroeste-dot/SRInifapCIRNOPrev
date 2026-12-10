@@ -211,8 +211,11 @@
         if (!toast) {
             toast = document.createElement('div');
             toast.id = 'sri-toast-mensaje-entrante';
-            toast.className = 'fixed top-16 right-5 z-[145] max-w-sm bg-white border border-[#249444]/40 border-l-4 border-l-[#249444] rounded-2xl shadow-2xl px-4 py-3 flex items-start gap-3 transition-all duration-300 cursor-pointer hover:bg-emerald-50/40';
+            toast.className = 'fixed top-24 right-5 z-[145] max-w-sm bg-white border border-[#249444]/40 border-l-4 border-l-[#249444] rounded-2xl shadow-2xl px-4 py-3 flex items-start gap-3 transition-all duration-300 cursor-pointer hover:bg-emerald-50/40';
             document.body.appendChild(toast);
+        } else {
+            toast.classList.remove('top-16');
+            toast.classList.add('top-24');
         }
 
         toast.innerHTML = `
