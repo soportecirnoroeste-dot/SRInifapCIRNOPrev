@@ -85,7 +85,7 @@
 
     async function reproducirNoti_() {
         const ahora = Date.now();
-        if (ahora - ultimoSonidoTs_ < COOLDOWN_AUDIO_MS) return;
+        if (ahora - ultimoSonidoTs_ < 500) return;
         ultimoSonidoTs_ = ahora;
 
         try {
@@ -96,7 +96,7 @@
             }
 
             audioElemento_.pause();
-            audioElemento_.volume = 0.85;
+            audioElemento_.volume = 1.0;
             audioElemento_.currentTime = 0;
             await audioElemento_.play();
         } catch (e) {
