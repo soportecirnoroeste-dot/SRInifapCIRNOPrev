@@ -719,7 +719,10 @@ function seleccionarModulo(claveDep, modId, elementoBtn) {
 // ==========================================
 // 4. DISPARADOR ÚNICO DE INICIO
 // ==========================================
-document.addEventListener('DOMContentLoaded', () => {
+function arrancarAppGlobal_() {
+    if (window.__sriAppIniciada) return;
+    window.__sriAppIniciada = true;
+
     AuthGuard.verificarAcceso();
 
     const deptoGuardado = sessionStorage.getItem('depto_activo');
@@ -727,7 +730,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!urlParams.get('depto') && deptoGuardado && window.location.pathname.includes('main.html')) {
         window.history.replaceState({}, '', `main.html?depto=${deptoGuardado}`);
     }
-});
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', arrancarAppGlobal_);
+} else {
+    arrancarAppGlobal_();
+}
 
 // ==========================================
 // UTILIDAD CENTRALIZADA PARA SUBMÓDULOS DINÁMICOS
