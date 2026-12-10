@@ -69,7 +69,7 @@
                     </button>
 
                     <div id="dropdown-salir"
-                        class="hidden absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-stone-200 py-1.5 z-[80] text-left">
+                        class="hidden absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-stone-200 py-1.5 z-[80] text-left">
                         <button type="button" onclick="abrirModalCambiarPassword()"
                             class="w-full px-4 py-2.5 text-xs font-bold text-stone-700 hover:bg-emerald-50 hover:text-[#249444] flex items-center gap-2.5 transition-colors cursor-pointer">
                             <svg class="w-4 h-4 text-[#249444] shrink-0" viewBox="0 0 24 24" fill="none"
@@ -79,6 +79,38 @@
                             </svg>
                             <span>Contraseña</span>
                         </button>
+
+                        <div class="my-1 border-t border-stone-100"></div>
+
+                        <div class="px-4 py-2 space-y-2.5" onclick="event.stopPropagation()">
+                            <p class="text-[10px] font-black uppercase tracking-wider text-stone-400">
+                                Notificaciones
+                            </p>
+
+                            <label class="flex items-center justify-between gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+                                <span>En pantalla</span>
+                                <input id="chk-noti-pantalla" type="checkbox" checked
+                                    onchange="window.SriNotisPanel?.setPantallaActiva(this.checked)"
+                                    class="accent-[#249444] w-4 h-4 rounded cursor-pointer">
+                            </label>
+
+                            <label class="flex items-center justify-between gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+                                <span>Sonido</span>
+                                <input id="chk-noti-sonido" type="checkbox" checked
+                                    onchange="window.SriNotisPanel?.setSonidoActivo(this.checked)"
+                                    class="accent-[#249444] w-4 h-4 rounded cursor-pointer">
+                            </label>
+
+                            <div class="space-y-1 pt-0.5">
+                                <div class="flex items-center justify-between text-[11px] font-semibold text-stone-600">
+                                    <span>Volumen</span>
+                                    <span id="lbl-noti-volumen" class="text-[10px] font-bold text-[#249444]">80%</span>
+                                </div>
+                                <input id="rng-noti-volumen" type="range" min="0" max="100" value="80"
+                                    oninput="window.SriNotisPanel?.setVolumen(this.value)"
+                                    class="w-full accent-[#249444] h-1.5 bg-stone-200 rounded-lg cursor-pointer">
+                            </div>
+                        </div>
 
                         <div class="my-1 border-t border-stone-100"></div>
 
