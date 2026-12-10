@@ -1025,7 +1025,10 @@
         reproducirSonidoNoti_();
         if (texto) {
             mostrarToastVisualMensaje_(titulo, texto, onClick);
-            dispararNotificacionEscritorio_(titulo, texto, { tag, onClick });
+            const cuerpoNoti = titulo && titulo !== 'Sistema regional interno'
+                ? `${titulo}: ${texto}`
+                : texto;
+            dispararNotificacionEscritorio_('Sistema regional interno', cuerpoNoti, { tag, onClick });
         }
     }
 
@@ -1118,49 +1121,22 @@
 
     function mostrarAvisoConexionAsistente_(persona, tipo = 'conectado') {
         if (!persona || !persona.nombre) return;
-        const aviso = document.getElementById('sri-aviso-conexion-detras');
-        const colFlotante = document.getElementById('sri-columna-flotante-derecha');
-        if (!aviso || !colFlotante) return;
+        ocultarAvisoConexionAsistente_();
 
         const esSalida = tipo === 'desconectado';
         const tituloAviso = esSalida ? 'Se desconectó' : 'Se conectó';
-        const colorTitulo = esSalida ? 'text-stone-500' : 'text-[#249444]';
-        const colorPunto = esSalida ? 'bg-stone-400' : 'bg-emerald-500 animate-pulse';
         const nombreCorto = String(persona.nombre || '').trim();
 
-        aviso.innerHTML = `
-            <span class="w-2 h-2 rounded-full ${colorPunto} shrink-0"></span>
-            <div class="min-w-0 flex-1">
-                <p class="text-[10px] font-black uppercase tracking-wide ${colorTitulo} leading-tight">${tituloAviso}</p>
-                <p class="text-[11px] font-bold text-stone-700 truncate leading-tight" title="${escapHtml_(nombreCorto)}">${escapHtml_(nombreCorto)}</p>
-            </div>
-            <button type="button" id="btn-cerrar-aviso-conexion" title="Cerrar aviso"
-                class="w-4 h-4 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-xs leading-none cursor-pointer shrink-0">&times;</button>
-        `;
-
-        aviso.classList.remove('opacity-0', 'scale-95', 'pointer-events-none');
-        aviso.classList.add('opacity-100', 'scale-100');
-
-        const anchoAviso = aviso.offsetWidth || 215;
-        colFlotante.style.transform = `translateX(-${anchoAviso + 10}px)`;
-
-        document.getElementById('btn-cerrar-aviso-conexion')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            ocultarAvisoConexionAsistente_();
-        });
-
-        aviso.onclick = () => {
-            ocultarAvisoConexionAsistente_();
-            if (!esSalida) {
-                registrarChatEnBurbujas_(persona, true);
-                abrirBurbujaChat_(persona.empNum);
-            }
-        };
-
-        if (estado.conexionAvisoTimer) clearTimeout(estado.conexionAvisoTimer);
-        estado.conexionAvisoTimer = setTimeout(() => {
-            ocultarAvisoConexionAsistente_();
-        }, 5500);
+        mostrarToastVisualMensaje_(
+            tituloAviso,
+            nombreCorto,
+            !esSalida
+                ? () => {
+                    registrarChatEnBurbujas_(persona, true);
+                    abrirBurbujaChat_(persona.empNum);
+                }
+                : null
+        );
     }
 
     async function registrarIngresoChatInmediato_(forzar = false) {
