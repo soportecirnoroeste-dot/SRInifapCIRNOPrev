@@ -76,9 +76,9 @@
         return base;
     }
 
-    function cargarConfigUsuario_() {
+    function cargarConfigUsuario_(forzarRecarga = false) {
         const nuevaClave = detectarClaveUsuario_();
-        if (nuevaClave === usuarioActualClave_ && localStorage.getItem(obtenerStorageKey_(nuevaClave))) {
+        if (!forzarRecarga && nuevaClave === usuarioActualClave_) {
             return;
         }
         usuarioActualClave_ = nuevaClave;
