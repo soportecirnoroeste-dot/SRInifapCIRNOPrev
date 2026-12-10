@@ -104,6 +104,7 @@
         pollIntervaloActualMs: 0,
         hintTimer: null,
         conexionAvisoTimer: null,
+        toastMensajeTimer: null,
         recordatorioGranitoTimer: null,
         alertaSecreTimer: null
     };
@@ -114,6 +115,7 @@
     let faviconOriginalHref_ = null;
     let faviconImgCache_ = null;
     let ultimoConteoPestana_ = -1;
+    let permisoEscritorioSolicitado_ = false;
 
     function esErrorRateLimit_(err) {
         const msg = String(err?.message || err || '');
@@ -151,7 +153,18 @@
         return audioCtxSingleton_;
     }
 
+    function solicitarPermisoNotificacionEscritorio_() {
+        try {
+            if (!('Notification' in window)) return;
+            if (Notification.permission === 'default' && !permisoEscritorioSolicitado_) {
+                permisoEscritorioSolicitado_ = true;
+                Notification.requestPermission().catch(() => {});
+            }
+        } catch (e) { }
+    }
+
     function desbloquearAudioEnInteraccion_() {
+        solicitarPermisoNotificacionEscritorio_();
         const ctx = obtenerAudioContext_();
         if (ctx && ctx.state === 'suspended') {
             ctx.resume().catch(() => {});
@@ -162,6 +175,73 @@
                 audioNotiElemento_.preload = 'auto';
             }
         } catch (e) { }
+    }
+
+    function dispararNotificacionEscritorio_(titulo, cuerpo, { tag = 'sri-noti', onClick = null } = {}) {
+        try {
+            if (!('Notification' in window)) return;
+            if (Notification.permission !== 'granted') return;
+
+            const iconUrl = faviconOriginalHref_ || SECRETARIA_IMG_SRC;
+            const notif = new Notification(String(titulo || 'SRI INIFAP').trim(), {
+                body: String(cuerpo || '').trim(),
+                icon: iconUrl,
+                tag,
+                renotify: true,
+                silent: false
+            });
+
+            if (typeof onClick === 'function') {
+                notif.onclick = () => {
+                    try {
+                        window.focus();
+                    } catch (e) { }
+                    onClick();
+                    notif.close();
+                };
+            }
+        } catch (e) { }
+    }
+
+    function mostrarToastVisualMensaje_(titulo, texto, onClick = null) {
+        const limpio = String(texto || '').trim();
+        if (!limpio) return;
+
+        let toast = document.getElementById('sri-toast-mensaje-entrante');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'sri-toast-mensaje-entrante';
+            toast.className = 'fixed top-16 right-5 z-[145] max-w-sm bg-white border border-[#249444]/40 border-l-4 border-l-[#249444] rounded-2xl shadow-2xl px-4 py-3 flex items-start gap-3 transition-all duration-300 cursor-pointer hover:bg-emerald-50/40';
+            document.body.appendChild(toast);
+        }
+
+        toast.innerHTML = `
+            <span class="w-2.5 h-2.5 rounded-full bg-[#249444] animate-pulse mt-1 shrink-0"></span>
+            <div class="min-w-0 flex-1">
+                <p class="text-[11px] font-black uppercase tracking-wide text-[#249444] truncate">${escapHtml_(titulo || 'Nuevo mensaje')}</p>
+                <p class="text-xs text-stone-700 mt-0.5 line-clamp-2 normal-case">${escapHtml_(limpio)}</p>
+            </div>
+            <button id="btn-cerrar-toast-mensaje" type="button" title="Cerrar"
+                class="w-5 h-5 rounded-full text-stone-400 hover:text-stone-700 flex items-center justify-center text-sm font-bold leading-none cursor-pointer shrink-0">&times;</button>
+        `;
+
+        toast.classList.remove('hidden');
+
+        toast.onclick = (e) => {
+            if (e.target && e.target.id === 'btn-cerrar-toast-mensaje') return;
+            toast.classList.add('hidden');
+            if (typeof onClick === 'function') onClick();
+        };
+
+        document.getElementById('btn-cerrar-toast-mensaje')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toast.classList.add('hidden');
+        });
+
+        if (estado.toastMensajeTimer) clearTimeout(estado.toastMensajeTimer);
+        estado.toastMensajeTimer = setTimeout(() => {
+            toast.classList.add('hidden');
+        }, 6000);
     }
 
     function inicializarIndicadorPestana_() {
@@ -352,7 +432,15 @@
         guardarAvisosNorman_();
         recalcularContadorCampanita_();
         actualizarBadges_();
-        if (sonar) reproducirSonidoNoti_();
+        if (sonar) {
+            mostrarToastNotificacion_(nuevo.titulo, nuevo.texto, {
+                tag: 'sri-norman-' + nuevo.id,
+                onClick: () => {
+                    if (accion === 'asistente') abrirAsistenteFlotante();
+                    else mostrarCentroComunicacion('pendientes');
+                }
+            });
+        }
     }
 
     function marcarAvisosNormanLeidos_() {
@@ -932,9 +1020,13 @@
         }
     }
 
-    function mostrarToastNotificacion_() {
+    function mostrarToastNotificacion_(titulo = 'Nuevo mensaje', texto = '', { tag = 'sri-mensaje', onClick = null } = {}) {
         desbloquearAudioEnInteraccion_();
         reproducirSonidoNoti_();
+        if (texto) {
+            mostrarToastVisualMensaje_(titulo, texto, onClick);
+            dispararNotificacionEscritorio_(titulo, texto, { tag, onClick });
+        }
     }
 
     function mostrarModalNotificaciones_() {
@@ -2456,7 +2548,7 @@
                 mapaNoLeidosActual[String(c.empNum)] = Number(c.noLeidos) || 0;
             });
 
-            let huboMensajeNuevo = false;
+            let contactoMensajeNuevo = null;
             if (permitirToastNuevo && estado.noLeidosPorContactoPrev) {
                 for (const c of listaContactos) {
                     const idC = String(c.empNum);
@@ -2466,7 +2558,7 @@
                     const firmaPrev = estado.ultimoMensajeEntrantePorEmp[idC] || '';
 
                     if (!c.ultimoMio && c.ultimoMensaje && (nlActual > nlPrev || (nlActual > 0 && firmaMsg !== firmaPrev))) {
-                        huboMensajeNuevo = true;
+                        contactoMensajeNuevo = c;
                         break;
                     }
                 }
@@ -2507,8 +2599,18 @@
 
             actualizarBadges_();
 
-            if (huboMensajeNuevo) {
-                mostrarToastNotificacion_();
+            if (contactoMensajeNuevo) {
+                mostrarToastNotificacion_(
+                    contactoMensajeNuevo.nombre || `Empleado ${contactoMensajeNuevo.empNum}`,
+                    contactoMensajeNuevo.ultimoMensaje,
+                    {
+                        tag: 'sri-chat-' + String(contactoMensajeNuevo.empNum),
+                        onClick: () => {
+                            registrarChatEnBurbujas_(contactoMensajeNuevo, true);
+                            abrirBurbujaChat_(contactoMensajeNuevo.empNum);
+                        }
+                    }
+                );
             }
 
             guardarResumenCache_(res);
