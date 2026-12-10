@@ -153,11 +153,9 @@
             if (!('Notification' in window)) return;
             if (Notification.permission !== 'granted') return;
 
-            const linkIcon = document.querySelector("link[rel*='icon']");
-            const iconUrl = (linkIcon && linkIcon.href) || ICONO_FALLBACK;
             const notif = new Notification(String(titulo || 'Sistema regional interno').trim(), {
                 body: String(cuerpo || '').trim(),
-                icon: iconUrl,
+                icon: ICONO_FALLBACK,
                 tag,
                 renotify: true,
                 silent: false
