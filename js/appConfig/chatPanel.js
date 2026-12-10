@@ -2592,6 +2592,8 @@
     }
 
     function iniciar_() {
+        if (window.__sriChatPanelIniciado) return;
+        window.__sriChatPanelIniciado = true;
         if (window.location.pathname.toLowerCase().includes('login.html')) return;
         inicializarIndicadorPestana_();
         cargarChatsAbiertosStorage_();
