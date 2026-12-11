@@ -217,7 +217,7 @@ function mostrarConfirmacionSesionActivaModal_(infoSesion) {
     if (!modal || !btnCancelar || !btnTumbar) {
         return Promise.resolve(
             window.confirm(
-                `Ya existe una sesión abierta para este empleado en ${disp} · IP ${ip} (desde ${inicio}).\n\n¿Deseas cerrar esa sesión e iniciar aquí?`
+                `Ya existe una sesión abierta para este empleado en ${disp} (desde ${inicio}).\n\n¿Deseas cerrar esa sesión e iniciar aquí?`
             )
         );
     }
