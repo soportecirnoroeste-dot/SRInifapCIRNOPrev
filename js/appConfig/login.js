@@ -3,6 +3,7 @@
 // ========================================================
 const CLAVE_PERMISOS_SESION = 'sri_permisos_usuario';
 const FLAG_PRESENCIA_DIRTY = 'sri_presencia_dirty_v1';
+let _geoCacheLogin = '';
 
 function marcarPresenciaDirtyLogin_() {
     try {
@@ -33,37 +34,36 @@ function obtenerEtiquetaDispositivoLogin_() {
     }
 }
 
-async function obtenerIpLocalWebRTC_() {
+async function obtenerGeolocalizacionLogin_(timeoutMs = 8000) {
     return new Promise((resolve) => {
         try {
-            const RTCPeer = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
-            if (!RTCPeer) return resolve('');
+            if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
+                return resolve(_geoCacheLogin || '');
+            }
 
-            const pc = new RTCPeer({ iceServers: [] });
-            let ipDetectada = '';
-
-            pc.createDataChannel('');
-            pc.createOffer()
-                .then((offer) => pc.setLocalDescription(offer))
-                .catch(() => resolve(''));
-
-            pc.onicecandidate = (ice) => {
-                if (!ice || !ice.candidate || !ice.candidate.candidate) return;
-                const cand = ice.candidate.candidate;
-                const match = cand.match(/\b((?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3})\b/);
-                if (match && match[1]) {
-                    ipDetectada = match[1];
-                    try { pc.close(); } catch (_) {}
-                    resolve(ipDetectada);
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = Number(pos?.coords?.latitude);
+                    const lon = Number(pos?.coords?.longitude);
+                    const acc = Math.round(Number(pos?.coords?.accuracy) || 0);
+                    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+                        return resolve(_geoCacheLogin || '');
+                    }
+                    const textoGeo = acc > 0
+                        ? `${lat.toFixed(6)},${lon.toFixed(6)} (±${acc}m)`
+                        : `${lat.toFixed(6)},${lon.toFixed(6)}`;
+                    _geoCacheLogin = textoGeo.slice(0, 120);
+                    resolve(_geoCacheLogin);
+                },
+                () => resolve(_geoCacheLogin || ''),
+                {
+                    enableHighAccuracy: false,
+                    timeout: timeoutMs,
+                    maximumAge: 60000
                 }
-            };
-
-            setTimeout(() => {
-                try { pc.close(); } catch (_) {}
-                resolve(ipDetectada);
-            }, 800);
+            );
         } catch (_) {
-            resolve('');
+            resolve(_geoCacheLogin || '');
         }
     });
 }
@@ -72,6 +72,7 @@ function mostrarConfirmacionSesionActivaModal_(infoSesion) {
     const modal = document.getElementById('modal-sesion-activa');
     const elIp = document.getElementById('sesion-activa-ip');
     const elDisp = document.getElementById('sesion-activa-dispositivo');
+    const elGeo = document.getElementById('sesion-activa-geo');
     const elInicio = document.getElementById('sesion-activa-inicio');
     const elSid = document.getElementById('sesion-activa-sid');
     const btnCancelar = document.getElementById('btn-cancelar-sesion-activa');
@@ -79,7 +80,9 @@ function mostrarConfirmacionSesionActivaModal_(infoSesion) {
     const btnTumbar = document.getElementById('btn-tumbar-sesion-activa');
 
     const ip = infoSesion?.ip || 'IP_NO_DISPONIBLE';
-    const disp = infoSesion?.dispositivo || 'Equipo / Navegador';
+    const geoTxt = infoSesion?.geo ? String(infoSesion.geo).trim() : 'No disponible';
+    const dispBase = infoSesion?.dispositivo || 'Equipo / Navegador';
+    const disp = elGeo ? dispBase : `${dispBase}${infoSesion?.geo ? ` · Geo ${infoSesion.geo}` : ''}`;
     const inicio = infoSesion?.inicio || 'No registrada';
     const sidCorto = infoSesion?.sesionCorta || '-';
 
@@ -93,6 +96,7 @@ function mostrarConfirmacionSesionActivaModal_(infoSesion) {
 
     if (elIp) elIp.textContent = ip;
     if (elDisp) elDisp.textContent = disp;
+    if (elGeo) elGeo.textContent = geoTxt;
     if (elInicio) elInicio.textContent = inicio;
     if (elSid) elSid.textContent = sidCorto ? `#${sidCorto}` : '-';
 
@@ -456,11 +460,11 @@ var AuthModule = {
                 `;
             }
 
-            const ipLocal = await obtenerIpLocalWebRTC_();
+            const geo = await obtenerGeolocalizacionLogin_(forzarCierre ? 1500 : 8000);
             var res = await API.login(usuarioInput, passwordInput, {
                 dispositivo,
                 forzarCierre,
-                ...(ipLocal ? { ipLocal } : {})
+                ...(geo ? { geo } : {})
             });
 
             if (res && !res.success && res.code === 'SESION_ACTIVA') {
@@ -547,6 +551,8 @@ window.AuthModule = AuthModule;
 window.logout = logout;
 
 document.addEventListener("DOMContentLoaded", () => {
+    obtenerGeolocalizacionLogin_(8000);
+
     var passInput = document.getElementById('login-pass');
     if (passInput) {
         passInput.classList.remove('uppercase');
