@@ -512,9 +512,11 @@ async function logout() {
         ''
     ).trim();
 
+    console.log('[TESTIGO logout] 1. Iniciando cierre de sesión:', { empActual, regActual });
     try { sessionStorage.removeItem('sri_chats_abiertos_v1'); } catch (e) { }
 
     await registrarSalidaChat_(empActual, regActual);
+    console.log('[TESTIGO logout] 2. Terminó registrarSalidaChat_ para:', { empActual, regActual });
 
     if (window.API && typeof window.API.limpiarSesionToken === 'function') {
         window.API.limpiarSesionToken();
@@ -532,6 +534,9 @@ async function logout() {
     sessionStorage.removeItem('usuarioActivo');
     limpiarPermisosEnSesion();
     limpiarCacheSistemaAnterior();
+
+    console.log('[TESTIGO logout] 3. Limpieza local lista, redirigiendo en 1.5s...');
+    await new Promise(resolve => setTimeout(resolve, 1500));
     window.location.href = 'login.html';
 }
 
