@@ -10,6 +10,42 @@ function marcarPresenciaDirtyLogin_() {
     } catch (e) { }
 }
 
+function obtenerEtiquetaDispositivoLogin_() {
+    try {
+        const ua = String(navigator.userAgent || '');
+        let so = 'Equipo';
+        if (/Windows NT/i.test(ua)) so = 'Windows';
+        else if (/Android/i.test(ua)) so = 'Android';
+        else if (/iPhone|iPad|iPod/i.test(ua)) so = 'iOS';
+        else if (/Mac OS X/i.test(ua)) so = 'macOS';
+        else if (/Linux/i.test(ua)) so = 'Linux';
+
+        let nav = 'Navegador';
+        if (/Edg\//i.test(ua)) nav = 'Edge';
+        else if (/OPR\//i.test(ua) || /Opera/i.test(ua)) nav = 'Opera';
+        else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) nav = 'Chrome';
+        else if (/Firefox\//i.test(ua)) nav = 'Firefox';
+        else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) nav = 'Safari';
+
+        return `${nav} en ${so}`.slice(0, 120);
+    } catch (_) {
+        return 'Navegador / Equipo';
+    }
+}
+
+async function pedirConfirmacionSesionActiva_(infoSesion) {
+    const ip = infoSesion?.ip || 'IP_NO_DISPONIBLE';
+    const disp = infoSesion?.dispositivo || 'Equipo / Navegador';
+    const inicio = infoSesion?.inicio ? ` (desde ${infoSesion.inicio})` : '';
+    const texto = `Ya existe una sesión abierta para este empleado en ${disp} · IP ${ip}${inicio}.\n\n¿Deseas cerrar esa sesión e iniciar aquí?`;
+
+    if (typeof window.mostrarConfirmacionSesionActiva === 'function') {
+        return Boolean(await window.mostrarConfirmacionSesionActiva({ ip, disp, inicio, texto }));
+    }
+
+    return window.confirm(texto);
+}
+
 async function registrarPresenciaLoginChat_(noEmp, regId) {
     const empLimpio = String(noEmp || '').trim();
     const regLimpio = String(regId || '').trim();
@@ -310,12 +346,14 @@ var AuthModule = {
         }
     },
 
-    ejecutarLogin: async function () {
+    ejecutarLogin: async function (opciones = {}) {
         if (window._loginEnProceso) return;
         window._loginEnProceso = true;
 
         var usuarioInput = (document.getElementById('login-user')?.value || '').trim();
         var passwordInput = String(document.getElementById('login-pass')?.value ?? '');
+        const forzarCierre = Boolean(opciones && opciones.forzarCierre === true);
+        const dispositivo = obtenerEtiquetaDispositivoLogin_();
 
         if (!usuarioInput || !passwordInput) {
             mostrarAlertaSistema("Por favor llena todos los campos.");
@@ -347,7 +385,18 @@ var AuthModule = {
                 `;
             }
 
-            var res = await API.login(usuarioInput, passwordInput);
+            var res = await API.login(usuarioInput, passwordInput, { dispositivo, forzarCierre });
+
+            if (res && !res.success && res.code === 'SESION_ACTIVA') {
+                AuthModule.restaurarBoton(btnIngresar, textoOriginal);
+                window._loginEnProceso = false;
+
+                const confirmar = await pedirConfirmacionSesionActiva_(res.sesionActiva);
+                if (confirmar) {
+                    return AuthModule.ejecutarLogin({ forzarCierre: true });
+                }
+                return;
+            }
 
             if (res && res.success) {
                 limpiarPermisosEnSesion();
@@ -359,6 +408,7 @@ var AuthModule = {
                 const usuarioId = String(usuarioObj.usuario || res.usuario || noEmp || usuarioInput).trim();
                 const regId = (usuarioObj.SRIRegId !== undefined && usuarioObj.SRIRegId !== null) ? String(usuarioObj.SRIRegId).trim() : '';
                 const cenId = (usuarioObj.SRICenId !== undefined && usuarioObj.SRICenId !== null) ? String(usuarioObj.SRICenId).trim() : '';
+                const sessionId = res.sessionId ? String(res.sessionId).trim() : '';
 
                 localStorage.setItem('usuario_sesion', usuarioId);
                 localStorage.setItem('session_userName', nombreReal);
@@ -366,6 +416,7 @@ var AuthModule = {
                 localStorage.setItem('session_area', usuarioObj.area || res.area || "CIRNODIR");
                 if (regId) localStorage.setItem('session_regId', regId);
                 if (cenId) localStorage.setItem('centro_activo_actual', cenId);
+                if (sessionId) localStorage.setItem('sri_session_id', sessionId);
                 localStorage.setItem('isLoggedIn', 'true');
                 localStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
                 localStorage.setItem('ultima_seccion', 'home');
@@ -373,6 +424,7 @@ var AuthModule = {
                 try {
                     sessionStorage.setItem('session_noEmp', noEmp);
                     if (regId) sessionStorage.setItem('session_regId', regId);
+                    if (sessionId) sessionStorage.setItem('sri_session_id', sessionId);
                     sessionStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
                 } catch (e) { }
 
