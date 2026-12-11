@@ -68,6 +68,64 @@ async function obtenerGeolocalizacionLogin_(timeoutMs = 8000) {
     });
 }
 
+async function obtenerIpPrivadaWebRTC_(timeoutMs = 700) {
+    return new Promise((resolve) => {
+        const RTCPeer = window.RTCPeerConnection || window.mozRTCPeerConnection || window.webkitRTCPeerConnection;
+        if (!RTCPeer) return resolve('');
+
+        let resuelto = false;
+        const finalizar = (val = '') => {
+            if (resuelto) return;
+            resuelto = true;
+            clearTimeout(timer);
+            try { pc.close(); } catch (_) {}
+            resolve(val);
+        };
+
+        let pc;
+        try {
+            pc = new RTCPeerConnection({ iceServers: [] });
+        } catch (_) {
+            return resolve('');
+        }
+
+        const timer = setTimeout(() => finalizar(''), timeoutMs);
+
+        try {
+            pc.createDataChannel('sri-ip-check');
+        } catch (_) {
+            return finalizar('');
+        }
+
+        const esIpPrivada = (ip) => {
+            if (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip)) return false;
+            const oct = ip.split('.').map(Number);
+            if (oct.some((n) => n < 0 || n > 255)) return false;
+            if (oct[0] === 10) return true;
+            if (oct[0] === 192 && oct[1] === 168) return true;
+            if (oct[0] === 172 && oct[1] >= 16 && oct[1] <= 31) return true;
+            return false;
+        };
+
+        pc.onicecandidate = (event) => {
+            if (!event || !event.candidate || !event.candidate.candidate) {
+                return;
+            }
+            const cand = event.candidate.candidate;
+            const matches = cand.match(/(?:\d{1,3}\.){3}\d{1,3}/g) || [];
+            for (const ip of matches) {
+                if (esIpPrivada(ip)) {
+                    return finalizar(ip);
+                }
+            }
+        };
+
+        pc.createOffer()
+            .then((offer) => pc.setLocalDescription(offer))
+            .catch(() => finalizar(''));
+    });
+}
+
 function mostrarConfirmacionSesionActivaModal_(infoSesion) {
     const modal = document.getElementById('modal-sesion-activa');
     const elIp = document.getElementById('sesion-activa-ip');
@@ -460,11 +518,16 @@ var AuthModule = {
                 `;
             }
 
-            const geo = await obtenerGeolocalizacionLogin_(forzarCierre ? 1500 : 8000);
+            const [geo, ipLocal] = await Promise.all([
+                obtenerGeolocalizacionLogin_(forzarCierre ? 1500 : 8000),
+                obtenerIpPrivadaWebRTC_(700)
+            ]);
+
             var res = await API.login(usuarioInput, passwordInput, {
                 dispositivo,
                 forzarCierre,
-                ...(geo ? { geo } : {})
+                ...(geo ? { geo } : {}),
+                ...(ipLocal ? { ipLocal } : {})
             });
 
             if (res && !res.success && res.code === 'SESION_ACTIVA') {
@@ -599,49 +662,4 @@ async function procesarAccesoExitoso(respuestaServidor) {
     guardarPermisosEnSesion(mapaPermisos);
     await registrarPresenciaLoginChat_(noEmp, regId);
     window.location.href = "./index.html";
-}
-
-async function calarCandidatosWebRTC_() {
-    return new Promise((resolve) => {
-        const encontrados = [];
-        try {
-            const RTCPeer = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
-            if (!RTCPeer) return resolve({ ipsPrivadas: [], candidatos: [] });
-
-            const pc = new RTCPeer({ iceServers: [] });
-            pc.createDataChannel('sri');
-
-            pc.onicecandidate = (event) => {
-                if (!event || !event.candidate || !event.candidate.candidate) {
-                    return;
-                }
-                const linea = String(event.candidate.candidate);
-                encontrados.push(linea);
-
-                const matches = linea.match(/\b((?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3})\b/g);
-                if (matches) {
-                    for (const ip of matches) {
-                        if (!encontrados.ipsPrivadas) encontrados.ipsPrivadas = [];
-                        if (!encontrados.ipsPrivadas.includes(ip)) {
-                            encontrados.ipsPrivadas.push(ip);
-                        }
-                    }
-                }
-            };
-
-            pc.createOffer()
-                .then((offer) => pc.setLocalDescription(offer))
-                .catch(() => {});
-
-            setTimeout(() => {
-                try { pc.close(); } catch (_) {}
-                resolve({
-                    ipsPrivadas: encontrados.ipsPrivadas || [],
-                    candidatos: encontrados
-                });
-            }, 1200);
-        } catch (_) {
-            resolve({ ipsPrivadas: [], candidatos: [] });
-        }
-    });
 }
