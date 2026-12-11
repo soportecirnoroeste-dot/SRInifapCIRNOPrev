@@ -33,17 +33,53 @@ function obtenerEtiquetaDispositivoLogin_() {
     }
 }
 
-async function pedirConfirmacionSesionActiva_(infoSesion) {
+function mostrarConfirmacionSesionActivaModal_(infoSesion) {
+    const modal = document.getElementById('modal-sesion-activa');
+    const elIp = document.getElementById('sesion-activa-ip');
+    const elDisp = document.getElementById('sesion-activa-dispositivo');
+    const elInicio = document.getElementById('sesion-activa-inicio');
+    const elSid = document.getElementById('sesion-activa-sid');
+    const btnCancelar = document.getElementById('btn-cancelar-sesion-activa');
+    const btnCerrar = document.getElementById('btn-cerrar-modal-sesion');
+    const btnTumbar = document.getElementById('btn-tumbar-sesion-activa');
+
     const ip = infoSesion?.ip || 'IP_NO_DISPONIBLE';
     const disp = infoSesion?.dispositivo || 'Equipo / Navegador';
-    const inicio = infoSesion?.inicio ? ` (desde ${infoSesion.inicio})` : '';
-    const texto = `Ya existe una sesión abierta para este empleado en ${disp} · IP ${ip}${inicio}.\n\n¿Deseas cerrar esa sesión e iniciar aquí?`;
+    const inicio = infoSesion?.inicio || 'No registrada';
+    const sidCorto = infoSesion?.sesionCorta || '-';
 
-    if (typeof window.mostrarConfirmacionSesionActiva === 'function') {
-        return Boolean(await window.mostrarConfirmacionSesionActiva({ ip, disp, inicio, texto }));
+    if (!modal || !btnCancelar || !btnTumbar) {
+        return Promise.resolve(
+            window.confirm(
+                `Ya existe una sesión abierta para este empleado en ${disp} · IP ${ip} (desde ${inicio}).\n\n¿Deseas cerrar esa sesión e iniciar aquí?`
+            )
+        );
     }
 
-    return window.confirm(texto);
+    if (elIp) elIp.textContent = ip;
+    if (elDisp) elDisp.textContent = disp;
+    if (elInicio) elInicio.textContent = inicio;
+    if (elSid) elSid.textContent = sidCorto ? `#${sidCorto}` : '-';
+
+    return new Promise((resolve) => {
+        let resuelto = false;
+
+        const finalizar = (decision) => {
+            if (resuelto) return;
+            resuelto = true;
+            modal.style.display = 'none';
+            btnCancelar.onclick = null;
+            btnTumbar.onclick = null;
+            if (btnCerrar) btnCerrar.onclick = null;
+            resolve(Boolean(decision));
+        };
+
+        btnCancelar.onclick = () => finalizar(false);
+        btnTumbar.onclick = () => finalizar(true);
+        if (btnCerrar) btnCerrar.onclick = () => finalizar(false);
+
+        modal.style.display = 'flex';
+    });
 }
 
 async function registrarPresenciaLoginChat_(noEmp, regId) {
@@ -391,7 +427,7 @@ var AuthModule = {
                 AuthModule.restaurarBoton(btnIngresar, textoOriginal);
                 window._loginEnProceso = false;
 
-                const confirmar = await pedirConfirmacionSesionActiva_(res.sesionActiva);
+                const confirmar = await mostrarConfirmacionSesionActivaModal_(res.sesionActiva);
                 if (confirmar) {
                     return AuthModule.ejecutarLogin({ forzarCierre: true });
                 }
