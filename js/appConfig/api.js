@@ -5,6 +5,7 @@
  */
 (function () {
     const API_TIMEOUT_MS = 25000;
+    let manejandoDesplazamiento_ = false;
 
     const DEFAULT_URLS = {
         login: "https://api.srinifapcirno.dpdns.org/api/login",
@@ -141,6 +142,86 @@
         try { localStorage.removeItem("sri_session_token"); } catch (_) {}
     }
 
+    function limpiarStorageSesionLocal_() {
+        limpiarTokenSesionActual_();
+        try {
+            localStorage.removeItem("usuario_sesion");
+            localStorage.removeItem("session_userName");
+            localStorage.removeItem("session_noEmp");
+            localStorage.removeItem("session_regId");
+            localStorage.removeItem("session_area");
+            localStorage.removeItem("isLoggedIn");
+            localStorage.removeItem("usuarioActivo");
+            sessionStorage.removeItem("session_noEmp");
+            sessionStorage.removeItem("session_regId");
+            sessionStorage.removeItem("usuarioActivo");
+            sessionStorage.removeItem("sri_chats_abiertos_v1");
+        } catch (_) {}
+    }
+
+    function manejarSesionDesplazadaSiAplica_(payloadJson) {
+        if (!payloadJson || typeof payloadJson !== "object") return;
+        if (String(payloadJson.code || "").trim().toUpperCase() !== "SESION_DESPLAZADA") return;
+        if (manejandoDesplazamiento_) return;
+        manejandoDesplazamiento_ = true;
+
+        limpiarStorageSesionLocal_();
+
+        const mensaje = String(
+            payloadJson.message ||
+            "Tu sesión se cerró porque se inició sesión con tu cuenta desde otro equipo o ubicación."
+        ).trim();
+
+        const irALogin = () => {
+            if (!window.location.pathname.toLowerCase().includes("login.html")) {
+                window.location.href = "login.html";
+            }
+        };
+
+        if (typeof window.mostrarAlertaSistema === "function") {
+            window.mostrarAlertaSistema(mensaje, "SESIÓN CERRADA POR NUEVA CONEXIÓN", irALogin);
+        } else {
+            alert(mensaje);
+            irALogin();
+        }
+    }
+
+    async function parsearRespuestaConEstado_(response, mensajeErrorRed) {
+        const statusCode = response.status || 0;
+        const rawText = await response.text();
+        let parsed = null;
+
+        if (rawText) {
+            try {
+                parsed = JSON.parse(rawText);
+            } catch (_) {
+                parsed = null;
+            }
+        }
+
+        if (parsed && typeof parsed === "object") {
+            if (parsed.status === undefined) parsed.status = statusCode;
+            if (statusCode === 401 && parsed.unauthorized === undefined) parsed.unauthorized = true;
+            manejarSesionDesplazadaSiAplica_(parsed);
+            return parsed;
+        }
+
+        if (!response.ok) {
+            return {
+                success: false,
+                status: statusCode,
+                unauthorized: statusCode === 401,
+                message: mensajeErrorRed || `Error HTTP: ${statusCode}`
+            };
+        }
+
+        return {
+            success: false,
+            status: statusCode,
+            message: "La respuesta del servidor no es JSON válido."
+        };
+    }
+
     function obtenerContextoBackendDirecto_() {
         const headers = {
             "Content-Type": "application/json"
@@ -244,18 +325,7 @@
                 })
             });
 
-            if (!response.ok) {
-                const errHttp = new Error(`Error HTTP: ${response.status}`);
-                errHttp.status = response.status;
-                throw errHttp;
-            }
-
-            const rawText = await response.text();
-            try {
-                return JSON.parse(rawText);
-            } catch (_) {
-                throw new Error("La respuesta del servidor no es JSON válido.");
-            }
+            return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
         } catch (error) {
             const esTimeout = error?.name === "AbortError";
             const statusCode = error?.status || 0;
@@ -299,18 +369,7 @@
                 })
             });
 
-            if (!response.ok) {
-                const errHttp = new Error(`Error HTTP: ${response.status}`);
-                errHttp.status = response.status;
-                throw errHttp;
-            }
-
-            const rawText = await response.text();
-            try {
-                return JSON.parse(rawText);
-            } catch (_) {
-                throw new Error("La respuesta del servidor no es JSON válido.");
-            }
+            return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
         } catch (error) {
             const esTimeout = error?.name === "AbortError";
             const statusCode = error?.status || 0;
@@ -357,18 +416,7 @@
                 })
             });
 
-            if (!response.ok) {
-                const errHttp = new Error(`Error HTTP: ${response.status}`);
-                errHttp.status = response.status;
-                throw errHttp;
-            }
-
-            const rawText = await response.text();
-            try {
-                return JSON.parse(rawText);
-            } catch (_) {
-                throw new Error("La respuesta del servidor no es JSON válido.");
-            }
+            return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
         } catch (error) {
             const esTimeout = error?.name === "AbortError";
             const statusCode = error?.status || 0;
@@ -456,13 +504,14 @@
         async cerrarSesionChat(datos = {}) {
             return await callChatNotisDirecto("CERRAR_SESION", datos);
         },
-        async login(usuario, password) {
+        async login(usuario, password, extra = {}) {
             const controller = new AbortController();
             const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
 
             try {
                 const urlLogin = obtenerUrlLoginActual_();
                 const { headers, database } = obtenerContextoBackendDirecto_();
+                const opts = (extra && typeof extra === "object") ? extra : {};
 
                 const response = await fetch(urlLogin, {
                     method: "POST",
@@ -472,23 +521,13 @@
                     body: JSON.stringify({
                         usuario,
                         password,
+                        ...(opts.dispositivo ? { dispositivo: opts.dispositivo } : {}),
+                        ...(opts.forzarCierre ? { forzarCierre: true } : {}),
                         ...(database ? { database } : {})
                     })
                 });
 
-                if (!response.ok) {
-                    const errHttp = new Error(`Error HTTP: ${response.status}`);
-                    errHttp.status = response.status;
-                    throw errHttp;
-                }
-
-                const rawText = await response.text();
-                let parsed;
-                try {
-                    parsed = JSON.parse(rawText);
-                } catch (_) {
-                    throw new Error("La respuesta del servidor no es JSON válido.");
-                }
+                const parsed = await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
 
                 if (parsed && parsed.success && parsed.sessionToken) {
                     guardarTokenSesionActual_(parsed.sessionToken);
@@ -534,12 +573,7 @@
                     })
                 });
 
-                if (!response.ok) {
-                    const errHttp = new Error(`Error HTTP: ${response.status}`);
-                    errHttp.status = response.status;
-                    throw errHttp;
-                }
-                return await response.json();
+                return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
             } catch (error) {
                 const statusCode = error?.status || 0;
                 console.error("Error en API.obtenerCamposPorRegional:", error);
@@ -576,12 +610,7 @@
                     })
                 });
 
-                if (!response.ok) {
-                    const errHttp = new Error(`Error HTTP: ${response.status}`);
-                    errHttp.status = response.status;
-                    throw errHttp;
-                }
-                return await response.json();
+                return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
             } catch (error) {
                 const statusCode = error?.status || 0;
                 console.error("Error en API.obtenerCatalogoGral:", error);
@@ -620,12 +649,7 @@
                     })
                 });
 
-                if (!response.ok) {
-                    const errHttp = new Error(`Error HTTP: ${response.status}`);
-                    errHttp.status = response.status;
-                    throw errHttp;
-                }
-                return await response.json();
+                return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
             } catch (error) {
                 const statusCode = error?.status || 0;
                 console.error(`Error en API.llamarCtrlPermisos [${accion}]:`, error);
@@ -677,14 +701,8 @@
                     })
                 });
 
-                if (!response.ok) {
-                    const errHttp = new Error(`Error HTTP: ${response.status}`);
-                    errHttp.status = response.status;
-                    throw errHttp;
-                }
-
-                const dataJson = await response.json();
-                if (dataJson && dataJson.success) {
+                const dataJson = await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
+                if (dataJson && dataJson.success && typeof refrescarCacheCatalogosTrasMenu_ === "function") {
                     await refrescarCacheCatalogosTrasMenu_();
                 }
                 return dataJson;
@@ -726,14 +744,8 @@
                     })
                 });
 
-                if (!response.ok) {
-                    const errHttp = new Error(`Error HTTP: ${response.status}`);
-                    errHttp.status = response.status;
-                    throw errHttp;
-                }
-
-                const dataJson = await response.json();
-                if (dataJson && dataJson.success) {
+                const dataJson = await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
+                if (dataJson && dataJson.success && typeof refrescarCacheCatalogosTrasMenu_ === "function") {
                     await refrescarCacheCatalogosTrasMenu_();
                 }
                 return dataJson;
@@ -776,12 +788,7 @@
                     })
                 });
 
-                if (!response.ok) {
-                    const errHttp = new Error(`Error HTTP: ${response.status}`);
-                    errHttp.status = response.status;
-                    throw errHttp;
-                }
-                return await response.json();
+                return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
             } catch (error) {
                 const statusCode = error?.status || 0;
                 console.error(`Error en API.llamarPersonal [${accion}]:`, error);
