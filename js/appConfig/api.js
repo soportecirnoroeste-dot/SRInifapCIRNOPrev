@@ -522,7 +522,7 @@
                         usuario,
                         password,
                         ...(opts.dispositivo ? { dispositivo: opts.dispositivo } : {}),
-                        ...(opts.ipLocal ? { ipLocal: opts.ipLocal } : {}),
+                        ...(opts.geo ? { geo: opts.geo } : {}),
                         ...(opts.forzarCierre ? { forzarCierre: true } : {}),
                         ...(database ? { database } : {})
                     })
