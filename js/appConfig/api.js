@@ -410,10 +410,6 @@
                 ...(database && !payload.database ? { database } : {})
             };
 
-           if (accionLimpia === "CERRAR_SESION" || accionLimpia === "CAMBIAR_ESTADO") {
-                console.log("[TESTIGO api.js] enviando", { accion: accionLimpia, urlChat, cuerpo: cuerpoObj });
-            }
-
             const response = await fetch(urlChat, {
                 method: "POST",
                 mode: "cors",
@@ -422,13 +418,7 @@
                 body: JSON.stringify(cuerpoObj)
             });
 
-            const resJson = await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
-
-            if (accionLimpia === "CERRAR_SESION" || accionLimpia === "CAMBIAR_ESTADO") {
-                console.log("[TESTIGO api.js] respuesta", { accion: accionLimpia, status: response.status, resJson });
-            }
-
-            return resJson;
+            return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
         } catch (error) {
             const esTimeout = error?.name === "AbortError";
             const statusCode = error?.status || 0;
