@@ -470,7 +470,6 @@ async function obtenerPermisosPostLogin(respuestaLogin, identificadorUsuario, no
 async function registrarSalidaChat_(noEmp, regId) {
     const empLimpio = String(noEmp || '').trim();
     const regLimpio = String(regId || '').trim();
-    console.log('[TESTIGO logout] registrarSalidaChat_ inicio:', { empLimpio, regLimpio });
     if (!empLimpio) return;
 
     try {
@@ -479,13 +478,10 @@ async function registrarSalidaChat_(noEmp, regId) {
 
     marcarPresenciaDirtyLogin_();
 
-    if (!window.API || typeof window.API.cerrarSesionChat !== 'function') {
-        console.warn('[TESTIGO logout] window.API.cerrarSesionChat no disponible');
-        return;
-    }
+    if (!window.API || typeof window.API.cerrarSesionChat !== 'function') return;
 
     try {
-        const respSalida = await Promise.race([
+        await Promise.race([
             window.API.cerrarSesionChat({
                 empNum: empLimpio,
                 empActual: empLimpio,
@@ -494,12 +490,11 @@ async function registrarSalidaChat_(noEmp, regId) {
                 noEmpleadoSesion: empLimpio,
                 usuario: empLimpio
             }),
-            new Promise(resolve => setTimeout(() => resolve({ timeout: true }), 2500))
+            new Promise(resolve => setTimeout(resolve, 2500))
         ]);
-        console.log('[TESTIGO logout] respuesta registrarSalidaChat_:', respSalida);
         marcarPresenciaDirtyLogin_();
     } catch (e) {
-        console.error('[TESTIGO logout] error en registrarSalidaChat_:', e);
+        // No bloquear el cierre de sesión si falla la red
     }
 }
 
@@ -517,11 +512,9 @@ async function logout() {
         ''
     ).trim();
 
-    console.log('[TESTIGO logout] 1. Iniciando logout:', { empActual, regActual });
     try { sessionStorage.removeItem('sri_chats_abiertos_v1'); } catch (e) { }
 
     await registrarSalidaChat_(empActual, regActual);
-    console.log('[TESTIGO logout] 2. Terminó registrarSalidaChat_');
 
     if (window.API && typeof window.API.limpiarSesionToken === 'function') {
         window.API.limpiarSesionToken();
@@ -539,9 +532,6 @@ async function logout() {
     sessionStorage.removeItem('usuarioActivo');
     limpiarPermisosEnSesion();
     limpiarCacheSistemaAnterior();
-
-    console.log('[TESTIGO logout] 3. Redirigiendo a login.html en 1.5s...');
-    await new Promise(resolve => setTimeout(resolve, 1500));
     window.location.href = 'login.html';
 }
 
