@@ -5,6 +5,11 @@ const CLAVE_PERMISOS_SESION = 'sri_permisos_usuario';
 const FLAG_PRESENCIA_DIRTY = 'sri_presencia_dirty_v1';
 let _geoCacheLogin = '';
 
+// Sedes de referencia (Plan B de ubicación cuando la IP pasa por túnel)
+const SEDES_REFERENCIA_LOGIN_ = [
+    { nombre: 'CIRNO Obregón (Campo Valle del Yaqui)', lat: 27.3728, lon: -109.9315, radioKm: 15 }
+];
+
 function marcarPresenciaDirtyLogin_() {
     try {
         localStorage.setItem(FLAG_PRESENCIA_DIRTY, String(Date.now()));
@@ -126,19 +131,66 @@ async function obtenerIpPrivadaWebRTC_(timeoutMs = 700) {
     });
 }
 
-function construirUrlMapaDesdeGeo_(rawGeo) {
+function extraerCoordenadasGeo_(rawGeo) {
     const txt = String(rawGeo || '').trim();
-    if (!txt) return '';
+    if (!txt) return null;
 
     const match = txt.match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
-    if (!match) return '';
+    if (!match) return null;
 
     const lat = Number(match[1]);
     const lon = Number(match[2]);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
-    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return '';
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
 
-    return `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lon}`)}`;
+    const accMatch = txt.match(/±\s*(\d+)\s*m/i);
+    const precisionM = accMatch ? Number(accMatch[1]) : null;
+    return { lat, lon, precisionM };
+}
+
+function construirUrlMapaDesdeGeo_(rawGeo) {
+    const coords = extraerCoordenadasGeo_(rawGeo);
+    if (!coords) return '';
+    return `https://www.google.com/maps?q=${encodeURIComponent(`${coords.lat},${coords.lon}`)}`;
+}
+
+function distanciaKmHaversine_(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function describirReferenciaGeoPlanB_(rawGeo) {
+    const coords = extraerCoordenadasGeo_(rawGeo);
+    if (!coords) return '';
+
+    let mejor = null;
+    for (const sede of SEDES_REFERENCIA_LOGIN_) {
+        const distKm = distanciaKmHaversine_(coords.lat, coords.lon, sede.lat, sede.lon);
+        if (!mejor || distKm < mejor.distKm) {
+            mejor = { sede, distKm };
+        }
+    }
+
+    const margenTexto = (coords.precisionM && coords.precisionM > 1500)
+        ? ' · ubicación aproximada por red'
+        : '';
+
+    if (mejor && mejor.distKm <= mejor.sede.radioKm) {
+        return `Zona cercana a ${mejor.sede.nombre} (~${mejor.distKm.toFixed(1)} km)${margenTexto}`;
+    }
+
+    if (mejor) {
+        return `A ~${mejor.distKm.toFixed(0)} km de ${mejor.sede.nombre}${margenTexto}`;
+    }
+
+    return `Coordenadas registradas${margenTexto}`;
 }
 
 function mostrarConfirmacionSesionActivaModal_(infoSesion) {
@@ -154,8 +206,11 @@ function mostrarConfirmacionSesionActivaModal_(infoSesion) {
 
     const ip = infoSesion?.ip || 'IP_NO_DISPONIBLE';
     const geoTxt = infoSesion?.geo ? String(infoSesion.geo).trim() : 'No disponible';
+    const refPlanB = describirReferenciaGeoPlanB_(infoSesion?.geo);
     const dispBase = infoSesion?.dispositivo || 'Equipo / Navegador';
-    const disp = elGeo ? dispBase : `${dispBase}${infoSesion?.geo ? ` · Geo ${infoSesion.geo}` : ''}`;
+    const disp = elGeo
+        ? `${dispBase}${refPlanB ? ` · ${refPlanB}` : ''}`
+        : `${dispBase}${infoSesion?.geo ? ` · Geo ${infoSesion.geo}` : ''}`;
     const inicio = infoSesion?.inicio || 'No registrada';
     const sidCorto = infoSesion?.sesionCorta || '-';
 
