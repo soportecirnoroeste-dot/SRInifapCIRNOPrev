@@ -126,6 +126,21 @@ async function obtenerIpPrivadaWebRTC_(timeoutMs = 700) {
     });
 }
 
+function construirUrlMapaDesdeGeo_(rawGeo) {
+    const txt = String(rawGeo || '').trim();
+    if (!txt) return '';
+
+    const match = txt.match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
+    if (!match) return '';
+
+    const lat = Number(match[1]);
+    const lon = Number(match[2]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return '';
+
+    return `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lon}`)}`;
+}
+
 function mostrarConfirmacionSesionActivaModal_(infoSesion) {
     const modal = document.getElementById('modal-sesion-activa');
     const elIp = document.getElementById('sesion-activa-ip');
@@ -154,7 +169,22 @@ function mostrarConfirmacionSesionActivaModal_(infoSesion) {
 
     if (elIp) elIp.textContent = ip;
     if (elDisp) elDisp.textContent = disp;
-    if (elGeo) elGeo.textContent = geoTxt;
+    if (elGeo) {
+        const urlMapa = construirUrlMapaDesdeGeo_(infoSesion?.geo);
+        if (urlMapa) {
+            elGeo.innerHTML = '';
+            const linkMapa = document.createElement('a');
+            linkMapa.href = urlMapa;
+            linkMapa.target = '_blank';
+            linkMapa.rel = 'noopener noreferrer';
+            linkMapa.textContent = `${geoTxt} · Ver en mapa`;
+            linkMapa.style.color = '#1b5e20';
+            linkMapa.style.textDecoration = 'underline';
+            elGeo.appendChild(linkMapa);
+        } else {
+            elGeo.textContent = geoTxt;
+        }
+    }
     if (elInicio) elInicio.textContent = inicio;
     if (elSid) elSid.textContent = sidCorto ? `#${sidCorto}` : '-';
 
