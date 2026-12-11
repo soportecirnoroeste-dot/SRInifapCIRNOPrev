@@ -127,12 +127,12 @@
 
             <div class="bg-stone-50 border border-stone-200 rounded-xl p-3 mb-4 space-y-1.5 text-xs">
                 <div class="flex justify-between gap-2">
-                    <span class="font-bold text-stone-500 uppercase">IP de conexión:</span>
-                    <span id="sesion-activa-ip" class="font-bold text-stone-800">-</span>
-                </div>
-                <div class="flex justify-between gap-2">
                     <span class="font-bold text-stone-500 uppercase">Equipo / Navegador:</span>
                     <span id="sesion-activa-dispositivo" class="font-bold text-stone-800 text-right">-</span>
+                </div>
+                <div class="flex justify-between gap-2">
+                    <span class="font-bold text-stone-500 uppercase">Ubicación / Geo:</span>
+                    <span id="sesion-activa-geo" class="font-bold text-stone-800 text-right">-</span>
                 </div>
                 <div class="flex justify-between gap-2">
                     <span class="font-bold text-stone-500 uppercase">Inicio / Actividad:</span>
@@ -191,3 +191,10 @@
 </body>
 
 </html>
+```[cite: 8, 9]
+
+### Cómo verificarlo
+* Publica este `login.html` junto con tu `login.js` y recarga con `Ctrl + F5`[cite: 8, 9].
+* *Verificación:* Al salir el modal de sesión abierta, ya no verás **IP de conexión:** y en **Ubicación / Geo:** aparecerán las coordenadas con su enlace **Ver en mapa**[cite: 8, 9].
+
+¿Quieres que revisemos algún otro archivo (como `api.js` o `chatPanel.js`) donde se muestre el mensaje de sesión cerrada?
