@@ -33,6 +33,41 @@ function obtenerEtiquetaDispositivoLogin_() {
     }
 }
 
+async function obtenerIpLocalWebRTC_() {
+    return new Promise((resolve) => {
+        try {
+            const RTCPeer = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
+            if (!RTCPeer) return resolve('');
+
+            const pc = new RTCPeer({ iceServers: [] });
+            let ipDetectada = '';
+
+            pc.createDataChannel('');
+            pc.createOffer()
+                .then((offer) => pc.setLocalDescription(offer))
+                .catch(() => resolve(''));
+
+            pc.onicecandidate = (ice) => {
+                if (!ice || !ice.candidate || !ice.candidate.candidate) return;
+                const cand = ice.candidate.candidate;
+                const match = cand.match(/\b((?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3})\b/);
+                if (match && match[1]) {
+                    ipDetectada = match[1];
+                    try { pc.close(); } catch (_) {}
+                    resolve(ipDetectada);
+                }
+            };
+
+            setTimeout(() => {
+                try { pc.close(); } catch (_) {}
+                resolve(ipDetectada);
+            }, 800);
+        } catch (_) {
+            resolve('');
+        }
+    });
+}
+
 function mostrarConfirmacionSesionActivaModal_(infoSesion) {
     const modal = document.getElementById('modal-sesion-activa');
     const elIp = document.getElementById('sesion-activa-ip');
@@ -421,7 +456,12 @@ var AuthModule = {
                 `;
             }
 
-            var res = await API.login(usuarioInput, passwordInput, { dispositivo, forzarCierre });
+            const ipLocal = await obtenerIpLocalWebRTC_();
+            var res = await API.login(usuarioInput, passwordInput, {
+                dispositivo,
+                forzarCierre,
+                ...(ipLocal ? { ipLocal } : {})
+            });
 
             if (res && !res.success && res.code === 'SESION_ACTIVA') {
                 AuthModule.restaurarBoton(btnIngresar, textoOriginal);
