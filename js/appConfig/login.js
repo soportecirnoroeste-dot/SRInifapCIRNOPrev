@@ -600,3 +600,48 @@ async function procesarAccesoExitoso(respuestaServidor) {
     await registrarPresenciaLoginChat_(noEmp, regId);
     window.location.href = "./index.html";
 }
+
+async function calarCandidatosWebRTC_() {
+    return new Promise((resolve) => {
+        const encontrados = [];
+        try {
+            const RTCPeer = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
+            if (!RTCPeer) return resolve({ ipsPrivadas: [], candidatos: [] });
+
+            const pc = new RTCPeer({ iceServers: [] });
+            pc.createDataChannel('sri');
+
+            pc.onicecandidate = (event) => {
+                if (!event || !event.candidate || !event.candidate.candidate) {
+                    return;
+                }
+                const linea = String(event.candidate.candidate);
+                encontrados.push(linea);
+
+                const matches = linea.match(/\b((?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3})\b/g);
+                if (matches) {
+                    for (const ip of matches) {
+                        if (!encontrados.ipsPrivadas) encontrados.ipsPrivadas = [];
+                        if (!encontrados.ipsPrivadas.includes(ip)) {
+                            encontrados.ipsPrivadas.push(ip);
+                        }
+                    }
+                }
+            };
+
+            pc.createOffer()
+                .then((offer) => pc.setLocalDescription(offer))
+                .catch(() => {});
+
+            setTimeout(() => {
+                try { pc.close(); } catch (_) {}
+                resolve({
+                    ipsPrivadas: encontrados.ipsPrivadas || [],
+                    candidatos: encontrados
+                });
+            }, 1200);
+        } catch (_) {
+            resolve({ ipsPrivadas: [], candidatos: [] });
+        }
+    });
+}
