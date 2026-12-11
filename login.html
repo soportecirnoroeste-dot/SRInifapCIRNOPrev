@@ -104,6 +104,59 @@
         </div>
     </main>
 
+    <!-- Modal Confirmación de Sesión Activa (Estilo Escritorio Remoto) -->
+    <div id="modal-sesion-activa" style="display: none;"
+        class="fixed inset-0 z-[125] flex items-center justify-center bg-stone-900/60 backdrop-blur-xs px-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-stone-200 w-full max-w-md p-5">
+            <div class="flex items-start justify-between gap-3 pb-2.5 mb-3 border-b border-stone-100">
+                <div>
+                    <h4 class="text-sm font-black text-[#249444] uppercase tracking-wide">
+                        SESIÓN ABIERTA DETECTADA
+                    </h4>
+                    <p class="text-[11px] font-semibold uppercase text-stone-500 mt-0.5">
+                        EL EMPLEADO YA TIENE UNA CONEXIÓN ACTIVA
+                    </p>
+                </div>
+                <button id="btn-cerrar-modal-sesion" type="button"
+                    class="text-stone-400 hover:text-stone-700 text-lg font-bold leading-none cursor-pointer">&times;</button>
+            </div>
+
+            <p class="text-xs font-medium text-stone-700 mb-3">
+                Se detectó otra sesión abierta para esta cuenta. Si eres el titular y necesitas operar aquí, puedes cerrar la sesión actual y notificarle qué ocurrió:
+            </p>
+
+            <div class="bg-stone-50 border border-stone-200 rounded-xl p-3 mb-4 space-y-1.5 text-xs">
+                <div class="flex justify-between gap-2">
+                    <span class="font-bold text-stone-500 uppercase">IP de conexión:</span>
+                    <span id="sesion-activa-ip" class="font-bold text-stone-800">-</span>
+                </div>
+                <div class="flex justify-between gap-2">
+                    <span class="font-bold text-stone-500 uppercase">Equipo / Navegador:</span>
+                    <span id="sesion-activa-dispositivo" class="font-bold text-stone-800 text-right">-</span>
+                </div>
+                <div class="flex justify-between gap-2">
+                    <span class="font-bold text-stone-500 uppercase">Inicio / Actividad:</span>
+                    <span id="sesion-activa-inicio" class="font-bold text-stone-800 text-right">-</span>
+                </div>
+                <div class="flex justify-between gap-2">
+                    <span class="font-bold text-stone-500 uppercase">ID Sesión:</span>
+                    <span id="sesion-activa-sid" class="font-mono font-bold text-stone-600">-</span>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2">
+                <button id="btn-cancelar-sesion-activa" type="button"
+                    class="px-3.5 py-2 text-xs font-bold uppercase text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer">
+                    CANCELAR
+                </button>
+                <button id="btn-tumbar-sesion-activa" type="button"
+                    class="px-3.5 py-2 text-xs font-bold uppercase text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer">
+                    CERRAR OTRA SESIÓN Y ENTRAR
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal / Aviso propio del sistema -->
     <div id="modal-aviso-sistema" style="display: none;"
         class="fixed inset-0 z-[120] flex items-center justify-center bg-stone-900/50 backdrop-blur-xs px-4">
