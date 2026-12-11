@@ -410,7 +410,7 @@
                 ...(database && !payload.database ? { database } : {})
             };
 
-            if (accionLimpia === "CERRAR_SESION" || accionLimpia === "CAMBIAR_ESTADO") {
+           if (accionLimpia === "CERRAR_SESION" || accionLimpia === "CAMBIAR_ESTADO") {
                 console.log("[TESTIGO api.js] enviando", { accion: accionLimpia, urlChat, cuerpo: cuerpoObj });
             }
 
