@@ -402,21 +402,33 @@
             const regSesion = obtenerRegIdSesionActual_();
             const accionLimpia = String(accion || payload.accion || "RESUMEN").trim().toUpperCase();
 
+            const cuerpoObj = {
+                ...(empSesion && !payload.empActual && !payload.empNum ? { empActual: empSesion } : {}),
+                ...(regSesion > 0 && payload.regId === undefined && payload.SRIRegId === undefined ? { regId: regSesion } : {}),
+                ...payload,
+                accion: accionLimpia,
+                ...(database && !payload.database ? { database } : {})
+            };
+
+            if (accionLimpia === "CERRAR_SESION" || accionLimpia === "CAMBIAR_ESTADO") {
+                console.log("[TESTIGO api.js] enviando", { accion: accionLimpia, urlChat, cuerpo: cuerpoObj });
+            }
+
             const response = await fetch(urlChat, {
                 method: "POST",
                 mode: "cors",
                 signal: controller.signal,
                 headers,
-                body: JSON.stringify({
-                    ...(empSesion && !payload.empActual && !payload.empNum ? { empActual: empSesion } : {}),
-                    ...(regSesion > 0 && payload.regId === undefined && payload.SRIRegId === undefined ? { regId: regSesion } : {}),
-                    ...payload,
-                    accion: accionLimpia,
-                    ...(database && !payload.database ? { database } : {})
-                })
+                body: JSON.stringify(cuerpoObj)
             });
 
-            return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
+            const resJson = await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
+
+            if (accionLimpia === "CERRAR_SESION" || accionLimpia === "CAMBIAR_ESTADO") {
+                console.log("[TESTIGO api.js] respuesta", { accion: accionLimpia, status: response.status, resJson });
+            }
+
+            return resJson;
         } catch (error) {
             const esTimeout = error?.name === "AbortError";
             const statusCode = error?.status || 0;

@@ -1041,16 +1041,12 @@
             } catch (e) { }
             estado.ultimoEmpIngresoRegistrado = '';
             marcarPresenciaSucia_();
-            console.log('[TESTIGO chatPanel salida] enviando CERRAR_SESION', payload);
             const res = await llamarAccion_('cerrarSesionChatSQL', payload);
-            console.log('[TESTIGO chatPanel salida] respuesta CERRAR_SESION', res);
             if (res && res.success) {
                 estado.firmaCentroPrevio = '';
                 await sincronizarTodo_(false);
             }
-        } catch (e) {
-            console.error('[TESTIGO chatPanel salida] error', e);
-        }
+        } catch (e) { }
     }
 
     function actualizarBadges_() {
