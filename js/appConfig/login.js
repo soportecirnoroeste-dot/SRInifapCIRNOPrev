@@ -99,7 +99,7 @@ async function obtenerIpPrivadaWebRTC_(timeoutMs = 700) {
         try {
             pc.createDataChannel('sri-ip-check');
         } catch (_) {
-            return finalizar('');
+            return resolve('');
         }
 
         const esIpPrivada = (ip) => {
@@ -515,15 +515,6 @@ async function logout() {
     try { sessionStorage.removeItem('sri_chats_abiertos_v1'); } catch (e) { }
 
     await registrarSalidaChat_(empActual, regActual);
-
-    if (window.SriComunicacionPanel && typeof window.SriComunicacionPanel.sincronizar === 'function') {
-        try {
-            await Promise.race([
-                window.SriComunicacionPanel.sincronizar(),
-                new Promise(resolve => setTimeout(resolve, 1000))
-            ]);
-        } catch (e) { }
-    }
 
     if (window.API && typeof window.API.limpiarSesionToken === 'function') {
         window.API.limpiarSesionToken();
