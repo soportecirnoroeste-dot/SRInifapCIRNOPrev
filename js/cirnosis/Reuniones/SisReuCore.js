@@ -8,14 +8,21 @@
             subId: '',
             titulo: 'Reuniones',
             claveDep: '7',
+            claveDepUsuario: '',
             noEmp: '',
-            permisos: { ver: true, agregar: true, editar: true, eliminar: false, puedeGuardar: true }
+            nombreEmp: '',
+            regId: '',
+            cenId: '',
+            modoVista: 'AUTO',
+            esSolicitante: false,
+            permisos: { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, puedeGuardar: true }
         },
+        catalogoParticipantes: [],
+        participantesSeleccionados: [],
         reuniones: [],
         editandoId: null,
         filtroTexto: '',
-        filtroEstatus: 'TODOS',
-        ultimoAviso: null
+        filtroEstatus: 'TODOS'
     };
 
     function getStorageKey_() {
@@ -44,29 +51,47 @@
         }
     }
 
-    async function notificarReunionEnSistema_(reunion, esEdicion) {
-        if (!window.API || typeof window.API.chatNotis !== 'function') return;
-        const empActual = parseInt(state.contexto.noEmp, 10) || 0;
-        if (empActual <= 0) return;
-
-        const accionTexto = esEdicion ? 'Reunión actualizada' : 'Nueva reunión agendada';
-        const detalleMsg = `[REUNIÓN · ${reunion.estatus}] ${accionTexto}: "${reunion.titulo}" (${reunion.fecha} ${reunion.horaInicio}) - ${reunion.modalidad}`;
-
-        try {
-            await window.API.chatNotis({
-                accion: 'ENVIAR',
-                canal: 'SISTEMA',
-                empActual,
-                empDestino: parseInt(reunion.responsableEmp, 10) || empActual,
-                texto: detalleMsg.slice(0, 500)
-            });
-        } catch (err) {
-            console.warn('SisReuCore: aviso al enviar notificación de reunión:', err);
+    function agregarParticipante_(empNum) {
+        const clave = String(empNum || '').trim();
+        if (!clave) return state.participantesSeleccionados;
+        if (state.participantesSeleccionados.some((p) => p.empNum === clave)) {
+            return state.participantesSeleccionados;
         }
+        const hallado = state.catalogoParticipantes.find((p) => p.empNum === clave);
+        state.participantesSeleccionados.push({
+            empNum: clave,
+            nombre: hallado ? hallado.nombre : clave
+        });
+        return state.participantesSeleccionados;
+    }
+
+    function quitarParticipante_(empNum) {
+        const clave = String(empNum || '').trim();
+        state.participantesSeleccionados = state.participantesSeleccionados.filter((p) => p.empNum !== clave);
+        return state.participantesSeleccionados;
+    }
+
+    function limpiarParticipantes_() {
+        state.participantesSeleccionados = [];
+    }
+
+    function validarSolicitudReunion_(datos) {
+        const asunto = String(datos.asunto || datos.titulo || '').trim();
+        const fecha = String(datos.fecha || '').trim();
+        const horaInicio = String(datos.horaInicio || '').trim();
+        const horaFin = String(datos.horaFin || '').trim();
+
+        if (!asunto) return { valido: false, mensaje: 'Ingresa el asunto de la reunión.' };
+        if (!fecha) return { valido: false, mensaje: 'Selecciona la fecha de la reunión.' };
+        if (!horaInicio) return { valido: false, mensaje: 'Indica la hora de inicio.' };
+        if (!horaFin) return { valido: false, mensaje: 'Indica la hora fin.' };
+        if (horaFin <= horaInicio) return { valido: false, mensaje: 'La hora fin debe ser mayor que la hora de inicio.' };
+
+        return { valido: true, mensaje: '' };
     }
 
     function validarDatosReunion_(datos) {
-        const titulo = String(datos.titulo || '').trim();
+        const titulo = String(datos.titulo || datos.asunto || '').trim();
         const fecha = String(datos.fecha || '').trim();
         const horaInicio = String(datos.horaInicio || '').trim();
         const modalidad = String(datos.modalidad || 'PRESENCIAL').trim().toUpperCase();
@@ -90,21 +115,91 @@
     async function inicializar_(opts = {}) {
         const permNorm = window.SisReuCasc
             ? window.SisReuCasc.normalizarPermisos_(opts.permisos)
-            : { ver: true, agregar: true, editar: true, eliminar: false, puedeGuardar: true };
+            : { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, puedeGuardar: true };
 
-        state.contexto = {
+        const contextoBase = {
             subId: String(opts.subId || '').trim(),
             titulo: String(opts.titulo || 'Reuniones').trim() || 'Reuniones',
             claveDep: String(opts.claveDep || '7').trim(),
+            claveDepUsuario: String(opts.claveDepUsuario || '').trim(),
             noEmp: String(opts.noEmp || '').trim(),
+            nombreEmp: String(opts.nombreEmp || '').trim(),
+            regId: String(opts.regId || '').trim(),
+            cenId: String(opts.cenId || '').trim(),
+            modoVista: String(opts.modoVista || 'AUTO').trim().toUpperCase(),
             permisos: permNorm
         };
+
+        contextoBase.esSolicitante = window.SisReuCasc
+            ? window.SisReuCasc.esVistaSolicitante_(contextoBase)
+            : false;
+
+        state.contexto = contextoBase;
         state.editandoId = null;
+        state.participantesSeleccionados = [];
         state.reuniones = cargarCacheLocal_();
+
+        if (state.contexto.esSolicitante && window.SisReuCasc) {
+            state.catalogoParticipantes = await window.SisReuCasc.obtenerParticipantesRegional_(
+                state.contexto.regId,
+                state.contexto.noEmp
+            ).catch(() => []);
+        } else {
+            state.catalogoParticipantes = [];
+        }
+
         return state;
     }
 
+    async function solicitarReunion_(payload) {
+        if (!state.contexto.permisos.agregar) {
+            return { ok: false, mensaje: 'No tienes permiso para solicitar reuniones.' };
+        }
+
+        const validacion = validarSolicitudReunion_(payload);
+        if (!validacion.valido) {
+            return { ok: false, mensaje: validacion.mensaje };
+        }
+
+        const participantesLista = Array.isArray(payload.participantes) && payload.participantes.length > 0
+            ? payload.participantes
+            : state.participantesSeleccionados.map((p) => ({ empNum: p.empNum, nombre: p.nombre }));
+
+        const registro = {
+            id: `SOL-${Date.now()}`,
+            solicitanteEmpNum: String(state.contexto.noEmp || '').trim(),
+            solicitanteNombre: String(state.contexto.nombreEmp || state.contexto.noEmp || '').trim(),
+            asunto: String(payload.asunto || payload.titulo).trim(),
+            titulo: String(payload.asunto || payload.titulo).trim(),
+            fecha: String(payload.fecha).trim(),
+            horaInicio: String(payload.horaInicio).trim(),
+            horaFin: String(payload.horaFin).trim(),
+            estatus: 'SOLICITADA',
+            regId: String(payload.regId ?? state.contexto.regId ?? '').trim(),
+            cenId: String(payload.cenId ?? state.contexto.cenId ?? '').trim(),
+            participantes: participantesLista,
+            participantesTexto: participantesLista
+                .map((p) => (typeof p === 'object' ? `${p.empNum} - ${p.nombre || p.empNum}` : String(p)))
+                .join(', '),
+            actualizadoEn: new Date().toISOString()
+        };
+
+        state.reuniones = [registro, ...state.reuniones];
+        state.participantesSeleccionados = [];
+        guardarCacheLocal_();
+
+        return {
+            ok: true,
+            mensaje: 'Solicitud de reunión enviada correctamente.',
+            registro
+        };
+    }
+
     async function guardarReunion_(payload) {
+        if (state.contexto.esSolicitante) {
+            return solicitarReunion_(payload);
+        }
+
         const esEdicion = Boolean(state.editandoId);
         if (esEdicion && !state.contexto.permisos.editar) {
             return { ok: false, mensaje: 'No tienes permiso para editar reuniones.' };
@@ -122,6 +217,7 @@
         const registro = {
             id: esEdicion ? state.editandoId : `REU-${Date.now()}`,
             titulo: String(payload.titulo).trim(),
+            asunto: String(payload.titulo).trim(),
             tipo: String(payload.tipo || 'ORDINARIA').trim().toUpperCase(),
             modalidad: String(payload.modalidad || 'PRESENCIAL').trim().toUpperCase(),
             estatus: String(payload.estatus || 'PROGRAMADA').trim().toUpperCase(),
@@ -145,7 +241,6 @@
 
         state.editandoId = null;
         guardarCacheLocal_();
-        await notificarReunionEnSistema_(registro, esEdicion);
 
         return {
             ok: true,
@@ -177,12 +272,18 @@
     function obtenerReunionesFiltradas_() {
         const txt = String(state.filtroTexto || '').trim().toLowerCase();
         const est = String(state.filtroEstatus || 'TODOS').trim().toUpperCase();
+        const empActual = String(state.contexto.noEmp || '').trim();
 
         return state.reuniones.filter((r) => {
+            if (state.contexto.esSolicitante && empActual) {
+                const dueno = String(r.solicitanteEmpNum ?? r.responsableEmp ?? empActual).trim();
+                if (dueno !== empActual) return false;
+            }
+
             const cumpleEst = est === 'TODOS' || String(r.estatus || '').toUpperCase() === est;
             if (!cumpleEst) return false;
             if (!txt) return true;
-            const bolsa = `${r.id} ${r.titulo} ${r.tipo} ${r.sedeOLugar} ${r.participantes} ${r.acuerdos}`.toLowerCase();
+            const bolsa = `${r.id} ${r.asunto || ''} ${r.titulo || ''} ${r.tipo || ''} ${r.sedeOLugar || ''} ${r.participantesTexto || r.participantes || ''}`.toLowerCase();
             return bolsa.includes(txt);
         });
     }
@@ -190,6 +291,10 @@
     window.SisReuCore = {
         state,
         inicializar_,
+        agregarParticipante_,
+        quitarParticipante_,
+        limpiarParticipantes_,
+        solicitarReunion_,
         guardarReunion_,
         prepararEdicion_,
         cancelarEdicion_,
