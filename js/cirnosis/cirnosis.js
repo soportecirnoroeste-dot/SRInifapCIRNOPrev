@@ -363,6 +363,24 @@ function ejecutarCargaSeccionSis(idOpt) {
     const tituloOpt = optEncontrada ? String(optEncontrada.title || '').toLowerCase() : '';
     const idMinus = subId.toLowerCase();
 
+    if (
+        idMinus.includes('reun') ||
+        tituloOpt.includes('reunión') ||
+        tituloOpt.includes('reunion') ||
+        tituloOpt.includes('reuniones')
+    ) {
+        if (typeof window.iniciarSubmoduloReunionesSis === 'function') {
+            window.iniciarSubmoduloReunionesSis({
+                subId,
+                titulo: optEncontrada ? optEncontrada.title : 'Reuniones',
+                permisos: optEncontrada ? optEncontrada.permisos : { ver: 1 },
+                claveDep: String(configDepto?.claveDep || '7'),
+                noEmp: obtenerEmpSesionSis_()
+            });
+            return;
+        }
+    }
+
     if (subId === 'permisos' || subId === '1' || tituloOpt.includes('permiso')) {
         if (typeof window.renderizarListadoPermisosSis === 'function') {
             window.renderizarListadoPermisosSis();
