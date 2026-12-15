@@ -3,6 +3,8 @@
 window._catRegsCache = null;
 window._catCentrosCache = null;
 window._catSitiosCache = null;
+window._catPuestos = window._catPuestos || [];
+window._catDepartamentos = window._catDepartamentos || [];
 window._empleadosCache = [];
 window._mapRegsCache = null;
 window._mapCentrosCache = null;
@@ -69,8 +71,25 @@ function puedeVerTodosCentrosPersonal_(perm) {
     return Boolean(p.poderTotal || p.esAdmin || niv >= 4);
 }
 
+function extraerListaPuestos_(fuente) {
+    if (!fuente || typeof fuente !== 'object') return [];
+    const candidatos = [
+        fuente.puestos,
+        fuente.catPuestos,
+        fuente.puesto,
+        fuente.data?.puestos,
+        fuente.data?.catPuestos
+    ];
+    for (const arr of candidatos) {
+        if (Array.isArray(arr) && arr.length > 0) return arr;
+    }
+    return Array.isArray(fuente.puestos) ? fuente.puestos : [];
+}
+
 function hidratarCatalogosDesdeStorage() {
-    if (window._catRegs && window._catRegs.length > 0) return true;
+    if (window._catRegs && window._catRegs.length > 0 && Array.isArray(window._catPuestos) && window._catPuestos.length > 0) {
+        return true;
+    }
     try {
         const claveCache = obtenerClaveCachePersonal_();
         const raw =
@@ -82,11 +101,15 @@ function hidratarCatalogosDesdeStorage() {
         const cache = JSON.parse(raw);
         if (!cache || typeof cache !== 'object') return false;
 
-        window._catRegs = cache.regionales || cache.regiones || [];
-        window._catCentros = cache.campos || cache.centros || [];
-        window._catSitios = cache.sitios || [];
-        window._catDepartamentos = cache.departamentos || cache.deptos || [];
-        window._catPuestos = cache.puestos || cache.catPuestos || cache.puesto || [];
+        window._catRegs = cache.regionales || cache.regiones || cache.data?.regionales || [];
+        window._catCentros = cache.campos || cache.centros || cache.data?.campos || [];
+        window._catSitios = cache.sitios || cache.data?.sitios || [];
+        window._catDepartamentos = cache.departamentos || cache.deptos || cache.data?.departamentos || [];
+
+        const puestosStorage = extraerListaPuestos_(cache);
+        if (puestosStorage.length > 0 || !Array.isArray(window._catPuestos) || window._catPuestos.length === 0) {
+            window._catPuestos = puestosStorage;
+        }
 
         return Array.isArray(window._catRegs) && window._catRegs.length > 0;
     } catch (e) {
@@ -309,8 +332,8 @@ async function cargarDatosGenerales(forzarRecarga = false) {
         window._catRegs = null;
         window._catCentros = null;
         window._catSitios = null;
-        window._catPuestos = null;
-        window._catDepartamentos = null;
+        window._catPuestos = [];
+        window._catDepartamentos = [];
         window._empleadosCache = [];
     }
 
@@ -331,7 +354,7 @@ async function cargarCatalogosSheets(forzar = false) {
         return;
     }
 
-    if (forzar || !window._catRegs || window._catRegs.length === 0) {
+    if (forzar || !window._catRegs || window._catRegs.length === 0 || !Array.isArray(window._catPuestos) || window._catPuestos.length === 0) {
         try {
             if (!window.API) {
                 throw new Error("El objeto global window.API no está disponible.");
@@ -341,11 +364,26 @@ async function cargarCatalogosSheets(forzar = false) {
                 window.API.obtenerCamposPorRegional({ estatus: 'ACTIVO' })
             ]);
             if (catRes || camRes) {
-                window._catRegs = catRes?.regionales || [];
-                window._catCentros = camRes?.data || catRes?.campos || [];
-                window._catSitios = catRes?.sitios || [];
-                window._catDepartamentos = catRes?.departamentos || [];
-                window._catPuestos = catRes?.puestos || [];
+                if (!window._catRegs || window._catRegs.length === 0 || forzar) {
+                    window._catRegs = catRes?.regionales || catRes?.data?.regionales || [];
+                }
+                if (!window._catCentros || window._catCentros.length === 0 || forzar) {
+                    window._catCentros = camRes?.data || catRes?.campos || catRes?.data?.campos || [];
+                }
+                if (!window._catSitios || window._catSitios.length === 0 || forzar) {
+                    window._catSitios = catRes?.sitios || catRes?.data?.sitios || [];
+                }
+                if (!window._catDepartamentos || window._catDepartamentos.length === 0 || forzar) {
+                    window._catDepartamentos = catRes?.departamentos || catRes?.data?.departamentos || [];
+                }
+
+                const puestosApi = extraerListaPuestos_(catRes);
+                if (puestosApi.length > 0 || forzar) {
+                    window._catPuestos = puestosApi;
+                } else if (!Array.isArray(window._catPuestos) || window._catPuestos.length === 0) {
+                    hidratarCatalogosDesdeStorage();
+                }
+
                 window._mapRegsCache = null;
                 window._mapCentrosCache = null;
                 window._mapPuestosCache = null;
@@ -390,34 +428,54 @@ async function cargarDatosPersonalSheets(forzar = false) {
 
 function pintarSelectsCatalogos() {
     const selPuesto = document.getElementById('select-SRIPtoId');
-    if (selPuesto && window._catPuestos) {
+    if (selPuesto) {
+        const valorPrevio = selPuesto.value;
+        const puestosArr = Array.isArray(window._catPuestos) && window._catPuestos.length > 0
+            ? window._catPuestos
+            : extraerListaPuestos_(window.datosSistema);
+
         selPuesto.innerHTML = '<option value="" disabled selected>Seleccione un puesto...</option>' +
-            window._catPuestos.map(p => {
-                let numPto = String(p.SRIPrtoId || p.SRIPtoId || p.SRIPuestoId || '').trim();
-                let nomPto = String(p.SRIPtoDesc || p.SRIPuestoDesc || '').trim();
-                if (!nomPto || nomPto === numPto) nomPto = '';
-                return `<option value="${numPto}">${nomPto ? `${numPto} - ${nomPto}` : numPto}</option>`;
-            }).join('');
+            puestosArr
+                .filter(p => !p.SRIPtoSts || String(p.SRIPtoSts).trim().toUpperCase() === 'ACTIVO')
+                .map(p => {
+                    const numPto = String(p.SRIPtoId || p.SRIPrtoId || p.SRIPuestoId || p.clave || '').trim();
+                    const nomPto = String(p.SRIPtoDesc || p.SRIPuestoDesc || p.NomPto || p.nombre || p.descripcion || '').trim();
+                    if (!numPto) return '';
+                    return `<option value="${numPto}">${nomPto ? `${numPto} - ${nomPto}` : numPto}</option>`;
+                })
+                .join('');
+
+        if (valorPrevio) {
+            selPuesto.value = valorPrevio;
+        }
     }
 
     const selDepto = document.getElementById('select-SRIModNomC');
-    if (selDepto && window._catDepartamentos) {
+    if (selDepto && Array.isArray(window._catDepartamentos)) {
+        const valorPrevioDep = selDepto.value;
         selDepto.innerHTML = '<option value="" disabled selected>Seleccione un departamento...</option>' +
             window._catDepartamentos.map(d => {
                 const claveCorta = String(d.SRIModNomC || d.claveDep || d.id || '').trim();
                 const nombreLargo = String(d.SRIModNom || d.SRIDepDesc || d.nombre || claveCorta).trim();
                 return `<option value="${claveCorta}">${nombreLargo}</option>`;
             }).join('');
+        if (valorPrevioDep) {
+            selDepto.value = valorPrevioDep;
+        }
     }
 
     const selRegiones = document.getElementById('select-SRIRegId');
-    if (selRegiones && window._catRegs) {
+    if (selRegiones && Array.isArray(window._catRegs)) {
+        const valorPrevioReg = selRegiones.value;
         selRegiones.innerHTML = '<option value="" disabled selected>Seleccione una región...</option>' +
             window._catRegs.map(r => {
                 const claveReg = String(r.SRIRegId || '').trim();
                 const nomReg = String(r.SRIRegNom || '').trim();
                 return `<option value="${claveReg}">${claveReg} - ${nomReg}</option>`;
             }).join('');
+        if (valorPrevioReg) {
+            selRegiones.value = valorPrevioReg;
+        }
     }
 }
 
@@ -547,10 +605,10 @@ function renderizarTablaPersonal(registros) {
         window._mapDeptosCache = {};
         window._catDepartamentos.forEach(d => { window._mapDeptosCache[String(d.SRIModNomC).trim()] = d.SRIModNom || ''; });
     }
-    if (!window._mapPuestosCache && window._catPuestos) {
+    if (!window._mapPuestosCache && Array.isArray(window._catPuestos) && window._catPuestos.length > 0) {
         window._mapPuestosCache = {};
         window._catPuestos.forEach(p => {
-            const k = String(p.SRIPrtoId || p.SRIPtoId || p.SRIPuestoId || p.clave || '').trim();
+            const k = String(p.SRIPtoId || p.SRIPrtoId || p.SRIPuestoId || p.clave || '').trim();
             const v = String(p.SRIPtoDesc || p.SRIPuestoDesc || p.NomPto || p.nombre || p.descripcion || '').trim();
             if (k) window._mapPuestosCache[k] = v;
         });
