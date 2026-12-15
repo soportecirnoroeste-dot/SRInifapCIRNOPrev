@@ -12,8 +12,8 @@ window._mapPuestosCache = null;
 window._mapDeptosCache = null;
 
 function matchClave(a, b) {
-    const strA = String(a || '').trim();
-    const strB = String(b || '').trim();
+    const strA = String(a ?? '').trim();
+    const strB = String(b ?? '').trim();
     if (strA === strB) return true;
     if (!isNaN(strA) && !isNaN(strB) && strA !== '' && strB !== '') {
         return Number(strA) === Number(strB);
@@ -86,6 +86,37 @@ function extraerListaPuestos_(fuente) {
     return Array.isArray(fuente.puestos) ? fuente.puestos : [];
 }
 
+function normalizarCentrosConRegion_(catCamposGral, camResData, centrosPrevios = []) {
+    const baseGral = Array.isArray(catCamposGral) && catCamposGral.length > 0
+        ? catCamposGral
+        : (Array.isArray(centrosPrevios) ? centrosPrevios : []);
+
+    const mapaRegPorCentro = new Map();
+    for (const item of baseGral) {
+        const cenId = String(item.SRICenId ?? item.CenId ?? '').trim();
+        const regId = String(item.SRIRegId ?? item.regId ?? '').trim();
+        if (cenId && regId) {
+            mapaRegPorCentro.set(cenId, regId);
+        }
+    }
+
+    if (Array.isArray(camResData) && camResData.length > 0) {
+        const enriquecidos = camResData.map(c => {
+            const cenId = String(c.SRICenId ?? c.CenId ?? '').trim();
+            const regId = String(c.SRIRegId ?? c.regId ?? mapaRegPorCentro.get(cenId) ?? '').trim();
+            return {
+                ...c,
+                SRICenId: cenId || c.SRICenId,
+                SRIRegId: regId || c.SRIRegId
+            };
+        });
+        const algunoTieneReg = enriquecidos.some(c => String(c.SRIRegId ?? '').trim() !== '');
+        if (algunoTieneReg) return enriquecidos;
+    }
+
+    return baseGral;
+}
+
 function obtenerLlavesCacheStorage_() {
     const claveCache = obtenerClaveCachePersonal_();
     return [
@@ -119,6 +150,7 @@ function guardarCatalogosEnCacheStorage_(datosCat) {
 function hidratarCatalogosDesdeStorage() {
     if (
         Array.isArray(window._catRegs) && window._catRegs.length > 0 &&
+        Array.isArray(window._catCentros) && window._catCentros.length > 0 &&
         Array.isArray(window._catPuestos) && window._catPuestos.length > 0
     ) {
         return true;
@@ -151,6 +183,7 @@ function hidratarCatalogosDesdeStorage() {
 
         return (
             Array.isArray(window._catRegs) && window._catRegs.length > 0 &&
+            Array.isArray(window._catCentros) && window._catCentros.length > 0 &&
             Array.isArray(window._catPuestos) && window._catPuestos.length > 0
         );
     } catch (e) {
@@ -377,7 +410,6 @@ async function cargarDatosGenerales(forzarRecarga = false) {
         tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-stone-400 italic">Sincronizando datos...</td></tr>`;
     }
 
-    // Cargar primero catálogos para que los mapas de nombres estén listos antes de renderizar la tabla
     await cargarCatalogosSheets(forzarRecarga);
     await cargarDatosPersonalSheets(forzarRecarga);
 }
@@ -390,8 +422,9 @@ async function cargarCatalogosSheets(forzar = false) {
 
     const faltanPuestos = !Array.isArray(window._catPuestos) || window._catPuestos.length === 0;
     const faltanRegs = !Array.isArray(window._catRegs) || window._catRegs.length === 0;
+    const faltanCentros = !Array.isArray(window._catCentros) || window._catCentros.length === 0;
 
-    if (forzar || faltanRegs || faltanPuestos) {
+    if (forzar || faltanRegs || faltanCentros || faltanPuestos) {
         try {
             if (!window.API) {
                 throw new Error("El objeto global window.API no está disponible.");
@@ -403,14 +436,14 @@ async function cargarCatalogosSheets(forzar = false) {
 
             if (catRes || camRes) {
                 const regsNuevos = catRes?.regionales || catRes?.data?.regionales || [];
-                const centrosNuevos = camRes?.data || catRes?.campos || catRes?.data?.campos || [];
+                const centrosGral = catRes?.campos || catRes?.data?.campos || [];
+                const centrosCombinados = normalizarCentrosConRegion_(centrosGral, camRes?.data, window._catCentros);
                 const sitiosNuevos = catRes?.sitios || catRes?.data?.sitios || [];
                 const deptosNuevos = catRes?.departamentos || catRes?.data?.departamentos || [];
                 const puestosNuevos = extraerListaPuestos_(catRes);
 
-                // Solo reemplazar cada arreglo si la respuesta trajo datos válidos, evitando vaciar lo ya cargado
                 if (Array.isArray(regsNuevos) && regsNuevos.length > 0) window._catRegs = regsNuevos;
-                if (Array.isArray(centrosNuevos) && centrosNuevos.length > 0) window._catCentros = centrosNuevos;
+                if (Array.isArray(centrosCombinados) && centrosCombinados.length > 0) window._catCentros = centrosCombinados;
                 if (Array.isArray(sitiosNuevos) && sitiosNuevos.length > 0) window._catSitios = sitiosNuevos;
                 if (Array.isArray(deptosNuevos) && deptosNuevos.length > 0) window._catDepartamentos = deptosNuevos;
                 if (Array.isArray(puestosNuevos) && puestosNuevos.length > 0) window._catPuestos = puestosNuevos;
@@ -533,50 +566,73 @@ window.filtrarCentrosPorRegion = function (centroActual = '', sitActual = '') {
     const selSit = document.getElementById('select-SRISitId');
     if (!selReg || !selCentro || !selSit) return;
 
-    const regionSeleccionada = selReg.value;
+    const regionSeleccionada = String(selReg.value || '').trim();
+    const centroPrevio = String(centroActual || selCentro.value || '').trim();
+    const sitioPrevio = String(sitActual || selSit.value || '').trim();
+
     selCentro.innerHTML = `<option value="" disabled selected>Seleccione un centro...</option>`;
     selSit.innerHTML = `<option value="" disabled selected>Seleccione un sitio...</option>`;
 
     const centrosArray = Array.isArray(window._catCentros) ? window._catCentros : [];
-    const centrosFiltrados = regionSeleccionada ? centrosArray.filter(c => matchClave(c.SRIRegId, regionSeleccionada)) : [];
+    const conRegion = regionSeleccionada
+        ? centrosArray.filter(c => matchClave(c.SRIRegId ?? c.regId, regionSeleccionada))
+        : centrosArray;
+    const centrosFiltrados = conRegion.length > 0 ? conRegion : centrosArray;
 
     if (centrosFiltrados.length > 0) {
         selCentro.innerHTML += centrosFiltrados.map(c => {
-            const claveC = String(c.SRICenId || '').trim();
-            const nombreC = String(c.SRICenNom || '').trim();
-            return `<option value="${claveC}" ${matchClave(claveC, centroActual) ? 'selected' : ''}>${claveC} - ${nombreC}</option>`;
+            const claveC = String(c.SRICenId ?? c.CenId ?? '').trim();
+            const nombreC = String(c.SRICenNom ?? c.CenNom ?? '').trim();
+            return `<option value="${claveC}">${claveC} - ${nombreC}</option>`;
         }).join('');
     }
-    if (centroActual) selCentro.value = String(centroActual).trim();
-    if (selCentro.value) filtrarSitiosPorCentro(selCentro.value, sitActual);
+
+    if (centroPrevio) {
+        const optMatch = Array.from(selCentro.options).find(o => matchClave(o.value, centroPrevio));
+        if (optMatch) selCentro.value = optMatch.value;
+    }
+
+    if (selCentro.value) {
+        filtrarSitiosPorCentro(selCentro.value, sitioPrevio);
+    } else if (sitioPrevio) {
+        filtrarSitiosPorCentro('', sitioPrevio);
+    }
 };
 
 function filtrarSitiosPorCentro(claveCentro = '', sitActual = '') {
     const selSit = document.getElementById('select-SRISitId');
     if (!selSit) return;
 
-    selSit.innerHTML = `<option value="" disabled selected>Seleccione un sitio...</option>`;
     const centroId = String(claveCentro || document.getElementById('select-SRICenId')?.value || '').trim();
+    const sitioPrevio = String(sitActual || selSit.value || '').trim();
+
+    selSit.innerHTML = `<option value="" disabled selected>Seleccione un sitio...</option>`;
 
     if (!centroId) {
         selSit.innerHTML = `<option value="N/A">N/A - No aplica</option>`;
+        selSit.value = 'N/A';
         return;
     }
 
     const sitiosArray = Array.isArray(window._catSitios) ? window._catSitios : [];
-    const sitiosFiltrados = sitiosArray.filter(s => matchClave(s.SRICenId, centroId));
+    const sitiosFiltrados = sitiosArray.filter(s => matchClave(s.SRICenId ?? s.CenId, centroId));
 
     let opcionesHTML = `<option value="N/A">N/A</option>`;
     if (sitiosFiltrados.length > 0) {
         opcionesHTML += sitiosFiltrados.map(s => {
-            const claveS = String(s.SRISitId || '').trim();
-            const nombreS = String(s.SRISitNom || '').trim();
-            if (claveS === '0') return '';
+            const claveS = String(s.SRISitId ?? s.SitId ?? '').trim();
+            const nombreS = String(s.SRISitNom ?? s.SitNom ?? '').trim();
+            if (!claveS || claveS === '0') return '';
             return `<option value="${claveS}">${claveS} - ${nombreS}</option>`;
         }).join('');
     }
     selSit.innerHTML = opcionesHTML;
-    selSit.value = sitActual && String(sitActual) !== '0' ? String(sitActual).trim() : "N/A";
+    if (sitioPrevio && sitioPrevio !== '0') {
+        const optSit = Array.from(selSit.options).find(o => matchClave(o.value, sitioPrevio));
+        selSit.value = optSit ? optSit.value : 'N/A';
+    } else {
+        selSit.value = 'N/A';
+    }
 }
 
 function filtrarPorAlcanceOperador_(empleados) {
