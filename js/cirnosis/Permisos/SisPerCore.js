@@ -159,7 +159,7 @@ async function cargarDatosPermisosConCatalogos() {
     }
 
     const { emp } = obtenerSesionOperadorSis_();
-    const payloadSesion = emp ? { empAutor: emp, noEmpleadoSesion: emp, usuario: emp } : {};
+    const payloadSesion = emp ? { empAutor: emp, noEmpleadoSesion: emp } : {};
 
     try {
         const faltanCatalogos =
@@ -269,7 +269,8 @@ function actualizarEstadoCheckboxAdminGeneral() {
 }
 
 async function guardarMatrizPermisosSis(noEmp) {
-    const btnGuardar = document.querySelector(`button[onclick*="guardarMatrizPermisosSis('${noEmp}')"]`);
+    const empDestino = String(noEmp || '').trim();
+    const btnGuardar = document.querySelector(`button[onclick*="guardarMatrizPermisosSis('${empDestino}')"]`);
     let contenidoOriginalBtn = "";
 
     if (btnGuardar) {
@@ -326,9 +327,11 @@ async function guardarMatrizPermisosSis(noEmp) {
 
     const { emp } = obtenerSesionOperadorSis_();
     const payload = {
-        numEmp: String(noEmp).trim(),
+        numEmp: empDestino,
+        SRIEmpNum: empDestino,
+        noEmp: empDestino,
         permisos: permisosEstructura,
-        ...(emp ? { empAutor: emp, noEmpleadoSesion: emp, usuario: emp } : {})
+        ...(emp ? { empAutor: emp, noEmpleadoSesion: emp } : {})
     };
 
     try {
