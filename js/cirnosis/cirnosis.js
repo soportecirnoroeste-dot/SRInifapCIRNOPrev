@@ -369,14 +369,19 @@ function ejecutarCargaSeccionSis(idOpt) {
         tituloOpt.includes('reunion') ||
         tituloOpt.includes('reuniones')
     ) {
+        const paramsReu = {
+            subId,
+            titulo: optEncontrada ? optEncontrada.title : 'Reuniones',
+            permisos: optEncontrada ? optEncontrada.permisos : { ver: 1 },
+            claveDep: String(configDepto?.claveDep || '7'),
+            noEmp: obtenerEmpSesionSis_()
+        };
         if (typeof window.iniciarSubmoduloReunionesSis === 'function') {
-            window.iniciarSubmoduloReunionesSis({
-                subId,
-                titulo: optEncontrada ? optEncontrada.title : 'Reuniones',
-                permisos: optEncontrada ? optEncontrada.permisos : { ver: 1 },
-                claveDep: String(configDepto?.claveDep || '7'),
-                noEmp: obtenerEmpSesionSis_()
-            });
+            window.iniciarSubmoduloReunionesSis(paramsReu);
+            return;
+        }
+        if (window.SisReuForm && typeof window.SisReuForm.iniciar === 'function') {
+            window.SisReuForm.iniciar(paramsReu);
             return;
         }
     }
