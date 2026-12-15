@@ -1,0 +1,373 @@
+(function (window) {
+    'use strict';
+
+    function obtenerContenedor_() {
+        return document.getElementById('app-container') || document.querySelector('main') || document.body;
+    }
+
+    function escaparHtml_(val) {
+        return String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function construirOpcionesSelect_(items, getVal, getLabel, seleccionado, placeholder = 'Selecciona una opción') {
+        const opts = [`<option value="">${escaparHtml_(placeholder)}</option>`];
+        for (const item of (items || [])) {
+            const val = String(getVal(item) ?? '').trim();
+            const lbl = String(getLabel(item) ?? val).trim();
+            if (!val) continue;
+            const sel = val === String(seleccionado ?? '').trim() ? ' selected' : '';
+            opts.push(`<option value="${escaparHtml_(val)}"${sel}>${escaparHtml_(lbl)}</option>`);
+        }
+        return opts.join('');
+    }
+
+    function poblarSelectCentros_(regId, cenSeleccionado = '') {
+        const selectCentro = document.getElementById('sisreu-centro');
+        if (!selectCentro || !window.SisReuCasc) return;
+
+        const centros = window.SisReuCasc.filtrarCentrosPorRegional_(regId);
+        selectCentro.innerHTML = construirOpcionesSelect_(
+            centros,
+            (c) => c.SRICenId ?? c.CenId ?? c.id,
+            (c) => c.SRICenNom ?? c.CenNom ?? c.nombre,
+            cenSeleccionado,
+            'Todos / Sin centro específico'
+        );
+    }
+
+    function actualizarEtiquetaLugar_(modalidad) {
+        const lblLugar = document.getElementById('sisreu-lbl-lugar');
+        const inputLugar = document.getElementById('sisreu-lugar');
+        if (!lblLugar || !inputLugar || !window.SisReuCasc) return;
+
+        const reglas = window.SisReuCasc.resolverCamposRequeridos_(modalidad);
+        lblLugar.textContent = reglas.etiquetaLugar;
+        inputLugar.placeholder = modalidad === 'VIRTUAL'
+            ? 'https://meet... o Teams / Zoom'
+            : 'Ej. Sala de juntas / Centro experimental';
+    }
+
+    function renderizarTablaReuniones_() {
+        const cuerpo = document.getElementById('sisreu-tabla-body');
+        const contador = document.getElementById('sisreu-contador');
+        if (!cuerpo || !window.SisReuCore) return;
+
+        const filas = window.SisReuCore.obtenerReunionesFiltradas_();
+        const perms = window.SisReuCore.state.contexto.permisos;
+
+        if (contador) {
+            contador.textContent = `${filas.length} reunión(es)`;
+        }
+
+        if (filas.length === 0) {
+            cuerpo.innerHTML = `
+                <tr>
+                    <td colspan="6" class="px-4 py-8 text-center text-xs text-stone-400">
+                        No hay reuniones registradas con los filtros actuales.
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        cuerpo.innerHTML = filas.map((r) => `
+            <tr class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700">
+                <td class="px-3 py-2.5 font-mono text-[11px] text-stone-500">${escaparHtml_(r.id)}</td>
+                <td class="px-3 py-2.5">
+                    <div class="font-bold text-stone-800">${escaparHtml_(r.titulo)}</div>
+                    <div class="text-[11px] text-stone-500">${escaparHtml_(r.tipo)} · ${escaparHtml_(r.modalidad)}</div>
+                </td>
+                <td class="px-3 py-2.5 whitespace-nowrap">
+                    <div>${escaparHtml_(r.fecha)}</div>
+                    <div class="text-[11px] text-stone-500">${escaparHtml_(r.horaInicio)}${r.horaFin ? ` - ${escaparHtml_(r.horaFin)}` : ''}</div>
+                </td>
+                <td class="px-3 py-2.5">${escaparHtml_(r.sedeOLugar || '—')}</td>
+                <td class="px-3 py-2.5">
+                    <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#249444] border border-emerald-200/70">
+                        ${escaparHtml_(r.estatus)}
+                    </span>
+                </td>
+                <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                    ${perms.editar ? `<button type="button" data-accion="editar" data-id="${escaparHtml_(r.id)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 mr-1.5 cursor-pointer">Editar</button>` : ''}
+                    ${perms.eliminar ? `<button type="button" data-accion="eliminar" data-id="${escaparHtml_(r.id)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 cursor-pointer">Eliminar</button>` : ''}
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    function mostrarMensaje_(texto, esError = false) {
+        const box = document.getElementById('sisreu-alerta');
+        if (!box) return;
+        box.textContent = texto;
+        box.className = esError
+            ? 'mb-4 px-4 py-2.5 rounded-xl text-xs font-semibold bg-red-50 text-red-700 border border-red-200'
+            : 'mb-4 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-50 text-[#16a34a] border border-emerald-200';
+    }
+
+    function cargarRegistroEnFormulario_(reg) {
+        document.getElementById('sisreu-titulo').value = reg ? reg.titulo : '';
+        document.getElementById('sisreu-tipo').value = reg ? reg.tipo : 'ORDINARIA';
+        document.getElementById('sisreu-modalidad').value = reg ? reg.modalidad : 'PRESENCIAL';
+        document.getElementById('sisreu-estatus').value = reg ? reg.estatus : 'PROGRAMADA';
+        document.getElementById('sisreu-fecha').value = reg ? reg.fecha : '';
+        document.getElementById('sisreu-hora-ini').value = reg ? reg.horaInicio : '';
+        document.getElementById('sisreu-hora-fin').value = reg ? reg.horaFin : '';
+        document.getElementById('sisreu-regional').value = reg ? reg.regId : '';
+        poblarSelectCentros_(reg ? reg.regId : '', reg ? reg.cenId : '');
+        actualizarEtiquetaLugar_(reg ? reg.modalidad : 'PRESENCIAL');
+        document.getElementById('sisreu-lugar').value = reg ? reg.sedeOLugar : '';
+        document.getElementById('sisreu-participantes').value = reg ? reg.participantes : '';
+        document.getElementById('sisreu-acuerdos').value = reg ? reg.acuerdos : '';
+
+        const btnCancelar = document.getElementById('sisreu-btn-cancelar');
+        if (btnCancelar) {
+            btnCancelar.classList.toggle('hidden', !reg);
+        }
+    }
+
+    function enlazarEventos_() {
+        const selectReg = document.getElementById('sisreu-regional');
+        const selectMod = document.getElementById('sisreu-modalidad');
+        const form = document.getElementById('sisreu-form');
+        const btnCancelar = document.getElementById('sisreu-btn-cancelar');
+        const inputBuscar = document.getElementById('sisreu-buscar');
+        const selectFiltroEst = document.getElementById('sisreu-filtro-estatus');
+        const cuerpoTabla = document.getElementById('sisreu-tabla-body');
+
+        if (selectReg) {
+            selectReg.addEventListener('change', () => {
+                poblarSelectCentros_(selectReg.value, '');
+            });
+        }
+
+        if (selectMod) {
+            selectMod.addEventListener('change', () => {
+                actualizarEtiquetaLugar_(selectMod.value);
+            });
+        }
+
+        if (btnCancelar) {
+            btnCancelar.addEventListener('click', () => {
+                window.SisReuCore.cancelarEdicion_();
+                cargarRegistroEnFormulario_(null);
+                mostrarMensaje_('Edición cancelada.');
+            });
+        }
+
+        if (form) {
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const payload = {
+                    titulo: document.getElementById('sisreu-titulo')?.value,
+                    tipo: document.getElementById('sisreu-tipo')?.value,
+                    modalidad: document.getElementById('sisreu-modalidad')?.value,
+                    estatus: document.getElementById('sisreu-estatus')?.value,
+                    fecha: document.getElementById('sisreu-fecha')?.value,
+                    horaInicio: document.getElementById('sisreu-hora-ini')?.value,
+                    horaFin: document.getElementById('sisreu-hora-fin')?.value,
+                    regId: document.getElementById('sisreu-regional')?.value,
+                    cenId: document.getElementById('sisreu-centro')?.value,
+                    sedeOLugar: document.getElementById('sisreu-lugar')?.value,
+                    participantes: document.getElementById('sisreu-participantes')?.value,
+                    acuerdos: document.getElementById('sisreu-acuerdos')?.value
+                };
+
+                const resp = await window.SisReuCore.guardarReunion_(payload);
+                if (!resp.ok) {
+                    mostrarMensaje_(resp.mensaje, true);
+                    return;
+                }
+
+                cargarRegistroEnFormulario_(null);
+                renderizarTablaReuniones_();
+                mostrarMensaje_(resp.mensaje, false);
+            });
+        }
+
+        if (inputBuscar) {
+            inputBuscar.addEventListener('input', () => {
+                window.SisReuCore.state.filtroTexto = inputBuscar.value;
+                renderizarTablaReuniones_();
+            });
+        }
+
+        if (selectFiltroEst) {
+            selectFiltroEst.addEventListener('change', () => {
+                window.SisReuCore.state.filtroEstatus = selectFiltroEst.value;
+                renderizarTablaReuniones_();
+            });
+        }
+
+        if (cuerpoTabla) {
+            cuerpoTabla.addEventListener('click', (e) => {
+                const btn = e.target.closest('button[data-accion]');
+                if (!btn) return;
+                const accion = btn.getAttribute('data-accion');
+                const id = btn.getAttribute('data-id');
+                if (!id) return;
+
+                if (accion === 'editar') {
+                    const reg = window.SisReuCore.prepararEdicion_(id);
+                    if (reg) {
+                        cargarRegistroEnFormulario_(reg);
+                        mostrarMensaje_(`Editando reunión ${reg.id}.`, false);
+                    }
+                } else if (accion === 'eliminar') {
+                    const resp = window.SisReuCore.eliminarReunion_(id);
+                    renderizarTablaReuniones_();
+                    mostrarMensaje_(resp.mensaje, !resp.ok);
+                }
+            });
+        }
+    }
+
+    async function iniciarSubmoduloReunionesSis(opts = {}) {
+        const contenedor = obtenerContenedor_();
+        if (!contenedor || !window.SisReuCore || !window.SisReuCasc) return;
+
+        const state = await window.SisReuCore.inicializar_(opts);
+        const catalogo = window.SisReuCasc.obtenerCatalogoBase_();
+        const perms = state.contexto.permisos;
+
+        contenedor.innerHTML = `
+            <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-stone-200/70 space-y-6">
+                <div class="border-b border-stone-100 pb-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 class="font-extrabold text-[#16a34a] text-xl uppercase tracking-wide">${escaparHtml_(state.contexto.titulo)}</h3>
+                        <p class="text-xs text-stone-500 mt-0.5">Programación, seguimiento y registro de acuerdos de reuniones.</p>
+                    </div>
+                    <span id="sisreu-contador" class="text-xs font-bold text-stone-600 bg-stone-100 px-3 py-1 rounded-full">0 reunión(es)</span>
+                </div>
+
+                <div id="sisreu-alerta" class="hidden"></div>
+
+                ${perms.puedeGuardar ? `
+                <form id="sisreu-form" class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-stone-50/70 p-4 rounded-2xl border border-stone-200/70">
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Asunto / Tema de la reunión *</label>
+                        <input id="sisreu-titulo" type="text" required placeholder="Ej. Revisión de infraestructura y redes"
+                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Tipo</label>
+                        <select id="sisreu-tipo" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                            ${construirOpcionesSelect_(window.SisReuCasc.TIPOS_REUNION, (t) => t.id, (t) => t.label, 'ORDINARIA', '')}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Fecha *</label>
+                        <input id="sisreu-fecha" type="date" required
+                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Hora inicio *</label>
+                        <input id="sisreu-hora-ini" type="time" required
+                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Hora fin</label>
+                        <input id="sisreu-hora-fin" type="time"
+                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Regional</label>
+                        <select id="sisreu-regional" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                            ${construirOpcionesSelect_(catalogo.regionales, (r) => r.SRIRegId ?? r.regId ?? r.id, (r) => r.SRIRegNom ?? r.regNom ?? r.nombre, '', 'Todas las regionales')}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Campo / Centro</label>
+                        <select id="sisreu-centro" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                            <option value="">Todos / Sin centro específico</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Estatus</label>
+                        <select id="sisreu-estatus" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                            ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, 'PROGRAMADA', '')}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Modalidad</label>
+                        <select id="sisreu-modalidad" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                            ${construirOpcionesSelect_(window.SisReuCasc.MODALIDADES_REUNION, (m) => m.id, (m) => m.label, 'PRESENCIAL', '')}
+                        </select>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label id="sisreu-lbl-lugar" class="block text-xs font-bold text-stone-700 mb-1">Sala / Lugar presencial</label>
+                        <input id="sisreu-lugar" type="text" placeholder="Ej. Sala de juntas / Centro experimental"
+                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                    </div>
+
+                    <div class="md:col-span-3">
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Participantes / Asistentes</label>
+                        <input id="sisreu-participantes" type="text" placeholder="Nombres o números de empleado separados por coma"
+                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                    </div>
+
+                    <div class="md:col-span-3">
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Orden del día / Acuerdos</label>
+                        <textarea id="sisreu-acuerdos" rows="2" placeholder="Puntos a tratar o acuerdos registrados..."
+                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800"></textarea>
+                    </div>
+
+                    <div class="md:col-span-3 flex items-center justify-end gap-2 pt-1">
+                        <button type="button" id="sisreu-btn-cancelar" class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-stone-200 text-stone-700 hover:bg-stone-300 cursor-pointer">
+                            Cancelar edición
+                        </button>
+                        <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
+                            Guardar reunión
+                        </button>
+                    </div>
+                </form>
+                ` : ''}
+
+                <div class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <input id="sisreu-buscar" type="search" placeholder="Buscar reunión por folio, asunto o participante..."
+                            class="w-full md:w-80 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                        <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                            <option value="TODOS">Todos los estatus</option>
+                            ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, 'TODOS', '')}
+                        </select>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-2xl border border-stone-200/80">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600">
+                                <tr>
+                                    <th class="px-3 py-2.5">Folio</th>
+                                    <th class="px-3 py-2.5">Reunión</th>
+                                    <th class="px-3 py-2.5">Fecha / Hora</th>
+                                    <th class="px-3 py-2.5">Lugar / Enlace</th>
+                                    <th class="px-3 py-2.5">Estatus</th>
+                                    <th class="px-3 py-2.5 text-right">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sisreu-tabla-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        `;
+
+        poblarSelectCentros_('', '');
+        actualizarEtiquetaLugar_('PRESENCIAL');
+        enlazarEventos_();
+        renderizarTablaReuniones_();
+    }
+
+    window.SisReuForm = {
+        iniciar: iniciarSubmoduloReunionesSis,
+        renderizarTabla: renderizarTablaReuniones_
+    };
+    window.iniciarSubmoduloReunionesSis = iniciarSubmoduloReunionesSis;
+})(window);
