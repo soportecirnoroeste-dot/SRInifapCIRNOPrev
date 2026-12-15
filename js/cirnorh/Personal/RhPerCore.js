@@ -3,8 +3,8 @@
 window._catRegsCache = null;
 window._catCentrosCache = null;
 window._catSitiosCache = null;
-window._catPuestos = window._catPuestos || [];
-window._catDepartamentos = window._catDepartamentos || [];
+window._catPuestos = Array.isArray(window._catPuestos) ? window._catPuestos : [];
+window._catDepartamentos = Array.isArray(window._catDepartamentos) ? window._catDepartamentos : [];
 window._empleadosCache = [];
 window._mapRegsCache = null;
 window._mapCentrosCache = null;
@@ -86,20 +86,53 @@ function extraerListaPuestos_(fuente) {
     return Array.isArray(fuente.puestos) ? fuente.puestos : [];
 }
 
+function obtenerLlavesCacheStorage_() {
+    const claveCache = obtenerClaveCachePersonal_();
+    return [
+        `sistema_cache_datos_${claveCache}`,
+        'sistema_cache_datos'
+    ];
+}
+
+function guardarPuestosEnCacheStorage_(puestos) {
+    if (!Array.isArray(puestos) || puestos.length === 0) return;
+    const llaves = obtenerLlavesCacheStorage_();
+    for (const llave of llaves) {
+        for (const st of [sessionStorage, localStorage]) {
+            if (!st) continue;
+            try {
+                const raw = st.getItem(llave);
+                if (!raw) continue;
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    parsed.puestos = puestos;
+                    st.setItem(llave, JSON.stringify(parsed));
+                }
+            } catch (e) {}
+        }
+    }
+}
+
 function hidratarCatalogosDesdeStorage() {
-    if (window._catRegs && window._catRegs.length > 0 && Array.isArray(window._catPuestos) && window._catPuestos.length > 0) {
+    if (
+        Array.isArray(window._catRegs) && window._catRegs.length > 0 &&
+        Array.isArray(window._catPuestos) && window._catPuestos.length > 0
+    ) {
         return true;
     }
+
     try {
-        const claveCache = obtenerClaveCachePersonal_();
-        const raw =
-            sessionStorage.getItem(`sistema_cache_datos_${claveCache}`) ||
-            localStorage.getItem(`sistema_cache_datos_${claveCache}`) ||
-            sessionStorage.getItem('sistema_cache_datos') ||
-            localStorage.getItem('sistema_cache_datos');
-        if (!raw) return false;
-        const cache = JSON.parse(raw);
-        if (!cache || typeof cache !== 'object') return false;
+        let cache = null;
+        for (const llave of obtenerLlavesCacheStorage_()) {
+            const raw = sessionStorage.getItem(llave) || localStorage.getItem(llave);
+            if (!raw) continue;
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+                cache = parsed;
+                break;
+            }
+        }
+        if (!cache) return false;
 
         window._catRegs = cache.regionales || cache.regiones || cache.data?.regionales || [];
         window._catCentros = cache.campos || cache.centros || cache.data?.campos || [];
@@ -107,11 +140,14 @@ function hidratarCatalogosDesdeStorage() {
         window._catDepartamentos = cache.departamentos || cache.deptos || cache.data?.departamentos || [];
 
         const puestosStorage = extraerListaPuestos_(cache);
-        if (puestosStorage.length > 0 || !Array.isArray(window._catPuestos) || window._catPuestos.length === 0) {
+        if (puestosStorage.length > 0) {
             window._catPuestos = puestosStorage;
         }
 
-        return Array.isArray(window._catRegs) && window._catRegs.length > 0;
+        return (
+            Array.isArray(window._catRegs) && window._catRegs.length > 0 &&
+            Array.isArray(window._catPuestos) && window._catPuestos.length > 0
+        );
     } catch (e) {
         return false;
     }
@@ -354,13 +390,16 @@ async function cargarCatalogosSheets(forzar = false) {
         return;
     }
 
-    if (forzar || !window._catRegs || window._catRegs.length === 0 || !Array.isArray(window._catPuestos) || window._catPuestos.length === 0) {
+    const faltanPuestos = !Array.isArray(window._catPuestos) || window._catPuestos.length === 0;
+    const faltanRegs = !Array.isArray(window._catRegs) || window._catRegs.length === 0;
+
+    if (forzar || faltanRegs || faltanPuestos) {
         try {
             if (!window.API) {
                 throw new Error("El objeto global window.API no está disponible.");
             }
             const [catRes, camRes] = await Promise.all([
-                window.API.obtenerCatalogoGral({ estatus: 'ACTIVO' }),
+                window.API.obtenerCatalogoGral({ estatus: 'TODOS' }),
                 window.API.obtenerCamposPorRegional({ estatus: 'ACTIVO' })
             ]);
             if (catRes || camRes) {
@@ -378,10 +417,11 @@ async function cargarCatalogosSheets(forzar = false) {
                 }
 
                 const puestosApi = extraerListaPuestos_(catRes);
-                if (puestosApi.length > 0 || forzar) {
+                if (puestosApi.length > 0) {
                     window._catPuestos = puestosApi;
-                } else if (!Array.isArray(window._catPuestos) || window._catPuestos.length === 0) {
-                    hidratarCatalogosDesdeStorage();
+                    guardarPuestosEnCacheStorage_(puestosApi);
+                } else if (forzar) {
+                    window._catPuestos = [];
                 }
 
                 window._mapRegsCache = null;
