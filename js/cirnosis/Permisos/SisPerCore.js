@@ -94,10 +94,7 @@ function filtrarEmpleadosPorRegionSis_(empleados) {
     });
 }
 
-// Variable de control para evitar llamadas simultáneas duplicadas
 let _cargandoPermisosEnCurso = false;
-
-// Estado de expansión por departamento en la matriz de permisos
 window._deptosPermisosExpandidos = window._deptosPermisosExpandidos || new Set();
 
 function actualizarFlechaDeptoPermisos_(idMod, expandido) {
@@ -165,12 +162,28 @@ async function cargarDatosPermisosConCatalogos() {
     const payloadSesion = emp ? { empAutor: emp, noEmpleadoSesion: emp, usuario: emp } : {};
 
     try {
-        if (!window._catPuestos || window._catPuestos.length === 0 || !window._catDepartamentos || window._catDepartamentos.length === 0) {
+        const faltanCatalogos =
+            !Array.isArray(window._catPuestos) || window._catPuestos.length === 0 ||
+            !Array.isArray(window._catDepartamentos) || window._catDepartamentos.length === 0 ||
+            !Array.isArray(window.allSubModulosData) || window.allSubModulosData.length === 0;
+
+        if (faltanCatalogos) {
             const dataSys = await invocarBackendSis('obtenerDatosSistema', payloadSesion);
-            window._catDepartamentos = dataSys?.departamentos || dataSys?.deptos || [];
-            window._catPuestos = dataSys?.puestos || dataSys?.catPuestos || [];
-            window._catRegs = dataSys?.regionales || dataSys?.regiones || dataSys?.regs || [];
-            window._catCentros = dataSys?.campos || dataSys?.centros || dataSys?.catCentros || [];
+            if (Array.isArray(dataSys?.departamentos) && dataSys.departamentos.length > 0) {
+                window._catDepartamentos = dataSys.departamentos;
+            }
+            if (Array.isArray(dataSys?.puestos) && dataSys.puestos.length > 0) {
+                window._catPuestos = dataSys.puestos;
+            }
+            if (Array.isArray(dataSys?.regionales) && dataSys.regionales.length > 0) {
+                window._catRegs = dataSys.regionales;
+            }
+            if (Array.isArray(dataSys?.campos) && dataSys.campos.length > 0) {
+                window._catCentros = dataSys.campos;
+            }
+            if (Array.isArray(dataSys?.submodulos)) {
+                window.allSubModulosData = dataSys.submodulos;
+            }
             window.datosSistema = dataSys;
         }
 
@@ -199,10 +212,8 @@ async function cargarDatosPermisosConCatalogos() {
             } else {
                 throw new Error("La función renderizarTarjetasPermisosSis no está disponible en window.");
             }
-        } else {
-            if (tbody) {
-                tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-stone-400 italic text-xs">No se encontraron registros para mostrar.</td></tr>`;
-            }
+        } else if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-stone-400 italic text-xs">No se encontraron registros para mostrar.</td></tr>`;
         }
     } catch (err) {
         console.error("❌ Error crítico en cargarDatosPermisosConCatalogos:", err);
@@ -239,6 +250,7 @@ function togglePermisosAdministrador(masterCheckbox) {
     checkboxes.forEach(chk => {
         chk.checked = masterCheckbox.checked;
     });
+    window._esAdminGeneralGlobal = Boolean(masterCheckbox.checked);
 }
 
 function actualizarEstadoCheckboxAdminGeneral() {
@@ -280,9 +292,10 @@ async function guardarMatrizPermisosSis(noEmp) {
     const permisosEstructura = {};
 
     checkboxes.forEach(chk => {
-        const depto = chk.getAttribute('data-depto');
-        const submodulo = chk.getAttribute('data-submodulo');
-        const tipo = chk.getAttribute('data-tipo');
+        const depto = String(chk.getAttribute('data-depto') || '').trim();
+        const submodulo = String(chk.getAttribute('data-submodulo') || '').trim();
+        const tipo = String(chk.getAttribute('data-tipo') || '').trim();
+        if (!depto || !submodulo || !tipo) return;
 
         if (!permisosEstructura[depto]) permisosEstructura[depto] = {};
         if (!permisosEstructura[depto][submodulo]) {
@@ -313,7 +326,7 @@ async function guardarMatrizPermisosSis(noEmp) {
 
     const { emp } = obtenerSesionOperadorSis_();
     const payload = {
-        numEmp: noEmp,
+        numEmp: String(noEmp).trim(),
         permisos: permisosEstructura,
         ...(emp ? { empAutor: emp, noEmpleadoSesion: emp, usuario: emp } : {})
     };
