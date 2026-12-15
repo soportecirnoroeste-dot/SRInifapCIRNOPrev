@@ -535,6 +535,7 @@ async function logout() {
     window.location.href = 'login.html';
 }
 
+
 var AuthModule = {
 
     togglePasswordVisibility: function () {
