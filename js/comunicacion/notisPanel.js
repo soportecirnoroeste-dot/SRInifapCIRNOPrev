@@ -259,14 +259,13 @@
         panel.classList.remove('hidden');
 
         panel.querySelectorAll('[data-campanita-accion]').forEach((el) => {
-            el.addEventListener('click', () => {
+            el.addEventListener('click', async () => {
                 const acc = el.getAttribute('data-campanita-accion') || 'pendientes';
                 cerrarPanel_();
-                if (acc === 'asistente') {
-                    window.SriComunicacionPanel?.abrirAsistente?.();
-                } else {
+                if (acc === 'pendientes') {
                     window.SriComunicacionPanel?.abrirPendientes?.();
                 }
+                await window.SriComunicacionPanel?.abrirAsistente?.();
             });
         });
 
