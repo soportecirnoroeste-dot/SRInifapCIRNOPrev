@@ -380,12 +380,14 @@
         recalcularContadorCampanita_();
         actualizarBadges_();
         if (sonar) {
-            mostrarToastNotificacion_(nuevo.titulo, nuevo.texto, {
-                tag: refKey || ('sri-norman-' + nuevo.id),
+            mostrarToastNotificacion_('Norman • Nueva solicitud de reunión', txt, {
+                tag: folioKey || 'sri-reunion-norman',
                 sonido: 'noti',
-                onClick: () => {
-                    if (accion === 'asistente') abrirAsistenteFlotante();
-                    else mostrarCentroComunicacion('pendientes');
+                onClick: async () => {
+                    if (estado.esIndex) {
+                        mostrarCentroComunicacion('pendientes');
+                    }
+                    await abrirAsistenteFlotante();
                 }
             });
         }
