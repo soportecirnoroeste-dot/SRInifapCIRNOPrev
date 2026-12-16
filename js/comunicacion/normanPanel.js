@@ -403,7 +403,7 @@
         preparar_();
     }, { passive: true });
 
-    window.SriNotisPanel = {
+    window.SriNotisPanel = Object.assign(window.SriNotisPanel || {}, {
         preparar: preparar_,
         solicitarPermiso: solicitarPermisoEscritorio_,
         reproducirNoti: reproducirNoti_,
@@ -418,5 +418,5 @@
             cargarConfigUsuario_();
             return { ...config_ };
         }
-    };
+    });
 })();

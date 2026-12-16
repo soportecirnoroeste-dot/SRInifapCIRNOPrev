@@ -420,7 +420,7 @@
         preparar_();
     }, { passive: true });
 
-    window.SriNotisPanel = {
+    window.SriNotisPanel = Object.assign(window.SriNotisPanel || {}, {
         preparar: preparar_,
         solicitarPermiso: solicitarPermisoEscritorio_,
         reproducirNoti: reproducirNoti_,
@@ -440,5 +440,5 @@
         alternarPanel: alternarPanel_,
         cerrarPanel: cerrarPanel_,
         getConfig: () => ({ ...config_ })
-    };
+    });
 })();
