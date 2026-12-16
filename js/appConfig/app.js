@@ -723,10 +723,18 @@ function arrancarAppGlobal_() {
     if (window.__sriAppIniciada) return;
     window.__sriAppIniciada = true;
 
+    const urlParams = new URLSearchParams(window.location.search);
+    const deptoParam = String(urlParams.get('depto') || '').trim().toLowerCase();
+    const abrirReuFlag = sessionStorage.getItem('sri_reu_abrir_modulo') === '1';
+
+    if (deptoParam === 'sistemas' || deptoParam === 'cirnosis' || abrirReuFlag) {
+        sessionStorage.setItem('depto_activo', 'cirnosis');
+        localStorage.setItem('depto_activo_actual', 'cirnosis');
+    }
+
     AuthGuard.verificarAcceso();
 
     const deptoGuardado = sessionStorage.getItem('depto_activo');
-    const urlParams = new URLSearchParams(window.location.search);
     if (!urlParams.get('depto') && deptoGuardado && window.location.pathname.includes('main.html')) {
         window.history.replaceState({}, '', `main.html?depto=${deptoGuardado}`);
     }
