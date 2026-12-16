@@ -36,8 +36,48 @@ function construirUrlProtegidaSis_(subId = '') {
     return `main.html#${cifrarRutaInternaSis_(claveDepSis, subId)}`;
 }
 
+function obtenerFolioReunionPendienteSis_() {
+    try {
+        const params = new URLSearchParams(window.location.search || '');
+        const hashMatch = String(window.location.hash || '').match(/^#reu-(\d+)$/);
+        return String(
+            params.get('reuId') ||
+            (hashMatch ? hashMatch[1] : '') ||
+            sessionStorage.getItem('sri_reu_foco_id') ||
+            ''
+        ).trim();
+    } catch (e) {
+        return '';
+    }
+}
+
+function pedirAbrirReunionesSis_() {
+    try {
+        const params = new URLSearchParams(window.location.search || '');
+        const subParam = String(params.get('sub') || params.get('seccion') || '').trim().toLowerCase();
+        const modParam = String(params.get('modulo') || '').trim().toLowerCase();
+        return (
+            subParam.includes('reun') ||
+            modParam.includes('reun') ||
+            sessionStorage.getItem('sri_reu_abrir_modulo') === '1' ||
+            Boolean(obtenerFolioReunionPendienteSis_())
+        );
+    } catch (e) {
+        return false;
+    }
+}
+
 function leerEstadoRutaSis_(event) {
     const claveDepSis = String(window.cirnosisConfig?.claveDep || '7').trim();
+    const params = new URLSearchParams(window.location.search || '');
+    const deptoQuery = String(
+        params.get('depto') ||
+        sessionStorage.getItem('depto_activo') ||
+        localStorage.getItem('depto_activo_actual') ||
+        ''
+    ).toLowerCase().trim();
+
+    const deptoNormalizado = deptoQuery === 'sistemas' ? 'cirnosis' : deptoQuery;
 
     if (event && event.state && event.state.depto === 'cirnosis') {
         return {
@@ -56,12 +96,10 @@ function leerEstadoRutaSis_(event) {
         };
     }
 
-    const params = new URLSearchParams(window.location.search);
-    const deptoQuery = (params.get('depto') || sessionStorage.getItem('depto_activo') || localStorage.getItem('depto_activo_actual') || '').toLowerCase().trim();
     return {
-        depto: deptoQuery || '',
+        depto: deptoNormalizado || (pedirAbrirReunionesSis_() ? 'cirnosis' : ''),
         claveDep: claveDepSis,
-        seccion: (params.get('seccion') || '').trim()
+        seccion: String(params.get('seccion') || params.get('sub') || '').trim()
     };
 }
 
@@ -348,7 +386,7 @@ function manejarAccionSeccionSis(idOpt) {
     configurarBotonRegresarSis_(true);
 }
 
-function ejecutarCargaSeccionSis(idOpt) {
+function ejecutarCargaSeccionSis(idOpt, folioExtra = '') {
     if (!esDepartamentoCirnosisActivo()) return;
     const subId = String(idOpt || '').trim();
 
@@ -362,6 +400,7 @@ function ejecutarCargaSeccionSis(idOpt) {
     const optEncontrada = opciones.find(o => String(o.id) === subId);
     const tituloOpt = optEncontrada ? String(optEncontrada.title || '').toLowerCase() : '';
     const idMinus = subId.toLowerCase();
+    const reuId = String(folioExtra || obtenerFolioReunionPendienteSis_() || '').trim();
 
     if (
         idMinus.includes('reun') ||
@@ -374,7 +413,8 @@ function ejecutarCargaSeccionSis(idOpt) {
             titulo: optEncontrada ? optEncontrada.title : 'Reuniones',
             permisos: optEncontrada ? optEncontrada.permisos : { ver: 1 },
             claveDep: String(configDepto?.claveDep || '7'),
-            noEmp: obtenerEmpSesionSis_()
+            noEmp: obtenerEmpSesionSis_(),
+            reuId
         };
         if (typeof window.iniciarSubmoduloReunionesSis === 'function') {
             window.iniciarSubmoduloReunionesSis(paramsReu);
@@ -411,7 +451,9 @@ async function procesarCargaInicialSeccionSis(event) {
     if (!esDepartamentoCirnosisActivo(event)) return;
 
     const estado = leerEstadoRutaSis_(event);
-    const seccion = estado.seccion || '';
+    let seccion = estado.seccion || '';
+    const folioPendiente = obtenerFolioReunionPendienteSis_();
+    const debeAbrirReu = pedirAbrirReunionesSis_();
     const contenedor = obtenerContenedorSis_();
 
     sessionStorage.setItem('depto_activo', 'cirnosis');
@@ -423,6 +465,16 @@ async function procesarCargaInicialSeccionSis(event) {
         await cargarDatosDelSistema();
     }
 
+    if (!seccion && debeAbrirReu) {
+        const opciones = Array.isArray(window.cirnosisConfig?.options) ? window.cirnosisConfig.options : [];
+        const opReu = opciones.find(o => {
+            const idM = String(o.id || '').toLowerCase();
+            const titM = String(o.title || '').toLowerCase();
+            return idM.includes('reun') || titM.includes('reunión') || titM.includes('reunion') || titM.includes('reuniones');
+        });
+        seccion = opReu ? String(opReu.id) : 'reuniones';
+    }
+
     if (seccion) {
         if (!puedeVerSeccionSis_(seccion)) {
             mostrarAccesoRestringidoSis();
@@ -430,7 +482,7 @@ async function procesarCargaInicialSeccionSis(event) {
         }
         sessionStorage.setItem('submodulo_activo_cirnosis', seccion);
         configurarBotonRegresarSis_(true);
-        ejecutarCargaSeccionSis(seccion);
+        ejecutarCargaSeccionSis(seccion, folioPendiente);
     } else {
         sessionStorage.removeItem('submodulo_activo_cirnosis');
         sessionStorage.removeItem('submoduloActivoId');
