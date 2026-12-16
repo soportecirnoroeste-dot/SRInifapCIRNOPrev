@@ -43,7 +43,26 @@
 
     function obtenerFolioDeRegistro_(r) {
         if (!r || typeof r !== 'object') return '';
-        return String(r.SRISReuId ?? r.reuId ?? r.id ?? '').trim();
+        const raw = r.SRISReuId ?? r.srisreuid ?? r.reuId ?? r.folio ?? r.Folio ?? r.id ?? r.Id ?? '';
+        return String(raw).trim().replace(/^#/, '');
+    }
+
+    function formatearFechaInput_(rawFecha) {
+        const txt = String(rawFecha || '').trim();
+        if (!txt) return '';
+        if (/^\d{4}-\d{2}-\d{2}/.test(txt)) return txt.slice(0, 10);
+        const d = new Date(txt);
+        if (!isNaN(d.getTime())) {
+            return d.toISOString().slice(0, 10);
+        }
+        return txt;
+    }
+
+    function formatearHoraInput_(rawHora) {
+        const txt = String(rawHora || '').trim();
+        if (!txt) return '';
+        const match = txt.match(/(\d{2}:\d{2})/);
+        return match ? match[1] : txt;
     }
 
     function renderizarEncabezadoSolicitudAbierta_() {
@@ -66,30 +85,32 @@
         const solicitante = sol?.solicitanteNombre
             ? `${sol.solicitanteNombre}${sol.solicitanteEmpNum ? ` (${sol.solicitanteEmpNum})` : ''}`
             : (sol?.solicitanteEmpNum || 'No especificado');
-        const fecha = sol?.fecha || '—';
-        const horario = sol?.horaInicio
-            ? `${sol.horaInicio}${sol.horaFin ? ` - ${sol.horaFin}` : ''}`
-            : '—';
+        const fecha = formatearFechaInput_(sol?.fecha) || '—';
+        const hIni = formatearHoraInput_(sol?.horaInicio);
+        const hFin = formatearHoraInput_(sol?.horaFin);
+        const horario = hIni ? `${hIni}${hFin ? ` - ${hFin}` : ''}` : '—';
         const estatus = sol?.estatus || 'SOLICITADA';
+        const participantes = sol?.participantesTexto || (Array.isArray(sol?.participantes)
+            ? sol.participantes.map((p) => (typeof p === 'object' ? `${p.empNum} - ${p.nombre || p.empNum}` : p)).join(', ')
+            : String(sol?.participantes || ''));
 
         box.innerHTML = `
-            <div class="rounded-2xl bg-emerald-50/70 border border-emerald-200/90 p-4 flex flex-wrap items-center justify-between gap-3">
-                <div class="space-y-1 min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="px-2.5 py-0.5 rounded-full bg-[#249444] text-white text-[11px] font-black">
-                            FOLIO #${escaparHtml_(folio)}
-                        </span>
-                        <span class="px-2.5 py-0.5 rounded-full bg-white text-stone-700 border border-stone-200 text-[10px] font-extrabold uppercase">
-                            ${escaparHtml_(estatus)}
-                        </span>
-                    </div>
-                    <p class="text-sm font-extrabold text-stone-800 break-words">${escaparHtml_(asunto)}</p>
-                    <p class="text-[11px] text-stone-600">
-                        <span class="font-bold">Solicitante:</span> ${escaparHtml_(solicitante)} ·
-                        <span class="font-bold">Fecha:</span> ${escaparHtml_(fecha)} ·
-                        <span class="font-bold">Horario:</span> <span class="font-mono">${escaparHtml_(horario)}</span>
-                    </p>
+            <div class="rounded-2xl bg-emerald-50/70 border border-emerald-200/90 p-4 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#249444] text-white text-[11px] font-black">
+                        FOLIO #${escaparHtml_(folio)}
+                    </span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-white text-stone-700 border border-stone-200 text-[10px] font-extrabold uppercase">
+                        ${escaparHtml_(estatus)}
+                    </span>
                 </div>
+                <p class="text-sm font-extrabold text-stone-800 break-words">${escaparHtml_(asunto)}</p>
+                <p class="text-[11px] text-stone-600">
+                    <span class="font-bold">Solicitante:</span> ${escaparHtml_(solicitante)} ·
+                    <span class="font-bold">Fecha:</span> ${escaparHtml_(fecha)} ·
+                    <span class="font-bold">Horario:</span> <span class="font-mono">${escaparHtml_(horario)}</span>
+                </p>
+                ${participantes ? `<p class="text-[11px] text-stone-600"><span class="font-bold">Participantes:</span> ${escaparHtml_(participantes)}</p>` : ''}
             </div>
         `;
     }
@@ -118,14 +139,13 @@
             fila.classList.add('ring-2', 'ring-[#249444]', 'bg-emerald-50/80');
         }
 
-        const ctx = window.SisReuCore.state.contexto || {};
-        if (!ctx.esSolicitante && registro && document.getElementById('sisreu-titulo')) {
+        if (registro && document.getElementById('sisreu-titulo')) {
             const idReal = registro.id ?? obtenerFolioRegistro_(registro);
             window.SisReuCore.prepararEdicion_(idReal);
             cargarRegistroEnFormulario_(registro);
             mostrarMensaje_(`Atendiendo solicitud #${folio}.`, false);
         } else if (folio) {
-            mostrarMensaje_(`Mostrando solicitud #${folio}.`, false);
+            mostrarMensaje_(`Atendiendo solicitud #${folio}.`, false);
         }
 
         window.SisReuCore.state.folioFoco = '';
@@ -197,7 +217,6 @@
                     </td>
                 </tr>
             `;
-            enfocarFolioSolicitado_();
             return;
         }
 
@@ -211,9 +230,9 @@
             return `
                 <tr data-reu-id="${escaparHtml_(folioFila)}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors">
                     <td class="px-3 py-2.5 font-bold text-stone-800">${escaparHtml_(asunto)}</td>
-                    <td class="px-3 py-2.5 whitespace-nowrap">${escaparHtml_(r.fecha)}</td>
-                    <td class="px-3 py-2.5 whitespace-nowrap font-mono">${escaparHtml_(r.horaInicio)}</td>
-                    <td class="px-3 py-2.5 whitespace-nowrap font-mono">${escaparHtml_(r.horaFin || '—')}</td>
+                    <td class="px-3 py-2.5 whitespace-nowrap">${escaparHtml_(formatearFechaInput_(r.fecha))}</td>
+                    <td class="px-3 py-2.5 whitespace-nowrap font-mono">${escaparHtml_(formatearHoraInput_(r.horaInicio))}</td>
+                    <td class="px-3 py-2.5 whitespace-nowrap font-mono">${escaparHtml_(formatearHoraInput_(r.horaFin) || '—')}</td>
                     <td class="px-3 py-2.5">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                             ${escaparHtml_(r.estatus || 'SOLICITADA')}
@@ -223,8 +242,6 @@
                 </tr>
             `;
         }).join('');
-
-        enfocarFolioSolicitado_();
     }
 
     function renderizarVistaSolicitante_(contenedor, state) {
@@ -511,8 +528,8 @@
                         </div>
                     </td>
                     <td class="px-3 py-2.5 whitespace-nowrap">
-                        <div>${escaparHtml_(r.fecha)}</div>
-                        <div class="text-[11px] text-stone-500">${escaparHtml_(r.horaInicio)}${r.horaFin ? ` - ${escaparHtml_(r.horaFin)}` : ''}</div>
+                        <div>${escaparHtml_(formatearFechaInput_(r.fecha))}</div>
+                        <div class="text-[11px] text-stone-500">${escaparHtml_(formatearHoraInput_(r.horaInicio))}${r.horaFin ? ` - ${escaparHtml_(formatearHoraInput_(r.horaFin))}` : ''}</div>
                     </td>
                     <td class="px-3 py-2.5">${escaparHtml_(r.sedeOLugar || '—')}</td>
                     <td class="px-3 py-2.5">
@@ -536,17 +553,22 @@
         if (!tituloEl) return;
 
         const tituloValor = reg ? (reg.titulo || reg.asunto || '') : '';
+        const modalidadVal = reg && reg.modalidad ? String(reg.modalidad).toUpperCase() : 'PRESENCIAL';
+        const estatusVal = reg && reg.estatus ? String(reg.estatus).toUpperCase() : 'PROGRAMADA';
+        const regIdVal = reg ? String(reg.regId ?? reg.SRIRegId ?? '').trim() : '';
+        const cenIdVal = reg ? String(reg.cenId ?? reg.SRICenId ?? '').trim() : '';
+
         tituloEl.value = tituloValor;
-        document.getElementById('sisreu-tipo').value = reg && reg.tipo ? reg.tipo : 'ORDINARIA';
-        document.getElementById('sisreu-modalidad').value = reg && reg.modalidad ? reg.modalidad : 'PRESENCIAL';
-        document.getElementById('sisreu-estatus').value = reg && reg.estatus ? reg.estatus : 'PROGRAMADA';
-        document.getElementById('sisreu-fecha').value = reg ? (reg.fecha || '') : '';
-        document.getElementById('sisreu-hora-ini').value = reg ? (reg.horaInicio || '') : '';
-        document.getElementById('sisreu-hora-fin').value = reg ? (reg.horaFin || '') : '';
-        document.getElementById('sisreu-regional').value = reg ? (reg.regId || '') : '';
-        poblarSelectCentros_(reg ? reg.regId : '', reg ? reg.cenId : '');
-        actualizarEtiquetaLugar_(reg && reg.modalidad ? reg.modalidad : 'PRESENCIAL');
-        document.getElementById('sisreu-lugar').value = reg ? (reg.sedeOLugar || '') : '';
+        document.getElementById('sisreu-tipo').value = reg && reg.tipo ? String(reg.tipo).toUpperCase() : 'ORDINARIA';
+        document.getElementById('sisreu-modalidad').value = modalidadVal;
+        document.getElementById('sisreu-estatus').value = estatusVal;
+        document.getElementById('sisreu-fecha').value = reg ? formatearFechaInput_(reg.fecha) : '';
+        document.getElementById('sisreu-hora-ini').value = reg ? formatearHoraInput_(reg.horaInicio) : '';
+        document.getElementById('sisreu-hora-fin').value = reg ? formatearHoraInput_(reg.horaFin) : '';
+        document.getElementById('sisreu-regional').value = regIdVal;
+        poblarSelectCentros_(regIdVal, cenIdVal);
+        actualizarEtiquetaLugar_(modalidadVal);
+        document.getElementById('sisreu-lugar').value = reg ? (reg.sedeOLugar || reg.lugar || '') : '';
         document.getElementById('sisreu-participantes').value = reg
             ? (reg.participantesTexto || (Array.isArray(reg.participantes)
                 ? reg.participantes.map((p) => (typeof p === 'object' ? `${p.empNum} - ${p.nombre || p.empNum}` : p)).join(', ')
