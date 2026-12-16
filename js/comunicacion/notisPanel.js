@@ -12,6 +12,7 @@
     let permisoSolicitado_ = false;
     let usuarioInteractuo_ = false;
     let ultimoSonidoTs_ = 0;
+    let avisosCampanita_ = [];
 
     let config_ = {
         pantallaActiva: true,
@@ -180,6 +181,129 @@
         } catch (e) { }
     }
 
+    function escapHtml_(val) {
+        return String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function posicionarDropdownCampanita_(panel, btn) {
+        if (!panel || !btn) return;
+        const rect = btn.getBoundingClientRect();
+        const anchoPanel = Math.min(384, window.innerWidth - 16);
+        const leftPos = Math.max(8, Math.min(window.innerWidth - anchoPanel - 8, rect.right - anchoPanel));
+        panel.style.width = `${anchoPanel}px`;
+        panel.style.left = `${leftPos}px`;
+        panel.style.top = `${rect.bottom + 8}px`;
+    }
+
+    function renderizarDropdownCampanita_() {
+        const btn = document.getElementById('btn-abrir-notis');
+        if (!btn) return;
+
+        let panel = document.getElementById('sri-dropdown-campanita');
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'sri-dropdown-campanita';
+            panel.className = 'hidden fixed z-[155] w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden';
+            document.body.appendChild(panel);
+
+            document.addEventListener('click', (e) => {
+                if (panel.classList.contains('hidden')) return;
+                if (!panel.contains(e.target) && !e.target.closest('#btn-abrir-notis')) {
+                    cerrarPanel_();
+                }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !panel.classList.contains('hidden')) {
+                    cerrarPanel_();
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                if (!panel.classList.contains('hidden')) {
+                    posicionarDropdownCampanita_(panel, document.getElementById('btn-abrir-notis'));
+                }
+            });
+        }
+
+        const itemsHtml = avisosCampanita_.length > 0
+            ? avisosCampanita_.map((a) => `
+                <button type="button" data-campanita-accion="${escapHtml_(a.accion || 'pendientes')}"
+                    class="w-full text-left px-3.5 py-2.5 border-b border-stone-100 last:border-b-0 hover:bg-emerald-50/60 transition-colors cursor-pointer ${a.leido ? 'opacity-70' : 'bg-emerald-50/30'}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(a.titulo || 'Norman')}</span>
+                        <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(a.hora || '')}</span>
+                    </div>
+                    <p class="text-xs text-stone-700 mt-0.5 line-clamp-2 normal-case" style="text-transform:none;">${escapHtml_(a.texto)}</p>
+                </button>
+            `).join('')
+            : `<div class="py-7 px-4 text-center text-xs text-stone-400">Sin notificaciones recientes.</div>`;
+
+        panel.innerHTML = `
+            <div class="px-4 py-3 bg-stone-50/80 border-b border-stone-200/80 flex items-center justify-between gap-2">
+                <span class="text-[11px] font-black uppercase tracking-wider text-[#249444]">Notificaciones • Norman</span>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="btn-campanita-marcar-leidos" class="text-[10px] font-bold text-[#249444] hover:underline cursor-pointer">Marcar leídos</button>
+                    <button type="button" id="btn-campanita-abrir-config" class="text-[10px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Config</button>
+                </div>
+            </div>
+            <div class="max-h-72 overflow-y-auto">${itemsHtml}</div>
+        `;
+
+        posicionarDropdownCampanita_(panel, btn);
+        panel.classList.remove('hidden');
+
+        panel.querySelectorAll('[data-campanita-accion]').forEach((el) => {
+            el.addEventListener('click', () => {
+                const acc = el.getAttribute('data-campanita-accion') || 'pendientes';
+                cerrarPanel_();
+                if (acc === 'asistente') {
+                    window.SriComunicacionPanel?.abrirAsistente?.();
+                } else {
+                    window.SriComunicacionPanel?.abrirPendientes?.();
+                }
+            });
+        });
+
+        document.getElementById('btn-campanita-marcar-leidos')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            avisosCampanita_ = avisosCampanita_.map((x) => ({ ...x, leido: true }));
+            window.SriComunicacionPanel?.marcarLeidosNorman?.();
+            renderizarDropdownCampanita_();
+        });
+
+        document.getElementById('btn-campanita-abrir-config')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            cerrarPanel_();
+            if (window.SriNotisPanel && typeof window.SriNotisPanel.abrirModal === 'function') {
+                window.SriNotisPanel.abrirModal();
+            }
+        });
+    }
+
+    function cerrarPanel_() {
+        const panel = document.getElementById('sri-dropdown-campanita');
+        if (panel) panel.classList.add('hidden');
+    }
+
+    function alternarPanel_(avisos = []) {
+        const panel = document.getElementById('sri-dropdown-campanita');
+        const dropdownSalir = document.getElementById('dropdown-salir');
+        if (dropdownSalir) dropdownSalir.classList.add('hidden');
+
+        if (panel && !panel.classList.contains('hidden')) {
+            cerrarPanel_();
+            return;
+        }
+        avisosCampanita_ = Array.isArray(avisos) ? avisos : [];
+        renderizarDropdownCampanita_();
+    }
+
     function setPantallaActiva_(activa) {
         config_.pantallaActiva = Boolean(activa);
         if (config_.pantallaActiva) {
@@ -253,6 +377,15 @@
         setSonidoActivo: setSonidoActivo_,
         setVolumen: setVolumen_,
         sincronizarUI: sincronizarUI_,
+        setAvisos: (lista = []) => {
+            avisosCampanita_ = Array.isArray(lista) ? lista : [];
+            const panel = document.getElementById('sri-dropdown-campanita');
+            if (panel && !panel.classList.contains('hidden')) {
+                renderizarDropdownCampanita_();
+            }
+        },
+        alternarPanel: alternarPanel_,
+        cerrarPanel: cerrarPanel_,
         getConfig: () => ({ ...config_ })
     };
 })();
