@@ -334,14 +334,17 @@
         return STORAGE_AVISOS_NORMAN_PREFIX + mio;
     }
 
+    function obtenerAvisosFormateados_() {
+        return (estado.avisosNorman || []).map((a) => ({
+            ...a,
+            hora: formatearHoraCorta_(a.fecha)
+        }));
+    }
+
     function sincronizarAvisosConCampanita_() {
         const np = notisPanel_();
         if (np && typeof np.setAvisos === 'function') {
-            const listaFormateada = (estado.avisosNorman || []).map((a) => ({
-                ...a,
-                hora: formatearHoraCorta_(a.fecha)
-            }));
-            np.setAvisos(listaFormateada);
+            np.setAvisos(obtenerAvisosFormateados_());
         }
     }
 
@@ -398,7 +401,9 @@
                 tag: refKey || ('sri-norman-' + nuevo.id),
                 sonido: 'noti',
                 onClick: async () => {
-                    if (accion === 'pendientes') mostrarCentroComunicacion('pendientes');
+                    if (accion === 'pendientes') {
+                        mostrarCentroComunicacion('pendientes');
+                    }
                     await abrirAsistenteFlotante();
                 }
             });
@@ -407,6 +412,24 @@
 
     function marcarAvisosNormanLeidos_() {
         estado.avisosNorman = (estado.avisosNorman || []).map(a => ({ ...a, leido: true }));
+        guardarAvisosNorman_();
+        recalcularContadorCampanita_();
+        actualizarBadges_();
+    }
+
+    function eliminarAvisoNorman_(idOrIdx) {
+        if (typeof idOrIdx === 'number' && !Number.isNaN(idOrIdx)) {
+            estado.avisosNorman = (estado.avisosNorman || []).filter((_, i) => i !== idOrIdx);
+        } else if (idOrIdx) {
+            estado.avisosNorman = (estado.avisosNorman || []).filter(a => String(a.id) !== String(idOrIdx));
+        }
+        guardarAvisosNorman_();
+        recalcularContadorCampanita_();
+        actualizarBadges_();
+    }
+
+    function limpiarAvisosNorman_() {
+        estado.avisosNorman = [];
         guardarAvisosNorman_();
         recalcularContadorCampanita_();
         actualizarBadges_();
@@ -1417,12 +1440,9 @@
             document.getElementById('btn-abrir-notis')?.addEventListener('click', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                const listaFormateada = (estado.avisosNorman || []).map((a) => ({
-                    ...a,
-                    hora: formatearHoraCorta_(a.fecha)
-                }));
-                if (window.SriNotisPanel && typeof window.SriNotisPanel.alternarPanel === 'function') {
-                    window.SriNotisPanel.alternarPanel(listaFormateada);
+                const np = notisPanel_();
+                if (np && typeof np.alternarPanel === 'function') {
+                    np.alternarPanel(obtenerAvisosFormateados_());
                 }
             });
         }
@@ -1909,9 +1929,9 @@
                 <div class="flex items-center justify-between mb-2 px-0.5">
                     <span class="text-[10px] font-black uppercase tracking-wider text-stone-500">Pendientes de trabajar</span>
                     ${hayHechos
-                        ? `<button type="button" id="btn-limpiar-pendientes-hechos" class="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer">Limpiar hechos</button>`
-                        : `<span class="text-[10px] text-stone-400">${estado.pendientes.filter(p => !p.hecho).length} abiertos</span>`
-                    }
+                ? `<button type="button" id="btn-limpiar-pendientes-hechos" class="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer">Limpiar hechos</button>`
+                : `<span class="text-[10px] text-stone-400">${estado.pendientes.filter(p => !p.hecho).length} abiertos</span>`
+            }
                 </div>
 
                 <div class="space-y-1.5 max-h-[290px] overflow-y-auto pr-1">
@@ -2623,13 +2643,14 @@
         abrirChat: () => mostrarCentroComunicacion('chat'),
         abrirPendientes: () => mostrarCentroComunicacion('pendientes'),
         abrirNotificaciones: () => {
-            const listaFormateada = (estado.avisosNorman || []).map((a) => ({
-                ...a,
-                hora: formatearHoraCorta_(a.fecha)
-            }));
-            window.SriNotisPanel?.alternarPanel?.(listaFormateada);
+            const np = notisPanel_();
+            if (np && typeof np.alternarPanel === 'function') {
+                np.alternarPanel(obtenerAvisosFormateados_());
+            }
         },
         marcarLeidosNorman: marcarAvisosNormanLeidos_,
+        eliminarAvisoNorman: eliminarAvisoNorman_,
+        limpiarAvisosNorman: limpiarAvisosNorman_,
         registrarAvisoNorman: registrarAvisoNorman_,
         notificarSolicitudReunion: (texto, sonar = true) => incorporarAvisoReunionNormanYPendientes_(texto, { sonar }),
         probarSonidoNoti: reproducirSonidoNoti_,
