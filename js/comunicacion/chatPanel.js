@@ -163,16 +163,12 @@
 
     function obtenerUrlPantallaSolicitud_(folio = '') {
         const idLimpio = String(folio || '').trim();
-        const rutaActual = String(window.location.pathname || '').toLowerCase();
-        const baseUrl = rutaActual.includes('sisreu')
-            ? window.location.pathname
-            : './main.html';
         const params = new URLSearchParams();
-        params.set('depto', 'sistemas');
+        params.set('depto', 'cirnosis');
         params.set('sub', 'reuniones');
         params.set('modulo', 'reuniones');
         if (idLimpio) params.set('reuId', idLimpio);
-        return `${baseUrl}?${params.toString()}${idLimpio ? `#reu-${idLimpio}` : '#sistemas-reuniones'}`;
+        return `./main.html?${params.toString()}${idLimpio ? `#reu-${idLimpio}` : '#sistemas-reuniones'}`;
     }
 
     function irAPantallaSolicitudReunion_(textoOFolio = '') {
@@ -180,6 +176,8 @@
         const folio = /^\d+$/.test(val) ? val : extraerFolioReunion_(val);
 
         try {
+            sessionStorage.setItem('depto_activo', 'cirnosis');
+            localStorage.setItem('depto_activo_actual', 'cirnosis');
             sessionStorage.setItem('sri_reu_abrir_modulo', '1');
             if (folio) {
                 sessionStorage.setItem('sri_reu_foco_id', folio);
@@ -192,7 +190,12 @@
         }
 
         const destino = obtenerUrlPantallaSolicitud_(folio);
-        window.location.href = destino;
+        if (window.location.pathname.toLowerCase().endsWith('/main.html')) {
+            window.location.href = destino;
+            window.location.reload();
+        } else {
+            window.location.href = destino;
+        }
     }
 
     function esErrorRateLimit_(err) {
