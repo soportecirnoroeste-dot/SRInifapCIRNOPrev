@@ -15,7 +15,7 @@
             cenId: '',
             modoVista: 'AUTO',
             esSolicitante: false,
-            permisos: { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, puedeGuardar: true }
+            permisos: { nivel: 3, ver: true, agregar: true, editar: true, eliminar: true, puedeGuardar: true }
         },
         catalogoParticipantes: [],
         participantesSeleccionados: [],
@@ -61,18 +61,38 @@
         return null;
     }
 
+    function extraerArregloSolicitudes_(resp) {
+        if (!resp) return null;
+        if (Array.isArray(resp)) return resp;
+        if (Array.isArray(resp.data)) return resp.data;
+        if (Array.isArray(resp.registros)) return resp.registros;
+        if (Array.isArray(resp.reuniones)) return resp.reuniones;
+        if (Array.isArray(resp.solicitudes)) return resp.solicitudes;
+        if (resp.data && typeof resp.data === 'object') {
+            if (Array.isArray(resp.data.registros)) return resp.data.registros;
+            if (Array.isArray(resp.data.reuniones)) return resp.data.reuniones;
+            if (Array.isArray(resp.data.solicitudes)) return resp.data.solicitudes;
+        }
+        return null;
+    }
+
     function obtenerFolioRegistro_(reg) {
         if (!reg || typeof reg !== 'object') return '';
-        return String(reg.SRISReuId ?? reg.reuId ?? reg.id ?? '').trim();
+        const raw = reg.SRISReuId ?? reg.srisreuid ?? reg.reuId ?? reg.folio ?? reg.Folio ?? reg.id ?? reg.Id ?? '';
+        return String(raw).trim().replace(/^#/, '');
     }
 
     function seleccionarSolicitudPorFolio_(folio) {
-        const clave = String(folio || '').trim();
+        const clave = String(folio || '').trim().replace(/^#/, '');
         if (!clave) {
             state.solicitudActiva = null;
             return null;
         }
-        const encontrada = (state.reuniones || []).find((r) => obtenerFolioRegistro_(r) === clave) || null;
+        const encontrada = (state.reuniones || []).find((r) => {
+            const idReg = obtenerFolioRegistro_(r);
+            return idReg === clave || String(r?.id ?? '').trim() === clave;
+        }) || null;
+
         state.solicitudActiva = encontrada;
         if (encontrada) {
             state.editandoId = encontrada.id ?? obtenerFolioRegistro_(encontrada);
@@ -163,7 +183,19 @@
     async function inicializar_(opts = {}) {
         const permNorm = window.SisReuCasc
             ? window.SisReuCasc.normalizarPermisos_(opts.permisos)
-            : { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, puedeGuardar: true };
+            : { nivel: 3, ver: true, agregar: true, editar: true, eliminar: true, puedeGuardar: true };
+
+        let folioDetectado = String(opts.reuId || '').trim().replace(/^#/, '');
+        if (!folioDetectado && typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search || '');
+            const hashMatch = String(window.location.hash || '').match(/^#reu-(\d+)$/);
+            folioDetectado = String(
+                params.get('reuId') ||
+                (hashMatch ? hashMatch[1] : '') ||
+                sessionStorage.getItem('sri_reu_foco_id') ||
+                ''
+            ).trim().replace(/^#/, '');
+        }
 
         const contextoBase = {
             subId: String(opts.subId || '').trim(),
@@ -174,13 +206,24 @@
             nombreEmp: String(opts.nombreEmp || '').trim(),
             regId: String(opts.regId || '').trim(),
             cenId: String(opts.cenId || '').trim(),
-            modoVista: String(opts.modoVista || 'AUTO').trim().toUpperCase(),
+            modoVista: String(opts.modoVista || (folioDetectado ? 'SISTEMAS' : 'AUTO')).trim().toUpperCase(),
             permisos: permNorm
         };
 
-        contextoBase.esSolicitante = window.SisReuCasc
-            ? window.SisReuCasc.esVistaSolicitante_(contextoBase)
-            : false;
+        if (folioDetectado || contextoBase.modoVista === 'SISTEMAS') {
+            contextoBase.esSolicitante = false;
+            contextoBase.permisos = {
+                ...permNorm,
+                ver: true,
+                agregar: true,
+                editar: true,
+                puedeGuardar: true
+            };
+        } else {
+            contextoBase.esSolicitante = window.SisReuCasc
+                ? window.SisReuCasc.esVistaSolicitante_(contextoBase)
+                : false;
+        }
 
         state.contexto = contextoBase;
         state.editandoId = null;
@@ -209,35 +252,38 @@
                 estatus: 'TODOS'
             }).catch(() => null);
 
-            if (respLista && respLista.success && Array.isArray(respLista.data)) {
-                state.reuniones = respLista.data;
+            const arrLista = extraerArregloSolicitudes_(respLista);
+            if (arrLista) {
+                state.reuniones = arrLista;
                 guardarCacheLocal_();
             }
         } else {
             state.catalogoParticipantes = [];
-            const respLista = await llamarApiReuniones_({
+            let respLista = await llamarApiReuniones_({
                 accion: 'LISTAR',
                 empNum: empNumInt,
                 regId: regIdInt,
                 estatus: 'TODOS'
             }).catch(() => null);
 
-            if (respLista && respLista.success && Array.isArray(respLista.data)) {
-                state.reuniones = respLista.data;
+            let arrLista = extraerArregloSolicitudes_(respLista);
+            if (!arrLista || arrLista.length === 0) {
+                const respAlt = await llamarApiReuniones_({
+                    accion: 'LISTAR_SOLICITANTE',
+                    empNum: empNumInt,
+                    regId: regIdInt,
+                    estatus: 'TODOS'
+                }).catch(() => null);
+                const arrAlt = extraerArregloSolicitudes_(respAlt);
+                if (arrAlt && arrAlt.length > 0) {
+                    arrLista = arrAlt;
+                }
+            }
+
+            if (arrLista && arrLista.length > 0) {
+                state.reuniones = arrLista;
                 guardarCacheLocal_();
             }
-        }
-
-        let folioDetectado = String(opts.reuId || '').trim();
-        if (!folioDetectado && typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search || '');
-            const hashMatch = String(window.location.hash || '').match(/^#reu-(\d+)$/);
-            folioDetectado = String(
-                params.get('reuId') ||
-                (hashMatch ? hashMatch[1] : '') ||
-                sessionStorage.getItem('sri_reu_foco_id') ||
-                ''
-            ).trim();
         }
 
         state.folioFoco = folioDetectado;
@@ -321,8 +367,9 @@
             estatus: 'TODOS'
         }).catch(() => null);
 
-        if (respLista && respLista.success && Array.isArray(respLista.data)) {
-            state.reuniones = respLista.data;
+        const arrLista = extraerArregloSolicitudes_(respLista);
+        if (arrLista) {
+            state.reuniones = arrLista;
         } else {
             state.reuniones = [registro, ...state.reuniones];
         }
@@ -424,7 +471,7 @@
     }
 
     function prepararEdicion_(id) {
-        const clave = String(id || '').trim();
+        const clave = String(id || '').trim().replace(/^#/, '');
         const encontrada = state.reuniones.find((r) => obtenerFolioRegistro_(r) === clave || String(r.id) === clave) || null;
         state.solicitudActiva = encontrada;
         state.editandoId = encontrada ? (encontrada.id ?? obtenerFolioRegistro_(encontrada)) : null;
@@ -440,7 +487,7 @@
         if (!state.contexto.permisos.eliminar) {
             return { ok: false, mensaje: 'No tienes permiso para eliminar reuniones.' };
         }
-        const clave = String(id || '').trim();
+        const clave = String(id || '').trim().replace(/^#/, '');
         state.reuniones = state.reuniones.filter((r) => obtenerFolioRegistro_(r) !== clave && String(r.id) !== clave);
         if (String(state.editandoId) === clave) state.editandoId = null;
         if (obtenerFolioRegistro_(state.solicitudActiva) === clave) state.solicitudActiva = null;
