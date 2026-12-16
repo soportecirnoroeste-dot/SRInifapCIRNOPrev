@@ -135,7 +135,7 @@ function obtenerClaveCacheSis_() {
         return window.SistemaGlobal.obtenerClaveCache_();
     }
     let usr = {};
-    try { usr = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) {}
+    try { usr = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
     const emp = String(sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || usr.SRIEmpNum || 'anon').trim();
     const reg = String(usr.SRIRegId || localStorage.getItem('session_regId') || 'sinreg').trim();
     return `${emp}_${reg}`;
@@ -222,7 +222,7 @@ async function cargarDatosDelSistema(forzarRed = false) {
                 try {
                     localStorage.setItem(`sistema_cache_datos_${claveCache}`, JSON.stringify(respuesta));
                     localStorage.setItem(`sistema_cache_tiempo_${claveCache}`, String(new Date().getTime()));
-                } catch (e) {}
+                } catch (e) { }
                 return respuesta;
             }
         } catch (e) {
@@ -459,7 +459,11 @@ async function procesarCargaInicialSeccionSis(event) {
     sessionStorage.setItem('depto_activo', 'cirnosis');
     localStorage.setItem('depto_activo_actual', 'cirnosis');
 
-    await asegurarPermisosUsuarioSis();
+    let mapaPermisos = await asegurarPermisosUsuarioSis();
+    for (let i = 0; i < 10 && (!mapaPermisos || Object.keys(mapaPermisos).length === 0); i++) {
+        await new Promise((r) => setTimeout(r, 150));
+        mapaPermisos = await asegurarPermisosUsuarioSis();
+    }
 
     if (!window.allSubModulosData || window.allSubModulosData.length === 0) {
         await cargarDatosDelSistema();
