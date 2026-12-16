@@ -1179,10 +1179,34 @@
         const abiertos = (estado.pendientes || []).filter(p => !p.hecho);
         let frase = '';
         let elegido = null;
+
         if (abiertos.length > 0) {
             elegido = abiertos[Math.floor(Math.random() * abiertos.length)];
             frase = `Norman: "${elegido.texto}" (${abiertos.length} abierto${abiertos.length > 1 ? 's' : ''})`;
-            registrarAvisoNorman_('Recordatorio de Norman', `Pendiente abierto: ${elegido.texto}`, 'pendientes', false);
+
+            const folioRec = elegido.folio || extraerFolioReunion_(elegido.texto);
+            const yaEnIA = (estado.mensajesIA || []).some(
+                m => !m.esMio && String(m.texto || '').includes(String(elegido.texto || '').trim())
+            );
+            if (!yaEnIA) {
+                estado.mensajesIA = [
+                    ...(estado.mensajesIA || []),
+                    {
+                        id: 'norman_rec_' + String(elegido.id || Date.now()) + '_' + Math.floor(Date.now() / 45000),
+                        chatId: obtenerChatIdVivo_('IA', null) || null,
+                        canal: 'IA',
+                        rol: 'ASSISTANT',
+                        folio: folioRec || undefined,
+                        urlSolicitud: folioRec ? obtenerUrlPantallaSolicitud_(folioRec) : undefined,
+                        texto: `Recordatorio de Norman: ${elegido.texto}`,
+                        fecha: new Date().toISOString(),
+                        esMio: false
+                    }
+                ];
+                if (estado.asistenteAbierto) {
+                    renderizarAsistenteFlotante_();
+                }
+            }
         } else {
             frase = 'Norman: ¡Sin pendientes abiertos! ¿Anotamos algo?';
         }
