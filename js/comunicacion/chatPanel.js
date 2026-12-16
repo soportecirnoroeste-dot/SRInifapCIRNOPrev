@@ -156,6 +156,46 @@
         }
     }
 
+    function extraerFolioReunion_(texto) {
+        const match = String(texto || '').match(/#(\d+)/);
+        return match ? match[1] : '';
+    }
+
+    function obtenerUrlPantallaSolicitud_(folio = '') {
+        const idLimpio = String(folio || '').trim();
+        const rutaActual = String(window.location.pathname || '').toLowerCase();
+        const baseUrl = rutaActual.includes('sisreu')
+            ? window.location.pathname
+            : './main.html';
+        const params = new URLSearchParams();
+        params.set('modulo', 'reuniones');
+        if (idLimpio) params.set('reuId', idLimpio);
+        return `${baseUrl}?${params.toString()}${idLimpio ? `#reu-${idLimpio}` : '#reuniones'}`;
+    }
+
+    function irAPantallaSolicitudReunion_(textoOFolio = '') {
+        const val = String(textoOFolio || '').trim();
+        const folio = /^\d+$/.test(val) ? val : extraerFolioReunion_(val);
+
+        try {
+            if (folio) {
+                sessionStorage.setItem('sri_reu_foco_id', folio);
+            }
+        } catch (e) { }
+
+        const np = notisPanel_();
+        if (np && typeof np.cerrarPanel === 'function') {
+            np.cerrarPanel();
+        }
+
+        const destino = obtenerUrlPantallaSolicitud_(folio);
+        if (window.SistemaGlobal && typeof window.SistemaGlobal.navegarA === 'function') {
+            window.SistemaGlobal.navegarA(destino);
+        } else {
+            window.location.href = destino;
+        }
+    }
+
     function esErrorRateLimit_(err) {
         const msg = String(err?.message || err || '');
         return Number(err?.status) === 429 || /demasiadas peticiones|rate limit|too many requests|429/i.test(msg);
@@ -376,6 +416,9 @@
         const limpioTexto = String(texto || '').trim();
         if (!limpioTexto) return;
 
+        const folioNum = extraerFolioReunion_(limpioTexto);
+        const urlSol = folioNum ? obtenerUrlPantallaSolicitud_(folioNum) : '';
+
         if (refKey && (estado.avisosNorman || []).some(a => a.refKey === refKey)) {
             recalcularContadorCampanita_();
             actualizarBadges_();
@@ -386,9 +429,11 @@
         const nuevo = {
             id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
             refKey: refKey || undefined,
+            folio: folioNum || undefined,
+            urlSolicitud: urlSol || undefined,
             titulo: String(titulo || 'Norman').trim(),
             texto: limpioTexto,
-            accion: accion,
+            accion: folioNum ? 'solicitud' : accion,
             fecha: new Date().toISOString(),
             leido: false
         };
@@ -401,6 +446,10 @@
                 tag: refKey || ('sri-norman-' + nuevo.id),
                 sonido: 'noti',
                 onClick: async () => {
+                    if (folioNum || accion === 'solicitud') {
+                        irAPantallaSolicitudReunion_(folioNum || limpioTexto);
+                        return;
+                    }
                     if (accion === 'pendientes') {
                         mostrarCentroComunicacion('pendientes');
                     }
@@ -439,8 +488,9 @@
         const txt = String(textoAviso || '').trim();
         if (!txt) return;
 
-        const matchFolio = txt.match(/#(\d+)/);
-        const folioKey = matchFolio ? `reu_${matchFolio[1]}` : '';
+        const folioNum = extraerFolioReunion_(txt);
+        const folioKey = folioNum ? `reu_${folioNum}` : '';
+        const urlSol = folioNum ? obtenerUrlPantallaSolicitud_(folioNum) : '';
 
         const yaEnPendientes = folioKey
             ? (estado.pendientes || []).some(p => p.refKey === folioKey)
@@ -450,6 +500,8 @@
             estado.pendientes.unshift({
                 id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
                 refKey: folioKey || undefined,
+                folio: folioNum || undefined,
+                urlSolicitud: urlSol || undefined,
                 texto: txt,
                 hecho: false
             });
@@ -470,6 +522,8 @@
                     chatId: obtenerChatIdVivo_('IA', null) || null,
                     canal: 'IA',
                     rol: 'ASSISTANT',
+                    folio: folioNum || undefined,
+                    urlSolicitud: urlSol || undefined,
                     texto: txt,
                     fecha: new Date().toISOString(),
                     esMio: false
@@ -480,7 +534,7 @@
             }
         }
 
-        registrarAvisoNorman_('Norman • Nueva solicitud de reunión', txt, 'pendientes', sonar, folioKey);
+        registrarAvisoNorman_('Norman • Nueva solicitud de reunión', txt, 'solicitud', sonar, folioKey);
 
         establecerAlertaSecretaria_(true);
         if (estado.alertaSecreTimer) clearTimeout(estado.alertaSecreTimer);
@@ -761,8 +815,11 @@
     function agregarPendiente_(texto) {
         const limpio = String(texto || '').trim();
         if (!limpio) return;
+        const folioNum = extraerFolioReunion_(limpio);
         estado.pendientes.unshift({
             id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
+            folio: folioNum || undefined,
+            urlSolicitud: folioNum ? obtenerUrlPantallaSolicitud_(folioNum) : undefined,
             texto: limpio,
             hecho: false
         });
@@ -1121,8 +1178,9 @@
 
         const abiertos = (estado.pendientes || []).filter(p => !p.hecho);
         let frase = '';
+        let elegido = null;
         if (abiertos.length > 0) {
-            const elegido = abiertos[Math.floor(Math.random() * abiertos.length)];
+            elegido = abiertos[Math.floor(Math.random() * abiertos.length)];
             frase = `Norman: "${elegido.texto}" (${abiertos.length} abierto${abiertos.length > 1 ? 's' : ''})`;
             registrarAvisoNorman_('Recordatorio de Norman', `Pendiente abierto: ${elegido.texto}`, 'pendientes', false);
         } else {
@@ -1154,7 +1212,12 @@
             e.stopPropagation();
             estado.hintAsistenteVisible = false;
             actualizarHintAsistente_();
-            mostrarCentroComunicacion('pendientes');
+            const folioHint = elegido ? (elegido.folio || extraerFolioReunion_(elegido.texto)) : '';
+            if (folioHint) {
+                irAPantallaSolicitudReunion_(folioHint);
+            } else {
+                mostrarCentroComunicacion('pendientes');
+            }
         });
 
         document.getElementById('btn-hint-cerrar-ia')?.addEventListener('click', (e) => {
@@ -1892,6 +1955,13 @@
                 const cardClass = p.hecho
                     ? 'bg-stone-50/60 border-stone-200/60 opacity-75'
                     : 'bg-white border-stone-200/90 hover:border-[#249444]/60';
+                const folioItem = p.folio || extraerFolioReunion_(p.texto);
+                const btnVerSolicitud = folioItem
+                    ? `<button type="button" data-pendiente-ir="${escapHtml_(folioItem)}" title="Ir a la solicitud #${escapHtml_(folioItem)}"
+                        class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-[#249444] text-[#249444] hover:text-white border border-[#249444]/30 text-[10px] font-bold transition-colors cursor-pointer shrink-0">
+                        Ver #${escapHtml_(folioItem)}
+                    </button>`
+                    : '';
 
                 return `
                     <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all ${cardClass}">
@@ -1900,8 +1970,11 @@
                                 class="w-4 h-4 rounded accent-[#249444] cursor-pointer shrink-0">
                             <span class="text-xs break-words normal-case ${tachado}" style="text-transform:none;">${escapHtml_(p.texto)}</span>
                         </label>
-                        <button type="button" data-pendiente-borrar="${escapHtml_(p.id)}" title="Eliminar pendiente"
-                            class="w-6 h-6 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-sm font-bold cursor-pointer shrink-0">&times;</button>
+                        <div class="flex items-center gap-1 shrink-0">
+                            ${btnVerSolicitud}
+                            <button type="button" data-pendiente-borrar="${escapHtml_(p.id)}" title="Eliminar pendiente"
+                                class="w-6 h-6 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-sm font-bold cursor-pointer shrink-0">&times;</button>
+                        </div>
                     </div>
                 `;
             }).join('')
@@ -1952,6 +2025,13 @@
         cuerpo.querySelectorAll('[data-pendiente-toggle]').forEach(chk => {
             chk.addEventListener('change', () => {
                 alternarPendiente_(chk.getAttribute('data-pendiente-toggle'));
+            });
+        });
+
+        cuerpo.querySelectorAll('[data-pendiente-ir]').forEach(btnIr => {
+            btnIr.addEventListener('click', (e) => {
+                e.stopPropagation();
+                irAPantallaSolicitudReunion_(btnIr.getAttribute('data-pendiente-ir'));
             });
         });
 
@@ -2214,14 +2294,31 @@
                 ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
                 : 'mr-auto bg-emerald-50/95 border border-emerald-200/80 text-stone-800 rounded-2xl rounded-bl-xs';
             const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
+            const folioMsg = !m.esMio ? (m.folio || extraerFolioReunion_(m.texto)) : '';
+            const accionSolicitudHtml = folioMsg
+                ? `<div class="mt-2 pt-1.5 border-t border-emerald-200/80 flex justify-end">
+                    <button type="button" data-ia-ir-solicitud="${escapHtml_(folioMsg)}"
+                        class="px-2.5 py-1 rounded-lg bg-[#249444] hover:bg-[#1e7a37] text-white text-[10px] font-bold uppercase tracking-wide transition-colors cursor-pointer">
+                        Abrir solicitud #${escapHtml_(folioMsg)}
+                    </button>
+                </div>`
+                : '';
 
             return `
                 <div class="max-w-[90%] px-3.5 py-2.5 shadow-2xs ${claseBurbuja}">
                     <p class="text-xs leading-relaxed whitespace-pre-wrap break-words normal-case" style="text-transform:none;">${escapHtml_(m.texto)}</p>
+                    ${accionSolicitudHtml}
                     <p class="text-[9px] mt-1 text-right ${claseHora}">${escapHtml_(formatearHoraCorta_(m.fecha))}</p>
                 </div>
             `;
         }).join('');
+
+        cont.querySelectorAll('[data-ia-ir-solicitud]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                irAPantallaSolicitudReunion_(btn.getAttribute('data-ia-ir-solicitud'));
+            });
+        });
 
         cont.scrollTop = cont.scrollHeight;
     }
@@ -2648,6 +2745,7 @@
                 np.alternarPanel(obtenerAvisosFormateados_());
             }
         },
+        irASolicitudReunion: irAPantallaSolicitudReunion_,
         marcarLeidosNorman: marcarAvisosNormanLeidos_,
         eliminarAvisoNorman: eliminarAvisoNorman_,
         limpiarAvisosNorman: limpiarAvisosNorman_,
