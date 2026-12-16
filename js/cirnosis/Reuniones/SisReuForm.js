@@ -75,7 +75,7 @@
         if (!sol && !folio) {
             box.innerHTML = `
                 <div class="rounded-2xl bg-stone-50 border border-stone-200/80 px-4 py-3 text-xs text-stone-500">
-                    Selecciona una solicitud del listado para revisar sus datos y emitir la respuesta de solicitud.
+                    Selecciona una solicitud del listado para ver sus datos y marcarla como solicitud agendada.
                 </div>
             `;
             return;
@@ -143,12 +143,29 @@
             const idReal = registro.id ?? obtenerFolioRegistro_(registro);
             window.SisReuCore.prepararEdicion_(idReal);
             cargarRegistroEnFormulario_(registro);
-            mostrarMensaje_(`Atendiendo solicitud #${folio}.`, false);
+            mostrarMensaje_(`Reunión #${folio} cargada para agendar.`, false);
         } else if (folio) {
-            mostrarMensaje_(`Atendiendo solicitud #${folio}.`, false);
+            mostrarMensaje_(`Consultando folio #${folio}.`, false);
         }
 
         window.SisReuCore.state.folioFoco = '';
+    }
+
+    function iniciarSesionLifesizeAlCargar_() {
+        const iframeLife = document.getElementById('sisreu-lifesize-iframe');
+        const estadoBox = document.getElementById('sisreu-lifesize-estado');
+
+        try {
+            sessionStorage.setItem('sri_lifesize_credenciales', JSON.stringify(LIFESIZE_CREDS));
+        } catch (e) { }
+
+        if (estadoBox) {
+            estadoBox.textContent = `Sesión configurada para ${LIFESIZE_CREDS.usuario}.`;
+        }
+
+        if (iframeLife) {
+            iframeLife.src = LIFESIZE_URL;
+        }
     }
 
     function renderChipsParticipantesSolicitante_() {
@@ -616,7 +633,7 @@
         btnCancelar?.addEventListener('click', () => {
             window.SisReuCore.cancelarEdicion_();
             cargarRegistroEnFormulario_(null);
-            mostrarMensaje_('Atención cancelada.');
+            mostrarMensaje_('Edición cancelada.');
         });
 
         form?.addEventListener('submit', async (e) => {
@@ -669,7 +686,7 @@
                 const reg = window.SisReuCore.prepararEdicion_(id);
                 if (reg) {
                     cargarRegistroEnFormulario_(reg);
-                    mostrarMensaje_(`Atendiendo solicitud #${obtenerFolioRegistro_(reg)}.`, false);
+                    mostrarMensaje_(`Reunión #${obtenerFolioRegistro_(reg)} cargada para agendar.`, false);
                     document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
             } else if (accion === 'eliminar') {
@@ -774,7 +791,7 @@
 
                     <div class="md:col-span-3">
                         <label class="block text-xs font-bold text-stone-700 mb-1">Respuesta de solicitud / Acuerdos</label>
-                        <textarea id="sisreu-acuerdos" rows="2" placeholder="Escribe la respuesta, resolución o acuerdos de la solicitud..."
+                        <textarea id="sisreu-acuerdos" rows="2" placeholder="Escribe los detalles de agenda o acuerdos de la reunión..."
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800"></textarea>
                     </div>
 
@@ -783,7 +800,7 @@
                             Cancelar
                         </button>
                         <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
-                            RESPUESTA DE SOLICITUD
+                            SOLICITUD AGENDADA
                         </button>
                     </div>
                 </form>
@@ -832,7 +849,7 @@
                         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/80 pb-3">
                             <div>
                                 <h4 class="text-xs font-extrabold uppercase tracking-wide text-stone-800">Conexión Lifesize</h4>
-                                <p class="text-[11px] text-stone-500">Acceso directo a <span class="font-mono font-semibold text-stone-700">${escaparHtml_(LIFESIZE_URL)}</span></p>
+                                <p id="sisreu-lifesize-estado" class="text-[11px] text-stone-500">Acceso directo a <span class="font-mono font-semibold text-stone-700">${escaparHtml_(LIFESIZE_URL)}</span></p>
                             </div>
                             <button type="button" id="sisreu-btn-abrir-lifesize"
                                 class="px-4 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
@@ -868,7 +885,7 @@
                             <iframe id="sisreu-lifesize-iframe" title="Lifesize WebApp"
                                 class="w-full h-[420px] border-0"></iframe>
                             <p class="px-3 py-2 text-[11px] text-stone-500 bg-stone-50 border-t border-stone-200">
-                                Si Lifesize no carga dentro del marco por seguridad del navegador, usa el botón <strong>Abrir Lifesize</strong> para abrirlo en una pestaña nueva.
+                                Si Lifesize bloquea el inicio de sesión automático dentro del marco por seguridad del navegador, usa el botón <strong>Abrir Lifesize</strong> y pega las credenciales con <strong>Copiar</strong>.
                             </p>
                         </div>
                     </div>
@@ -879,6 +896,7 @@
         poblarSelectCentros_('', '');
         actualizarEtiquetaLugar_('PRESENCIAL');
         enlazarEventosSistemas_();
+        iniciarSesionLifesizeAlCargar_();
         renderizarEncabezadoSolicitudAbierta_();
         renderizarTablaReuniones_();
     }
