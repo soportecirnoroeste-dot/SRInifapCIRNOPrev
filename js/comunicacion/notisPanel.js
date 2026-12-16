@@ -190,14 +190,41 @@
             .replace(/'/g, '&#39;');
     }
 
+    function formatearHoraCorta_(rawFecha) {
+        if (!rawFecha) return '';
+        const d = new Date(String(rawFecha).replace(' ', 'T'));
+        if (isNaN(d.getTime())) return String(rawFecha).slice(11, 16);
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
     function posicionarDropdownCampanita_(panel, btn) {
         if (!panel || !btn) return;
         const rect = btn.getBoundingClientRect();
-        const anchoPanel = Math.min(384, window.innerWidth - 16);
+        const anchoPanel = Math.min(390, window.innerWidth - 16);
         const leftPos = Math.max(8, Math.min(window.innerWidth - anchoPanel - 8, rect.right - anchoPanel));
         panel.style.width = `${anchoPanel}px`;
         panel.style.left = `${leftPos}px`;
         panel.style.top = `${rect.bottom + 8}px`;
+    }
+
+    function obtenerListaNotisActiva_() {
+        if (Array.isArray(avisosCampanita_) && avisosCampanita_.length > 0) {
+            return avisosCampanita_;
+        }
+        try {
+            const keys = Object.keys(localStorage).filter(k => k.startsWith('sri_avisos_norman_v1_'));
+            for (const k of keys) {
+                const raw = localStorage.getItem(k);
+                const arr = raw ? JSON.parse(raw) : [];
+                if (Array.isArray(arr) && arr.length > 0) {
+                    return arr.map(a => ({
+                        ...a,
+                        hora: a.hora || formatearHoraCorta_(a.fecha)
+                    }));
+                }
+            }
+        } catch (e) { }
+        return [];
     }
 
     function renderizarDropdownCampanita_() {
@@ -208,7 +235,7 @@
         if (!panel) {
             panel = document.createElement('div');
             panel.id = 'sri-dropdown-campanita';
-            panel.className = 'hidden fixed z-[155] w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden';
+            panel.className = 'hidden fixed z-[155] w-80 sm:w-[390px] bg-white rounded-2xl shadow-xl border border-stone-200 overflow-hidden';
             document.body.appendChild(panel);
 
             document.addEventListener('click', (e) => {
@@ -231,28 +258,44 @@
             });
         }
 
-        const itemsHtml = avisosCampanita_.length > 0
-            ? avisosCampanita_.map((a) => `
-                <button type="button" data-campanita-accion="${escapHtml_(a.accion || 'pendientes')}"
-                    class="w-full text-left px-3.5 py-2.5 border-b border-stone-100 last:border-b-0 hover:bg-emerald-50/60 transition-colors cursor-pointer ${a.leido ? 'opacity-70' : 'bg-emerald-50/30'}">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(a.titulo || 'Norman')}</span>
-                        <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(a.hora || '')}</span>
-                    </div>
-                    <p class="text-xs text-stone-700 mt-0.5 line-clamp-2 normal-case" style="text-transform:none;">${escapHtml_(a.texto)}</p>
-                </button>
-            `).join('')
-            : `<div class="py-7 px-4 text-center text-xs text-stone-400">Sin notificaciones recientes.</div>`;
+        const lista = obtenerListaNotisActiva_();
+        const noLeidas = lista.filter(a => !a.leido).length;
+
+        const itemsHtml = lista.length > 0
+            ? lista.map((a, idx) => {
+                const horaTxt = a.hora || formatearHoraCorta_(a.fecha);
+                const puntoEstado = a.leido
+                    ? '<span class="w-2 h-2 rounded-full bg-stone-300 shrink-0"></span>'
+                    : '<span class="w-2 h-2 rounded-full bg-[#249444] shrink-0"></span>';
+
+                return `
+                    <button type="button" data-campanita-idx="${idx}" data-campanita-accion="${escapHtml_(a.accion || 'pendientes')}"
+                        class="w-full text-left px-4 py-3 border-b border-stone-100 last:border-b-0 hover:bg-emerald-50/60 transition-colors cursor-pointer ${a.leido ? 'bg-white opacity-80' : 'bg-emerald-50/35'}">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                ${puntoEstado}
+                                <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(a.titulo || 'Norman')}</span>
+                            </div>
+                            <span class="text-[10px] font-semibold text-stone-400 shrink-0">${escapHtml_(horaTxt)}</span>
+                        </div>
+                        <p class="text-xs text-stone-700 mt-1 pl-4 leading-snug normal-case" style="text-transform:none;">${escapHtml_(a.texto)}</p>
+                    </button>
+                `;
+            }).join('')
+            : `<div class="py-8 px-4 text-center text-xs text-stone-400">No hay notificaciones por ahora.</div>`;
 
         panel.innerHTML = `
-            <div class="px-4 py-3 bg-stone-50/80 border-b border-stone-200/80 flex items-center justify-between gap-2">
-                <span class="text-[11px] font-black uppercase tracking-wider text-[#249444]">Notificaciones • Norman</span>
+            <div class="px-4 py-3 bg-stone-50 border-b border-stone-200/80 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
-                    <button type="button" id="btn-campanita-marcar-leidos" class="text-[10px] font-bold text-[#249444] hover:underline cursor-pointer">Marcar leídos</button>
-                    <button type="button" id="btn-campanita-abrir-config" class="text-[10px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Config</button>
+                    <span class="text-[11px] font-black uppercase tracking-wider text-stone-800">Notificaciones</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black ${noLeidas > 0 ? 'bg-[#249444] text-white' : 'bg-stone-200 text-stone-600'}">${noLeidas}</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button type="button" id="btn-campanita-marcar-leidos" class="text-[11px] font-bold text-[#249444] hover:underline cursor-pointer">Marcar leídos</button>
+                    <button type="button" id="btn-campanita-abrir-config" class="text-[11px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Ajustes</button>
                 </div>
             </div>
-            <div class="max-h-72 overflow-y-auto">${itemsHtml}</div>
+            <div class="max-h-80 overflow-y-auto divide-y divide-stone-100">${itemsHtml}</div>
         `;
 
         posicionarDropdownCampanita_(panel, btn);
@@ -260,6 +303,10 @@
 
         panel.querySelectorAll('[data-campanita-accion]').forEach((el) => {
             el.addEventListener('click', async () => {
+                const idx = Number(el.getAttribute('data-campanita-idx'));
+                if (!Number.isNaN(idx) && avisosCampanita_[idx]) {
+                    avisosCampanita_[idx].leido = true;
+                }
                 const acc = el.getAttribute('data-campanita-accion') || 'pendientes';
                 cerrarPanel_();
                 if (acc === 'pendientes') {
@@ -299,7 +346,9 @@
             cerrarPanel_();
             return;
         }
-        avisosCampanita_ = Array.isArray(avisos) ? avisos : [];
+        if (Array.isArray(avisos) && avisos.length > 0) {
+            avisosCampanita_ = avisos;
+        }
         renderizarDropdownCampanita_();
     }
 
