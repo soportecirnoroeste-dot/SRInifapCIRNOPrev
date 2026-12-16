@@ -20,6 +20,8 @@
         catalogoParticipantes: [],
         participantesSeleccionados: [],
         reuniones: [],
+        solicitudActiva: null,
+        tabAtencion: 'LISTADO',
         editandoId: null,
         folioFoco: '',
         filtroTexto: '',
@@ -57,6 +59,25 @@
             return await window.API.reuniones(payload);
         }
         return null;
+    }
+
+    function obtenerFolioRegistro_(reg) {
+        if (!reg || typeof reg !== 'object') return '';
+        return String(reg.SRISReuId ?? reg.reuId ?? reg.id ?? '').trim();
+    }
+
+    function seleccionarSolicitudPorFolio_(folio) {
+        const clave = String(folio || '').trim();
+        if (!clave) {
+            state.solicitudActiva = null;
+            return null;
+        }
+        const encontrada = (state.reuniones || []).find((r) => obtenerFolioRegistro_(r) === clave) || null;
+        state.solicitudActiva = encontrada;
+        if (encontrada) {
+            state.editandoId = encontrada.id ?? obtenerFolioRegistro_(encontrada);
+        }
+        return encontrada;
     }
 
     function resolverParticipanteDesdeEntrada_(entrada) {
@@ -131,20 +152,10 @@
         const titulo = String(datos.titulo || datos.asunto || '').trim();
         const fecha = String(datos.fecha || '').trim();
         const horaInicio = String(datos.horaInicio || '').trim();
-        const modalidad = String(datos.modalidad || 'PRESENCIAL').trim().toUpperCase();
-        const sedeOLugar = String(datos.sedeOLugar || '').trim();
 
         if (!titulo) return { valido: false, mensaje: 'Ingresa el asunto o título de la reunión.' };
         if (!fecha) return { valido: false, mensaje: 'Selecciona la fecha de la reunión.' };
         if (!horaInicio) return { valido: false, mensaje: 'Indica la hora de inicio.' };
-
-        const reglasLugar = window.SisReuCasc
-            ? window.SisReuCasc.resolverCamposRequeridos_(modalidad)
-            : { requiereSede: true, requiereEnlace: false };
-
-        if ((reglasLugar.requiereSede || reglasLugar.requiereEnlace) && !sedeOLugar) {
-            return { valido: false, mensaje: 'Especifica la sala, sede o enlace de la reunión.' };
-        }
 
         return { valido: true, mensaje: '' };
     }
@@ -173,8 +184,13 @@
 
         state.contexto = contextoBase;
         state.editandoId = null;
+        state.solicitudActiva = null;
+        state.tabAtencion = 'LISTADO';
         state.participantesSeleccionados = [];
         state.reuniones = cargarCacheLocal_();
+
+        const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
+        const regIdInt = parseInt(state.contexto.regId, 10) || 0;
 
         if (state.contexto.esSolicitante) {
             if (window.SisReuCasc) {
@@ -188,8 +204,8 @@
 
             const respLista = await llamarApiReuniones_({
                 accion: 'LISTAR_SOLICITANTE',
-                empNum: parseInt(state.contexto.noEmp, 10) || 0,
-                regId: parseInt(state.contexto.regId, 10) || 0,
+                empNum: empNumInt,
+                regId: regIdInt,
                 estatus: 'TODOS'
             }).catch(() => null);
 
@@ -199,6 +215,17 @@
             }
         } else {
             state.catalogoParticipantes = [];
+            const respLista = await llamarApiReuniones_({
+                accion: 'LISTAR',
+                empNum: empNumInt,
+                regId: regIdInt,
+                estatus: 'TODOS'
+            }).catch(() => null);
+
+            if (respLista && respLista.success && Array.isArray(respLista.data)) {
+                state.reuniones = respLista.data;
+                guardarCacheLocal_();
+            }
         }
 
         let folioDetectado = String(opts.reuId || '').trim();
@@ -215,6 +242,7 @@
 
         state.folioFoco = folioDetectado;
         if (folioDetectado) {
+            seleccionarSolicitudPorFolio_(folioDetectado);
             try {
                 sessionStorage.removeItem('sri_reu_foco_id');
                 sessionStorage.removeItem('sri_reu_abrir_modulo');
@@ -313,9 +341,9 @@
             return solicitarReunion_(payload);
         }
 
-        const esEdicion = Boolean(state.editandoId);
-        if (esEdicion && !state.contexto.permisos.editar) {
-            return { ok: false, mensaje: 'No tienes permiso para editar reuniones.' };
+        const esEdicion = Boolean(state.editandoId || state.solicitudActiva);
+        if (esEdicion && !state.contexto.permisos.editar && !state.contexto.permisos.agregar) {
+            return { ok: false, mensaje: 'No tienes permiso para responder o actualizar reuniones.' };
         }
         if (!esEdicion && !state.contexto.permisos.agregar) {
             return { ok: false, mensaje: 'No tienes permiso para registrar nuevas reuniones.' };
@@ -327,57 +355,95 @@
         }
 
         const ahoraIso = new Date().toISOString();
+        const baseActiva = state.solicitudActiva || {};
+        const folioActual = state.editandoId || obtenerFolioRegistro_(baseActiva) || `REU-${Date.now()}`;
+        const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
+        const regIdInt = parseInt(payload.regId ?? baseActiva.regId ?? state.contexto.regId ?? 0, 10) || 0;
+        const cenIdInt = parseInt(payload.cenId ?? baseActiva.cenId ?? state.contexto.cenId ?? 0, 10) || 0;
+
         const registro = {
-            id: esEdicion ? state.editandoId : `REU-${Date.now()}`,
+            ...baseActiva,
+            id: folioActual,
+            SRISReuId: baseActiva.SRISReuId ?? folioActual,
             titulo: String(payload.titulo).trim(),
             asunto: String(payload.titulo).trim(),
-            tipo: String(payload.tipo || 'ORDINARIA').trim().toUpperCase(),
-            modalidad: String(payload.modalidad || 'PRESENCIAL').trim().toUpperCase(),
+            tipo: String(payload.tipo || baseActiva.tipo || 'ORDINARIA').trim().toUpperCase(),
+            modalidad: String(payload.modalidad || baseActiva.modalidad || 'PRESENCIAL').trim().toUpperCase(),
             estatus: String(payload.estatus || 'PROGRAMADA').trim().toUpperCase(),
             fecha: String(payload.fecha).trim(),
             horaInicio: String(payload.horaInicio).trim(),
-            horaFin: String(payload.horaFin || '').trim(),
-            regId: String(payload.regId || '').trim(),
-            cenId: String(payload.cenId || '').trim(),
+            horaFin: String(payload.horaFin || baseActiva.horaFin || '').trim(),
+            regId: String(payload.regId ?? baseActiva.regId ?? '').trim(),
+            cenId: String(payload.cenId ?? baseActiva.cenId ?? '').trim(),
             sedeOLugar: String(payload.sedeOLugar || '').trim(),
-            responsableEmp: String(payload.responsableEmp || state.contexto.noEmp || '').trim(),
-            participantes: String(payload.participantes || '').trim(),
+            atendidoPorEmp: String(state.contexto.noEmp || '').trim(),
+            responsableEmp: String(payload.responsableEmp || baseActiva.responsableEmp || state.contexto.noEmp || '').trim(),
+            participantes: String(payload.participantes || baseActiva.participantesTexto || baseActiva.participantes || '').trim(),
             acuerdos: String(payload.acuerdos || '').trim(),
+            respuestaSolicitud: String(payload.respuesta || payload.acuerdos || '').trim(),
             actualizadoEn: ahoraIso
         };
 
-        if (esEdicion) {
-            state.reuniones = state.reuniones.map((item) => (item.id === registro.id ? registro : item));
+        const respApi = await llamarApiReuniones_({
+            accion: esEdicion ? 'RESPONDER' : 'GUARDAR',
+            reuId: parseInt(folioActual, 10) || folioActual,
+            empAutor: empNumInt,
+            regId: regIdInt,
+            cenId: cenIdInt,
+            asunto: registro.titulo,
+            fecha: registro.fecha,
+            horaInicio: registro.horaInicio,
+            horaFin: registro.horaFin,
+            estatus: registro.estatus,
+            modalidad: registro.modalidad,
+            sedeOLugar: registro.sedeOLugar,
+            respuesta: registro.respuestaSolicitud,
+            acuerdos: registro.acuerdos
+        }).catch(() => null);
+
+        if (respApi && respApi.success === false) {
+            return { ok: false, mensaje: respApi.message || 'No se pudo guardar la respuesta de la solicitud.' };
+        }
+
+        const existeEnLista = state.reuniones.some((item) => obtenerFolioRegistro_(item) === String(folioActual));
+        if (existeEnLista) {
+            state.reuniones = state.reuniones.map((item) => (obtenerFolioRegistro_(item) === String(folioActual) ? registro : item));
         } else {
             state.reuniones = [registro, ...state.reuniones];
         }
 
+        state.solicitudActiva = registro;
         state.editandoId = null;
         guardarCacheLocal_();
 
         return {
             ok: true,
-            mensaje: esEdicion ? 'Reunión actualizada correctamente.' : 'Reunión registrada correctamente.',
+            mensaje: respApi?.message || (esEdicion ? 'Respuesta de solicitud guardada correctamente.' : 'Reunión registrada correctamente.'),
             registro
         };
     }
 
     function prepararEdicion_(id) {
-        const encontrada = state.reuniones.find((r) => r.id === id) || null;
-        state.editandoId = encontrada ? encontrada.id : null;
+        const clave = String(id || '').trim();
+        const encontrada = state.reuniones.find((r) => obtenerFolioRegistro_(r) === clave || String(r.id) === clave) || null;
+        state.solicitudActiva = encontrada;
+        state.editandoId = encontrada ? (encontrada.id ?? obtenerFolioRegistro_(encontrada)) : null;
         return encontrada;
     }
 
     function cancelarEdicion_() {
         state.editandoId = null;
+        state.solicitudActiva = null;
     }
 
     function eliminarReunion_(id) {
         if (!state.contexto.permisos.eliminar) {
             return { ok: false, mensaje: 'No tienes permiso para eliminar reuniones.' };
         }
-        state.reuniones = state.reuniones.filter((r) => r.id !== id);
-        if (state.editandoId === id) state.editandoId = null;
+        const clave = String(id || '').trim();
+        state.reuniones = state.reuniones.filter((r) => obtenerFolioRegistro_(r) !== clave && String(r.id) !== clave);
+        if (String(state.editandoId) === clave) state.editandoId = null;
+        if (obtenerFolioRegistro_(state.solicitudActiva) === clave) state.solicitudActiva = null;
         guardarCacheLocal_();
         return { ok: true, mensaje: 'Reunión eliminada.' };
     }
@@ -396,7 +462,7 @@
             const cumpleEst = est === 'TODOS' || String(r.estatus || '').toUpperCase() === est;
             if (!cumpleEst) return false;
             if (!txt) return true;
-            const bolsa = `${r.id} ${r.asunto || ''} ${r.titulo || ''} ${r.tipo || ''} ${r.sedeOLugar || ''} ${r.participantesTexto || r.participantes || ''}`.toLowerCase();
+            const bolsa = `${obtenerFolioRegistro_(r)} ${r.asunto || ''} ${r.titulo || ''} ${r.solicitanteNombre || ''} ${r.solicitanteEmpNum || ''} ${r.tipo || ''} ${r.sedeOLugar || ''} ${r.participantesTexto || r.participantes || ''}`.toLowerCase();
             return bolsa.includes(txt);
         });
     }
@@ -404,6 +470,7 @@
     window.SisReuCore = {
         state,
         inicializar_,
+        seleccionarSolicitudPorFolio_,
         agregarParticipante_,
         quitarParticipante_,
         limpiarParticipantes_,
