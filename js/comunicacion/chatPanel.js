@@ -1475,7 +1475,13 @@
 
             document.getElementById('btn-abrir-notis')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                mostrarModalNotificaciones_();
+                const listaFormateada = (estado.avisosNorman || []).map((a) => ({
+                    ...a,
+                    hora: formatearHoraCorta_(a.fecha)
+                }));
+                if (window.SriNotisPanel && typeof window.SriNotisPanel.alternarPanel === 'function') {
+                    window.SriNotisPanel.alternarPanel(listaFormateada);
+                }
             });
         }
 
@@ -1961,9 +1967,9 @@
                 <div class="flex items-center justify-between mb-2 px-0.5">
                     <span class="text-[10px] font-black uppercase tracking-wider text-stone-500">Pendientes de trabajar</span>
                     ${hayHechos
-                        ? `<button type="button" id="btn-limpiar-pendientes-hechos" class="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer">Limpiar hechos</button>`
-                        : `<span class="text-[10px] text-stone-400">${estado.pendientes.filter(p => !p.hecho).length} abiertos</span>`
-                    }
+                ? `<button type="button" id="btn-limpiar-pendientes-hechos" class="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer">Limpiar hechos</button>`
+                : `<span class="text-[10px] text-stone-400">${estado.pendientes.filter(p => !p.hecho).length} abiertos</span>`
+            }
                 </div>
 
                 <div class="space-y-1.5 max-h-[290px] overflow-y-auto pr-1">
