@@ -16,7 +16,8 @@
         chatNotis: "https://api.srinifapcirno.dpdns.org/api/chat-notis",
         ctrlPermisos: "https://api.srinifapcirno.dpdns.org/api/ctrl-permisos",
         cnfgMenu: "https://api.srinifapcirno.dpdns.org/api/cnfg-menu",
-        personal: "https://api.srinifapcirno.dpdns.org/api/personal"
+        personal: "https://api.srinifapcirno.dpdns.org/api/personal",
+        reuniones: "https://api.srinifapcirno.dpdns.org/api/reuniones"
     };
 
     function obtenerUrlLoginActual_() {
@@ -109,6 +110,17 @@
             return urlPuente.replace("/api/puente-operacion", "/api/personal");
         }
         return DEFAULT_URLS.personal;
+    }
+
+    function obtenerUrlReunionesActual_() {
+        if (window.SRIAmbiente && window.SRIAmbiente.reunionesUrl) {
+            return window.SRIAmbiente.reunionesUrl;
+        }
+        const urlPuente = obtenerUrlPuenteOperacionActual_();
+        if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
+            return urlPuente.replace("/api/puente-operacion", "/api/reuniones");
+        }
+        return DEFAULT_URLS.reuniones;
     }
 
     function obtenerTokenSesionActual_() {
@@ -505,6 +517,52 @@
         },
         async cerrarSesionChat(datos = {}) {
             return await callChatNotisDirecto("CERRAR_SESION", datos);
+        },
+        async reuniones(datos = {}) {
+            const controller = new AbortController();
+            const timerId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+            try {
+                const urlReu = obtenerUrlReunionesActual_();
+                const { headers, database } = obtenerContextoBackendDirecto_();
+                const payload = (datos && typeof datos === "object") ? datos : {};
+                const empSesion = obtenerEmpSesionActual();
+                const regSesion = obtenerRegIdSesionActual_();
+
+                const response = await fetch(urlReu, {
+                    method: "POST",
+                    mode: "cors",
+                    signal: controller.signal,
+                    headers,
+                    body: JSON.stringify({
+                        ...(empSesion && !payload.empAutor && !payload.noEmpleadoSesion ? { empAutor: empSesion } : {}),
+                        ...(empSesion && !payload.empNum && !payload.solicitanteEmpNum ? { empNum: empSesion } : {}),
+                        ...(regSesion > 0 && payload.regId === undefined && payload.SRIRegId === undefined ? { regId: regSesion } : {}),
+                        ...payload,
+                        accion: String(payload.accion || payload.action || "LISTAR_SOLICITANTE").trim().toUpperCase(),
+                        ...(database && !payload.database ? { database } : {})
+                    })
+                });
+
+                return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
+            } catch (error) {
+                const esTimeout = error?.name === "AbortError";
+                const statusCode = error?.status || 0;
+                const mensajeError = esTimeout
+                    ? "Tiempo de espera agotado al conectar con el servidor."
+                    : "Error de conexión con el módulo de reuniones.";
+
+                console.error("Error en API.reuniones:", error);
+                return {
+                    success: false,
+                    status: statusCode,
+                    unauthorized: statusCode === 401,
+                    message: mensajeError,
+                    data: []
+                };
+            } finally {
+                clearTimeout(timerId);
+            }
         },
         async login(usuario, password, extra = {}) {
             const controller = new AbortController();
