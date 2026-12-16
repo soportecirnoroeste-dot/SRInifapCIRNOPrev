@@ -6,6 +6,7 @@
     const ICONO_LIMPIO = './IA_SRI.png';
     const COOLDOWN_AUDIO_MS = 900;
     const STORAGE_KEY = 'sri_notis_config_v1';
+    const AVISOS_PREFIX = 'sri_avisos_norman_v1_';
 
     let audioCtx_ = null;
     let audioElemento_ = null;
@@ -197,19 +198,32 @@
         return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
-    function posicionarDropdownCampanita_(panel, btn) {
-        if (!panel || !btn) return;
-        const ancla = document.getElementById('btn-menu-salir') || btn;
-        const rectAncla = ancla.getBoundingClientRect();
-        const rectBtn = btn.getBoundingClientRect();
-        const anchoPanel = Math.min(340, window.innerWidth - 16);
-        const rightEdge = Math.max(rectAncla.right, rectBtn.right);
-        const leftPos = Math.max(8, Math.min(window.innerWidth - anchoPanel - 8, rightEdge - anchoPanel));
-        const topPos = Math.max(rectAncla.bottom, rectBtn.bottom) + 8;
+    function obtenerClaveStorageAvisos_() {
+        try {
+            const emp = sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || localStorage.getItem('usuario_sesion');
+            if (emp && String(emp).trim()) return AVISOS_PREFIX + String(emp).trim();
+            const keys = Object.keys(localStorage).filter(k => k.startsWith(AVISOS_PREFIX));
+            return keys[0] || (AVISOS_PREFIX + 'general');
+        } catch (e) {
+            return AVISOS_PREFIX + 'general';
+        }
+    }
 
-        panel.style.width = `${anchoPanel}px`;
-        panel.style.left = `${leftPos}px`;
-        panel.style.top = `${topPos}px`;
+    function persistirAvisosLocal_(lista) {
+        try {
+            localStorage.setItem(obtenerClaveStorageAvisos_(), JSON.stringify(lista.slice(0, 30)));
+        } catch (e) { }
+        const badge = document.getElementById('badge-btn-notis');
+        if (badge) {
+            const noLeidos = lista.filter(a => !a.leido).length;
+            if (noLeidos > 0) {
+                badge.textContent = noLeidos > 99 ? '99+' : String(noLeidos);
+                badge.classList.remove('hidden');
+            } else {
+                badge.textContent = '';
+                badge.classList.add('hidden');
+            }
+        }
     }
 
     function obtenerListaNotisActiva_() {
@@ -217,19 +231,32 @@
             return avisosCampanita_;
         }
         try {
-            const keys = Object.keys(localStorage).filter(k => k.startsWith('sri_avisos_norman_v1_'));
-            for (const k of keys) {
-                const raw = localStorage.getItem(k);
-                const arr = raw ? JSON.parse(raw) : [];
-                if (Array.isArray(arr) && arr.length > 0) {
-                    return arr.map(a => ({
-                        ...a,
-                        hora: a.hora || formatearHoraCorta_(a.fecha)
-                    }));
-                }
+            const raw = localStorage.getItem(obtenerClaveStorageAvisos_());
+            const arr = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(arr) && arr.length > 0) {
+                avisosCampanita_ = arr.map(a => ({
+                    ...a,
+                    hora: a.hora || formatearHoraCorta_(a.fecha)
+                }));
+                return avisosCampanita_;
             }
         } catch (e) { }
         return [];
+    }
+
+    function posicionarDropdownCampanita_(panel, btn) {
+        if (!panel || !btn) return;
+        const ancla = document.getElementById('btn-menu-salir') || btn;
+        const rectAncla = ancla.getBoundingClientRect();
+        const rectBtn = btn.getBoundingClientRect();
+        const anchoPanel = Math.min(350, window.innerWidth - 16);
+        const rightEdge = Math.max(rectAncla.right, rectBtn.right);
+        const leftPos = Math.max(8, Math.min(window.innerWidth - anchoPanel - 8, rightEdge - anchoPanel));
+        const topPos = Math.max(rectAncla.bottom, rectBtn.bottom) + 8;
+
+        panel.style.width = `${anchoPanel}px`;
+        panel.style.left = `${leftPos}px`;
+        panel.style.top = `${topPos}px`;
     }
 
     function renderizarDropdownCampanita_() {
@@ -240,7 +267,7 @@
         if (!panel) {
             panel = document.createElement('div');
             panel.id = 'sri-dropdown-campanita';
-            panel.className = 'hidden fixed z-[155] w-80 sm:w-[340px] bg-white rounded-2xl shadow-lg border border-stone-200 overflow-hidden';
+            panel.className = 'hidden fixed z-[155] w-80 sm:w-[350px] bg-white rounded-2xl shadow-lg border border-stone-200 overflow-hidden';
             document.body.appendChild(panel);
 
             document.addEventListener('click', (e) => {
@@ -274,17 +301,22 @@
                     : '<span class="w-2 h-2 rounded-full bg-[#249444] shrink-0"></span>';
 
                 return `
-                    <button type="button" data-campanita-idx="${idx}" data-campanita-accion="${escapHtml_(a.accion || 'pendientes')}"
-                        class="w-full text-left px-4 py-2.5 border-b border-stone-100 last:border-b-0 hover:bg-emerald-50/60 transition-colors cursor-pointer ${a.leido ? 'bg-white opacity-80' : 'bg-emerald-50/35'}">
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="flex items-center gap-2 min-w-0">
-                                ${puntoEstado}
-                                <span class="text-[11px] font-bold text-stone-800 truncate">${escapHtml_(a.titulo || 'Norman')}</span>
+                    <div class="flex items-start justify-between gap-2 px-4 py-2.5 border-b border-stone-100 last:border-b-0 hover:bg-emerald-50/60 transition-colors ${a.leido ? 'bg-white opacity-80' : 'bg-emerald-50/35'}">
+                        <button type="button" data-campanita-idx="${idx}" data-campanita-accion="${escapHtml_(a.accion || 'pendientes')}"
+                            class="flex-1 min-w-0 text-left cursor-pointer">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    ${puntoEstado}
+                                    <span class="text-[11px] font-bold text-stone-800 truncate">${escapHtml_(a.titulo || 'Norman')}</span>
+                                </div>
+                                <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(horaTxt)}</span>
                             </div>
-                            <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(horaTxt)}</span>
-                        </div>
-                        <p class="text-xs text-stone-700 mt-1 pl-4 leading-snug normal-case" style="text-transform:none;">${escapHtml_(a.texto)}</p>
-                    </button>
+                            <p class="text-xs text-stone-700 mt-1 pl-4 leading-snug normal-case" style="text-transform:none;">${escapHtml_(a.texto)}</p>
+                        </button>
+                        <button type="button" data-campanita-eliminar-idx="${idx}" data-campanita-eliminar-id="${escapHtml_(a.id || '')}"
+                            title="Eliminar notificación"
+                            class="w-6 h-6 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-sm font-bold leading-none cursor-pointer shrink-0">&times;</button>
+                    </div>
                 `;
             }).join('')
             : `<div class="py-6 px-4 text-center text-xs text-stone-400">Sin notificaciones por ahora.</div>`;
@@ -297,7 +329,7 @@
                 </div>
                 <div class="flex items-center gap-3">
                     <button type="button" id="btn-campanita-marcar-leidos" class="text-[11px] font-semibold text-[#249444] hover:underline cursor-pointer">Marcar leídos</button>
-                    <button type="button" id="btn-campanita-abrir-config" class="text-[11px] font-semibold text-stone-500 hover:text-stone-800 cursor-pointer">Ajustes</button>
+                    <button type="button" id="btn-campanita-eliminar-todas" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">Eliminar todas</button>
                 </div>
             </div>
             <div class="max-h-72 overflow-y-auto">${itemsHtml}</div>
@@ -311,6 +343,7 @@
                 const idx = Number(el.getAttribute('data-campanita-idx'));
                 if (!Number.isNaN(idx) && avisosCampanita_[idx]) {
                     avisosCampanita_[idx].leido = true;
+                    persistirAvisosLocal_(avisosCampanita_);
                 }
                 const acc = el.getAttribute('data-campanita-accion') || 'pendientes';
                 cerrarPanel_();
@@ -321,19 +354,38 @@
             });
         });
 
+        panel.querySelectorAll('[data-campanita-eliminar-idx]').forEach((btnDel) => {
+            btnDel.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idx = Number(btnDel.getAttribute('data-campanita-idx'));
+                const id = btnDel.getAttribute('data-campanita-eliminar-id');
+                if (!Number.isNaN(idx)) {
+                    avisosCampanita_ = avisosCampanita_.filter((_, i) => i !== idx);
+                }
+                persistirAvisosLocal_(avisosCampanita_);
+                if (typeof window.SriComunicacionPanel?.eliminarAvisoNorman === 'function') {
+                    window.SriComunicacionPanel.eliminarAvisoNorman(id || idx);
+                }
+                renderizarDropdownCampanita_();
+            });
+        });
+
         document.getElementById('btn-campanita-marcar-leidos')?.addEventListener('click', (e) => {
             e.stopPropagation();
             avisosCampanita_ = avisosCampanita_.map((x) => ({ ...x, leido: true }));
+            persistirAvisosLocal_(avisosCampanita_);
             window.SriComunicacionPanel?.marcarLeidosNorman?.();
             renderizarDropdownCampanita_();
         });
 
-        document.getElementById('btn-campanita-abrir-config')?.addEventListener('click', (e) => {
+        document.getElementById('btn-campanita-eliminar-todas')?.addEventListener('click', (e) => {
             e.stopPropagation();
-            cerrarPanel_();
-            if (window.SriNotisPanel && typeof window.SriNotisPanel.abrirModal === 'function') {
-                window.SriNotisPanel.abrirModal();
+            avisosCampanita_ = [];
+            persistirAvisosLocal_(avisosCampanita_);
+            if (typeof window.SriComunicacionPanel?.limpiarAvisosNorman === 'function') {
+                window.SriComunicacionPanel.limpiarAvisosNorman();
             }
+            renderizarDropdownCampanita_();
         });
     }
 
@@ -432,6 +484,7 @@
         sincronizarUI: sincronizarUI_,
         setAvisos: (lista = []) => {
             avisosCampanita_ = Array.isArray(lista) ? lista : [];
+            persistirAvisosLocal_(avisosCampanita_);
             const panel = document.getElementById('sri-dropdown-campanita');
             if (panel && !panel.classList.contains('hidden')) {
                 renderizarDropdownCampanita_();
