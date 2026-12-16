@@ -356,11 +356,19 @@
         estado.contadores.notificaciones = noLeidosNorman;
     }
 
-    function registrarAvisoNorman_(titulo, texto, accion = 'pendientes', sonar = false) {
+    function registrarAvisoNorman_(titulo, texto, accion = 'pendientes', sonar = false, refKey = '') {
         const limpioTexto = String(texto || '').trim();
         if (!limpioTexto) return;
+
+        if (refKey && (estado.avisosNorman || []).some(a => a.refKey === refKey)) {
+            recalcularContadorCampanita_();
+            actualizarBadges_();
+            return;
+        }
+
         const nuevo = {
             id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
+            refKey: refKey || undefined,
             titulo: String(titulo || 'Norman').trim(),
             texto: limpioTexto,
             accion: accion,
@@ -373,7 +381,7 @@
         actualizarBadges_();
         if (sonar) {
             mostrarToastNotificacion_(nuevo.titulo, nuevo.texto, {
-                tag: 'sri-norman-' + nuevo.id,
+                tag: refKey || ('sri-norman-' + nuevo.id),
                 sonido: 'noti',
                 onClick: () => {
                     if (accion === 'asistente') abrirAsistenteFlotante();
@@ -388,6 +396,58 @@
         guardarAvisosNorman_();
         recalcularContadorCampanita_();
         actualizarBadges_();
+    }
+
+    function incorporarAvisoReunionNormanYPendientes_(textoAviso, { sonar = true } = {}) {
+        const txt = String(textoAviso || '').trim();
+        if (!txt) return;
+
+        const matchFolio = txt.match(/#(\d+)/);
+        const folioKey = matchFolio ? `reu_${matchFolio[1]}` : '';
+
+        const yaEnPendientes = folioKey
+            ? (estado.pendientes || []).some(p => p.refKey === folioKey)
+            : (estado.pendientes || []).some(p => String(p.texto || '').trim() === txt);
+
+        if (!yaEnPendientes) {
+            estado.pendientes.unshift({
+                id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
+                refKey: folioKey || undefined,
+                texto: txt,
+                hecho: false
+            });
+            guardarPendientes_();
+            if (estado.esIndex) {
+                renderizarCentro_();
+            } else {
+                actualizarBadges_();
+            }
+        }
+
+        const yaEnIA = (estado.mensajesIA || []).some(m => String(m.texto || '').trim() === txt);
+        if (!yaEnIA) {
+            estado.mensajesIA = [
+                ...(estado.mensajesIA || []),
+                {
+                    id: 'norman_reu_' + (folioKey || Date.now()),
+                    chatId: obtenerChatIdVivo_('IA', null) || null,
+                    canal: 'IA',
+                    rol: 'ASSISTANT',
+                    texto: txt,
+                    fecha: new Date().toISOString(),
+                    esMio: false
+                }
+            ];
+            if (estado.asistenteAbierto) {
+                renderizarAsistenteFlotante_();
+            }
+        }
+
+        registrarAvisoNorman_('Norman • Nueva solicitud de reunión', txt, 'pendientes', sonar, folioKey);
+
+        establecerAlertaSecretaria_(true);
+        if (estado.alertaSecreTimer) clearTimeout(estado.alertaSecreTimer);
+        estado.alertaSecreTimer = setTimeout(() => establecerAlertaSecretaria_(false), 4000);
     }
 
     function cargarChatIdsStorage_() {
@@ -2366,6 +2426,16 @@
                 actualizarBarraMiEstadoVisual_();
             }
 
+            if (Array.isArray(res.notificaciones)) {
+                res.notificaciones.forEach(n => {
+                    const txtNoti = String(n?.texto || '').trim();
+                    const esNotiReunion = txtNoti.includes('[PENDIENTE_REUNION');
+                    if (esNotiReunion && !n.leido) {
+                        incorporarAvisoReunionNormanYPendientes_(txtNoti, { sonar: permitirToastNuevo });
+                    }
+                });
+            }
+
             const listaContactos = Array.isArray(res.contactos) ? res.contactos.map(normalizarContacto_) : [];
             if (estado.burbujaActivaEmp) {
                 const actId = String(estado.burbujaActivaEmp).trim();
@@ -2602,6 +2672,7 @@
         abrirPendientes: () => mostrarCentroComunicacion('pendientes'),
         abrirNotificaciones: mostrarModalNotificaciones_,
         registrarAvisoNorman: registrarAvisoNorman_,
+        notificarSolicitudReunion: (texto, sonar = true) => incorporarAvisoReunionNormanYPendientes_(texto, { sonar }),
         probarSonidoNoti: reproducirSonidoNoti_,
         solicitarPermisos: desbloquearNotisYAudio_,
         abrirAsistente: abrirAsistenteFlotante,
