@@ -35,6 +35,38 @@
             : 'mb-4 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-50 text-[#16a34a] border border-emerald-200';
     }
 
+    function enfocarFolioSolicitado_() {
+        if (!window.SisReuCore) return;
+        const folio = String(window.SisReuCore.state.folioFoco || '').trim();
+        if (!folio) return;
+
+        const registro = (window.SisReuCore.state.reuniones || []).find((r) => {
+            const idCandidato = String(r.SRISReuId ?? r.reuId ?? r.id ?? '').trim();
+            return idCandidato === folio;
+        });
+
+        const selectorSeguro = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+            ? CSS.escape(folio)
+            : folio.replace(/["\\]/g, '\\$&');
+        const fila = document.querySelector(`[data-reu-id="${selectorSeguro}"]`);
+        if (fila) {
+            fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            fila.classList.add('ring-2', 'ring-[#249444]', 'bg-emerald-50/80');
+        }
+
+        const ctx = window.SisReuCore.state.contexto || {};
+        if (!ctx.esSolicitante && ctx.permisos?.editar && registro && typeof cargarRegistroEnFormulario_ === 'function') {
+            const idReal = registro.id ?? registro.SRISReuId ?? registro.reuId;
+            window.SisReuCore.prepararEdicion_(idReal);
+            cargarRegistroEnFormulario_(registro);
+            mostrarMensaje_(`Atendiendo solicitud #${folio}.`, false);
+        } else if (folio) {
+            mostrarMensaje_(`Mostrando solicitud #${folio}.`, false);
+        }
+
+        window.SisReuCore.state.folioFoco = '';
+    }
+
     function renderChipsParticipantesSolicitante_() {
         const cont = document.getElementById('sisreu-chips-participantes');
         if (!cont || !window.SisReuCore) return;
@@ -101,17 +133,19 @@
                     </td>
                 </tr>
             `;
+            enfocarFolioSolicitado_();
             return;
         }
 
         cuerpo.innerHTML = filas.map((r) => {
+            const folioFila = r.SRISReuId ?? r.reuId ?? r.id ?? '';
             const asunto = r.asunto || r.titulo || '';
             const participantes = r.participantesTexto || (Array.isArray(r.participantes)
                 ? r.participantes.map((p) => (typeof p === 'object' ? `${p.empNum} - ${p.nombre || p.empNum}` : p)).join(', ')
                 : String(r.participantes || ''));
 
             return `
-                <tr class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700">
+                <tr data-reu-id="${escaparHtml_(folioFila)}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors">
                     <td class="px-3 py-2.5 font-bold text-stone-800">${escaparHtml_(asunto)}</td>
                     <td class="px-3 py-2.5 whitespace-nowrap">${escaparHtml_(r.fecha)}</td>
                     <td class="px-3 py-2.5 whitespace-nowrap font-mono">${escaparHtml_(r.horaInicio)}</td>
@@ -125,6 +159,8 @@
                 </tr>
             `;
         }).join('');
+
+        enfocarFolioSolicitado_();
     }
 
     function renderizarVistaSolicitante_(contenedor, state) {
@@ -340,32 +376,38 @@
                     </td>
                 </tr>
             `;
+            enfocarFolioSolicitado_();
             return;
         }
 
-        cuerpo.innerHTML = filas.map((r) => `
-            <tr class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700">
-                <td class="px-3 py-2.5 font-mono text-[11px] text-stone-500">${escaparHtml_(r.id)}</td>
-                <td class="px-3 py-2.5">
-                    <div class="font-bold text-stone-800">${escaparHtml_(r.titulo)}</div>
-                    <div class="text-[11px] text-stone-500">${escaparHtml_(r.tipo)} · ${escaparHtml_(r.modalidad)}</div>
-                </td>
-                <td class="px-3 py-2.5 whitespace-nowrap">
-                    <div>${escaparHtml_(r.fecha)}</div>
-                    <div class="text-[11px] text-stone-500">${escaparHtml_(r.horaInicio)}${r.horaFin ? ` - ${escaparHtml_(r.horaFin)}` : ''}</div>
-                </td>
-                <td class="px-3 py-2.5">${escaparHtml_(r.sedeOLugar || '—')}</td>
-                <td class="px-3 py-2.5">
-                    <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#249444] border border-emerald-200/70">
-                        ${escaparHtml_(r.estatus)}
-                    </span>
-                </td>
-                <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                    ${perms.editar ? `<button type="button" data-accion="editar" data-id="${escaparHtml_(r.id)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 mr-1.5 cursor-pointer">Editar</button>` : ''}
-                    ${perms.eliminar ? `<button type="button" data-accion="eliminar" data-id="${escaparHtml_(r.id)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 cursor-pointer">Eliminar</button>` : ''}
-                </td>
-            </tr>
-        `).join('');
+        cuerpo.innerHTML = filas.map((r) => {
+            const folioFila = r.SRISReuId ?? r.reuId ?? r.id ?? '';
+            return `
+                <tr data-reu-id="${escaparHtml_(folioFila)}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors">
+                    <td class="px-3 py-2.5 font-mono text-[11px] text-stone-500">${escaparHtml_(r.id)}</td>
+                    <td class="px-3 py-2.5">
+                        <div class="font-bold text-stone-800">${escaparHtml_(r.titulo)}</div>
+                        <div class="text-[11px] text-stone-500">${escaparHtml_(r.tipo)} · ${escaparHtml_(r.modalidad)}</div>
+                    </td>
+                    <td class="px-3 py-2.5 whitespace-nowrap">
+                        <div>${escaparHtml_(r.fecha)}</div>
+                        <div class="text-[11px] text-stone-500">${escaparHtml_(r.horaInicio)}${r.horaFin ? ` - ${escaparHtml_(r.horaFin)}` : ''}</div>
+                    </td>
+                    <td class="px-3 py-2.5">${escaparHtml_(r.sedeOLugar || '—')}</td>
+                    <td class="px-3 py-2.5">
+                        <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#249444] border border-emerald-200/70">
+                            ${escaparHtml_(r.estatus)}
+                        </span>
+                    </td>
+                    <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                        ${perms.editar ? `<button type="button" data-accion="editar" data-id="${escaparHtml_(r.id)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 mr-1.5 cursor-pointer">Editar</button>` : ''}
+                        ${perms.eliminar ? `<button type="button" data-accion="eliminar" data-id="${escaparHtml_(r.id)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 cursor-pointer">Eliminar</button>` : ''}
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        enfocarFolioSolicitado_();
     }
 
     function cargarRegistroEnFormulario_(reg) {
