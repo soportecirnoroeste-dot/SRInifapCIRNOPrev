@@ -168,9 +168,11 @@
             ? window.location.pathname
             : './main.html';
         const params = new URLSearchParams();
+        params.set('depto', 'sistemas');
+        params.set('sub', 'reuniones');
         params.set('modulo', 'reuniones');
         if (idLimpio) params.set('reuId', idLimpio);
-        return `${baseUrl}?${params.toString()}${idLimpio ? `#reu-${idLimpio}` : '#reuniones'}`;
+        return `${baseUrl}?${params.toString()}${idLimpio ? `#reu-${idLimpio}` : '#sistemas-reuniones'}`;
     }
 
     function irAPantallaSolicitudReunion_(textoOFolio = '') {
@@ -178,6 +180,7 @@
         const folio = /^\d+$/.test(val) ? val : extraerFolioReunion_(val);
 
         try {
+            sessionStorage.setItem('sri_reu_abrir_modulo', '1');
             if (folio) {
                 sessionStorage.setItem('sri_reu_foco_id', folio);
             }
@@ -189,11 +192,7 @@
         }
 
         const destino = obtenerUrlPantallaSolicitud_(folio);
-        if (window.SistemaGlobal && typeof window.SistemaGlobal.navegarA === 'function') {
-            window.SistemaGlobal.navegarA(destino);
-        } else {
-            window.location.href = destino;
-        }
+        window.location.href = destino;
     }
 
     function esErrorRateLimit_(err) {
