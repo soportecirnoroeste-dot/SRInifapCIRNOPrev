@@ -198,6 +198,43 @@
         return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
+    function extraerFolio_(texto) {
+        const match = String(texto || '').match(/#(\d+)/);
+        return match ? match[1] : '';
+    }
+
+    function navegarASolicitud_(aviso) {
+        const folio = String(aviso?.folio || extraerFolio_(aviso?.texto || '') || '').trim();
+        try {
+            sessionStorage.setItem('depto_activo', 'cirnosis');
+            localStorage.setItem('depto_activo_actual', 'cirnosis');
+            sessionStorage.setItem('sri_reu_abrir_modulo', '1');
+            if (folio) {
+                sessionStorage.setItem('sri_reu_foco_id', folio);
+            }
+        } catch (e) { }
+
+        cerrarPanel_();
+
+        if (window.SriComunicacionPanel && typeof window.SriComunicacionPanel.irASolicitudReunion === 'function') {
+            window.SriComunicacionPanel.irASolicitudReunion(folio || aviso?.texto || '');
+            return;
+        }
+
+        const params = new URLSearchParams();
+        params.set('depto', 'cirnosis');
+        params.set('sub', 'reuniones');
+        params.set('modulo', 'reuniones');
+        if (folio) params.set('reuId', folio);
+        const destino = `./main.html?${params.toString()}${folio ? `#reu-${folio}` : '#sistemas-reuniones'}`;
+        if (window.location.pathname.toLowerCase().endsWith('/main.html')) {
+            window.location.href = destino;
+            window.location.reload();
+        } else {
+            window.location.href = destino;
+        }
+    }
+
     function obtenerClaveStorageAvisos_() {
         try {
             const emp = sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || localStorage.getItem('usuario_sesion');
@@ -299,10 +336,14 @@
                 const puntoEstado = a.leido
                     ? '<span class="w-2 h-2 rounded-full bg-stone-300 shrink-0"></span>'
                     : '<span class="w-2 h-2 rounded-full bg-[#249444] shrink-0"></span>';
+                const folioAviso = a.folio || extraerFolio_(a.texto);
+                const etiquetaIr = folioAviso
+                    ? `<span class="inline-block mt-1.5 ml-4 text-[10px] font-bold text-[#249444] hover:underline">Ir a solicitud #${escapHtml_(folioAviso)} &rarr;</span>`
+                    : '';
 
                 return `
                     <div class="flex items-start justify-between gap-2 px-4 py-2.5 border-b border-stone-100 last:border-b-0 hover:bg-emerald-50/60 transition-colors ${a.leido ? 'bg-white opacity-80' : 'bg-emerald-50/35'}">
-                        <button type="button" data-campanita-idx="${idx}" data-campanita-accion="${escapHtml_(a.accion || 'pendientes')}"
+                        <button type="button" data-campanita-idx="${idx}" data-campanita-accion="${escapHtml_(a.accion || 'solicitud')}"
                             class="flex-1 min-w-0 text-left cursor-pointer">
                             <div class="flex items-center justify-between gap-2">
                                 <div class="flex items-center gap-2 min-w-0">
@@ -312,6 +353,7 @@
                                 <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(horaTxt)}</span>
                             </div>
                             <p class="text-xs text-stone-700 mt-1 pl-4 leading-snug normal-case" style="text-transform:none;">${escapHtml_(a.texto)}</p>
+                            ${etiquetaIr}
                         </button>
                         <button type="button" data-campanita-eliminar-idx="${idx}" data-campanita-eliminar-id="${escapHtml_(a.id || '')}"
                             title="Eliminar notificación"
@@ -341,12 +383,19 @@
         panel.querySelectorAll('[data-campanita-accion]').forEach((el) => {
             el.addEventListener('click', async () => {
                 const idx = Number(el.getAttribute('data-campanita-idx'));
-                if (!Number.isNaN(idx) && avisosCampanita_[idx]) {
-                    avisosCampanita_[idx].leido = true;
+                const avisoSeleccionado = (!Number.isNaN(idx) && avisosCampanita_[idx]) ? avisosCampanita_[idx] : null;
+                if (avisoSeleccionado) {
+                    avisoSeleccionado.leido = true;
                     persistirAvisosLocal_(avisosCampanita_);
                 }
-                const acc = el.getAttribute('data-campanita-accion') || 'pendientes';
+                const acc = el.getAttribute('data-campanita-accion') || 'solicitud';
+                const folioAviso = avisoSeleccionado?.folio || extraerFolio_(avisoSeleccionado?.texto || '');
                 cerrarPanel_();
+
+                if (acc === 'solicitud' || folioAviso) {
+                    navegarASolicitud_(avisoSeleccionado);
+                    return;
+                }
                 if (acc === 'pendientes') {
                     window.SriComunicacionPanel?.abrirPendientes?.();
                 }
@@ -357,7 +406,7 @@
         panel.querySelectorAll('[data-campanita-eliminar-idx]').forEach((btnDel) => {
             btnDel.addEventListener('click', (e) => {
                 e.stopPropagation();
-                const idx = Number(btnDel.getAttribute('data-campanita-idx'));
+                const idx = Number(btnDel.getAttribute('data-campanita-eliminar-idx'));
                 const id = btnDel.getAttribute('data-campanita-eliminar-id');
                 if (!Number.isNaN(idx)) {
                     avisosCampanita_ = avisosCampanita_.filter((_, i) => i !== idx);
