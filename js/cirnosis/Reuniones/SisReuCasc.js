@@ -92,6 +92,29 @@
         return !esDepartamentoSistemas_(contexto);
     }
 
+    function ordenarParticipantesAlfabetico_(lista = []) {
+        return [...(lista || [])].sort((a, b) => {
+            const nomA = String(a?.nombre || '').trim();
+            const nomB = String(b?.nombre || '').trim();
+            const cmpNom = nomA.localeCompare(nomB, 'es', { sensitivity: 'base' });
+            if (cmpNom !== 0) return cmpNom;
+            return (parseInt(a?.empNum, 10) || 0) - (parseInt(b?.empNum, 10) || 0);
+        });
+    }
+
+    function filtrarParticipantesPorTexto_(lista = [], texto = '') {
+        const q = String(texto || '').trim().toLowerCase();
+        const ordenados = ordenarParticipantesAlfabetico_(lista);
+        if (!q) return ordenados;
+
+        return ordenados.filter((p) => {
+            const num = String(p?.empNum || '').toLowerCase();
+            const nom = String(p?.nombre || '').toLowerCase();
+            const etiqueta = `${num} - ${nom}`;
+            return num.includes(q) || nom.includes(q) || etiqueta.includes(q);
+        });
+    }
+
     async function obtenerParticipantesRegional_(regId, empActual = '') {
         let lista = Array.isArray(window._empleadosCache) ? window._empleadosCache : [];
         if (lista.length === 0 && window.API && typeof window.API.obtenerPersonal === 'function') {
@@ -103,7 +126,7 @@
         const regStr = String(regId || '').trim();
         const empStr = String(empActual || '').trim();
 
-        return (lista || [])
+        const mapeados = (lista || [])
             .filter((emp) => {
                 const sts = String(emp.SRIEmpSts || 'ACTIVO').trim().toUpperCase();
                 if (sts && sts !== 'ACTIVO') return false;
@@ -118,6 +141,8 @@
                 nombre: String(emp.SRIEmpNom || emp.SRIPerNomE || '').trim(),
                 regId: String(emp.SRIRegId ?? emp.regId ?? '').trim()
             }));
+
+        return ordenarParticipantesAlfabetico_(mapeados);
     }
 
     window.SisReuCasc = {
@@ -130,6 +155,8 @@
         normalizarPermisos_,
         esDepartamentoSistemas_,
         esVistaSolicitante_,
+        ordenarParticipantesAlfabetico_,
+        filtrarParticipantesPorTexto_,
         obtenerParticipantesRegional_
     };
 })(window);

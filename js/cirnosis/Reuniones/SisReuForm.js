@@ -53,6 +53,38 @@
         `).join('');
     }
 
+    function renderSugerenciasParticipantesSolicitante_(filtro = '') {
+        const box = document.getElementById('sisreu-sugerencias-part');
+        if (!box || !window.SisReuCore || !window.SisReuCasc) return;
+
+        const q = String(filtro || '').trim();
+        if (!q) {
+            box.classList.add('hidden');
+            box.innerHTML = '';
+            return;
+        }
+
+        const coincidencias = window.SisReuCasc.filtrarParticipantesPorTexto_(
+            window.SisReuCore.state.catalogoParticipantes || [],
+            q
+        ).slice(0, 12);
+
+        if (coincidencias.length === 0) {
+            box.innerHTML = `<div class="px-3 py-2 text-[11px] text-stone-400">Sin coincidencias para "${escaparHtml_(q)}".</div>`;
+            box.classList.remove('hidden');
+            return;
+        }
+
+        box.innerHTML = coincidencias.map((p) => `
+            <button type="button" data-elegir-part="${escaparHtml_(p.empNum)}"
+                class="w-full text-left px-3 py-2 text-xs text-stone-700 hover:bg-emerald-50 hover:text-[#16a34a] flex items-center justify-between gap-2 border-b border-stone-100 last:border-b-0 cursor-pointer">
+                <span class="font-semibold">${escaparHtml_(p.nombre)}</span>
+                <span class="font-mono text-[11px] font-bold text-stone-500">#${escaparHtml_(p.empNum)}</span>
+            </button>
+        `).join('');
+        box.classList.remove('hidden');
+    }
+
     function renderizarTablaSolicitante_() {
         const cuerpo = document.getElementById('sisreu-tabla-solicitante-body');
         const contador = document.getElementById('sisreu-contador');
@@ -96,13 +128,9 @@
     }
 
     function renderizarVistaSolicitante_(contenedor, state) {
-        const comboParticipantes = construirOpcionesSelect_(
-            state.catalogoParticipantes || [],
-            (p) => p.empNum,
-            (p) => `${p.empNum} - ${p.nombre}`,
-            '',
-            'Selecciona un participante de tu regional'
-        );
+        const opcionesDatalist = (state.catalogoParticipantes || [])
+            .map((p) => `<option value="${escaparHtml_(`${p.empNum} - ${p.nombre}`)}"></option>`)
+            .join('');
 
         contenedor.innerHTML = `
             <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-stone-200/70 space-y-6">
@@ -143,16 +171,18 @@
                         <input id="sisreu-sol-hora-fin" type="time" required
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                     </div>
-                    <div class="md:col-span-2">
+                    <div class="md:col-span-2 relative">
                         <label class="block text-xs font-bold text-stone-700 mb-1">Participantes (Regional)</label>
                         <div class="flex gap-2">
-                            <select id="sisreu-sol-combo-part" class="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                                ${comboParticipantes}
-                            </select>
+                            <input id="sisreu-sol-buscar-part" type="text" list="sisreu-dl-participantes" autocomplete="off"
+                                placeholder="Escribe número o nombre del empleado..."
+                                class="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                            <datalist id="sisreu-dl-participantes">${opcionesDatalist}</datalist>
                             <button type="button" id="sisreu-btn-add-part" class="px-4 py-2 rounded-xl text-xs font-bold bg-stone-800 text-white hover:bg-stone-700 cursor-pointer shrink-0">
                                 Agregar
                             </button>
                         </div>
+                        <div id="sisreu-sugerencias-part" class="hidden absolute left-0 right-16 top-full mt-1 bg-white rounded-xl border border-stone-200 shadow-lg max-h-56 overflow-y-auto z-20"></div>
                     </div>
 
                     <div id="sisreu-chips-participantes" class="md:col-span-4 flex flex-wrap gap-2 pt-1"></div>
@@ -185,12 +215,43 @@
             </section>
         `;
 
-        document.getElementById('sisreu-btn-add-part')?.addEventListener('click', () => {
-            const sel = document.getElementById('sisreu-sol-combo-part');
-            if (!sel || !sel.value) return;
-            window.SisReuCore.agregarParticipante_(sel.value);
-            sel.value = '';
+        const inpPart = document.getElementById('sisreu-sol-buscar-part');
+        const boxSug = document.getElementById('sisreu-sugerencias-part');
+
+        const intentarAgregarDesdeInput = (valorForzado = null) => {
+            const texto = valorForzado !== null ? String(valorForzado) : String(inpPart?.value || '');
+            if (!texto.trim()) return false;
+            const agregado = window.SisReuCore.agregarParticipante_(texto);
+            if (!agregado) {
+                mostrarMensaje_('Selecciona o escribe una coincidencia válida de un participante de tu regional.', true);
+                return false;
+            }
+            if (inpPart) inpPart.value = '';
+            renderSugerenciasParticipantesSolicitante_('');
             renderChipsParticipantesSolicitante_();
+            return true;
+        };
+
+        inpPart?.addEventListener('input', () => {
+            renderSugerenciasParticipantesSolicitante_(inpPart.value);
+        });
+
+        inpPart?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                intentarAgregarDesdeInput();
+            }
+        });
+
+        boxSug?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-elegir-part]');
+            if (!btn) return;
+            const empNum = btn.getAttribute('data-elegir-part');
+            intentarAgregarDesdeInput(empNum);
+        });
+
+        document.getElementById('sisreu-btn-add-part')?.addEventListener('click', () => {
+            intentarAgregarDesdeInput();
         });
 
         document.getElementById('sisreu-chips-participantes')?.addEventListener('click', (e) => {
@@ -218,6 +279,7 @@
             e.target.reset();
             const inpEst = document.getElementById('sisreu-sol-estatus');
             if (inpEst) inpEst.value = 'SOLICITADA';
+            renderSugerenciasParticipantesSolicitante_('');
             renderChipsParticipantesSolicitante_();
             renderizarTablaSolicitante_();
             mostrarMensaje_(resp.mensaje, false);

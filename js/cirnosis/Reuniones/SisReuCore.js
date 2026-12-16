@@ -58,18 +58,47 @@
         return null;
     }
 
-    function agregarParticipante_(empNum) {
-        const clave = String(empNum || '').trim();
-        if (!clave) return state.participantesSeleccionados;
-        if (state.participantesSeleccionados.some((p) => p.empNum === clave)) {
-            return state.participantesSeleccionados;
+    function resolverParticipanteDesdeEntrada_(entrada) {
+        const raw = String(entrada || '').trim();
+        if (!raw) return null;
+
+        const matchPrefijo = raw.match(/^(\d+)\s*[-–—:]/);
+        const claveCandidata = matchPrefijo ? matchPrefijo[1].trim() : raw;
+
+        const porExacto = state.catalogoParticipantes.find(
+            (p) => String(p.empNum).trim() === claveCandidata ||
+                   String(p.nombre).trim().toLowerCase() === raw.toLowerCase() ||
+                   `${String(p.empNum).trim()} - ${String(p.nombre).trim()}`.toLowerCase() === raw.toLowerCase()
+        );
+        if (porExacto) return porExacto;
+
+        const filtrados = window.SisReuCasc
+            ? window.SisReuCasc.filtrarParticipantesPorTexto_(state.catalogoParticipantes, raw)
+            : state.catalogoParticipantes.filter(
+                (p) => String(p.empNum).toLowerCase().includes(raw.toLowerCase()) ||
+                       String(p.nombre).toLowerCase().includes(raw.toLowerCase())
+            );
+
+        return filtrados.length === 1 ? filtrados[0] : null;
+    }
+
+    function agregarParticipante_(entrada) {
+        const participante = resolverParticipanteDesdeEntrada_(entrada);
+        if (!participante) return null;
+
+        const clave = String(participante.empNum || '').trim();
+        if (!clave) return null;
+
+        if (!state.participantesSeleccionados.some((p) => p.empNum === clave)) {
+            state.participantesSeleccionados.push({
+                empNum: clave,
+                nombre: participante.nombre
+            });
+            state.participantesSeleccionados = window.SisReuCasc
+                ? window.SisReuCasc.ordenarParticipantesAlfabetico_(state.participantesSeleccionados)
+                : state.participantesSeleccionados;
         }
-        const hallado = state.catalogoParticipantes.find((p) => p.empNum === clave);
-        state.participantesSeleccionados.push({
-            empNum: clave,
-            nombre: hallado ? hallado.nombre : clave
-        });
-        return state.participantesSeleccionados;
+        return participante;
     }
 
     function quitarParticipante_(empNum) {
