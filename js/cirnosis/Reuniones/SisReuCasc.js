@@ -17,8 +17,7 @@
     const ESTATUS_REUNION = [
         { id: 'SOLICITADA', label: 'Solicitada' },
         { id: 'PROGRAMADA', label: 'Programada' },
-        { id: 'EN_CURSO', label: 'En curso' },
-        { id: 'CONCLUIDA', label: 'Concluida' },
+        { id: 'EFECTUADA', label: 'Efectuada' },
         { id: 'CANCELADA', label: 'Cancelada' }
     ];
 
