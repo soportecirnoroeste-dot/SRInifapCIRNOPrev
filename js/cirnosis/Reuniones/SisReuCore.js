@@ -14,8 +14,9 @@
             regId: '',
             cenId: '',
             modoVista: 'AUTO',
-            esSolicitante: false,
-            permisos: { nivel: 3, ver: true, agregar: true, editar: true, eliminar: true, puedeGuardar: true }
+            esSolicitante: true,
+            esAtendedorNivel4: false,
+            permisos: { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, puedeGuardar: true }
         },
         catalogoParticipantes: [],
         participantesSeleccionados: [],
@@ -183,7 +184,7 @@
     async function inicializar_(opts = {}) {
         const permNorm = window.SisReuCasc
             ? window.SisReuCasc.normalizarPermisos_(opts.permisos)
-            : { nivel: 3, ver: true, agregar: true, editar: true, eliminar: true, puedeGuardar: true };
+            : { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, puedeGuardar: true };
 
         let folioDetectado = String(opts.reuId || '').trim().replace(/^#/, '');
         if (!folioDetectado && typeof window !== 'undefined') {
@@ -197,6 +198,9 @@
             ).trim().replace(/^#/, '');
         }
 
+        const nivelNum = Number(permNorm.nivel ?? opts.permisos?.nivper ?? opts.permisos?.nivel ?? 0) || 0;
+        const esNivel4 = nivelNum >= 4 || Boolean(permNorm.eliminar) || String(opts.modoVista || '').toUpperCase() === 'SISTEMAS';
+
         const contextoBase = {
             subId: String(opts.subId || '').trim(),
             titulo: String(opts.titulo || 'Reuniones').trim() || 'Reuniones',
@@ -206,24 +210,19 @@
             nombreEmp: String(opts.nombreEmp || '').trim(),
             regId: String(opts.regId || '').trim(),
             cenId: String(opts.cenId || '').trim(),
-            modoVista: String(opts.modoVista || (folioDetectado ? 'SISTEMAS' : 'AUTO')).trim().toUpperCase(),
-            permisos: permNorm
-        };
-
-        if (folioDetectado || contextoBase.modoVista === 'SISTEMAS') {
-            contextoBase.esSolicitante = false;
-            contextoBase.permisos = {
+            modoVista: esNivel4 ? 'SISTEMAS' : 'SOLICITANTE',
+            esSolicitante: !esNivel4,
+            esAtendedorNivel4: esNivel4,
+            permisos: {
                 ...permNorm,
+                nivel: esNivel4 ? Math.max(nivelNum, 4) : Math.max(nivelNum, 2),
                 ver: true,
                 agregar: true,
-                editar: true,
+                editar: esNivel4,
+                eliminar: esNivel4,
                 puedeGuardar: true
-            };
-        } else {
-            contextoBase.esSolicitante = window.SisReuCasc
-                ? window.SisReuCasc.esVistaSolicitante_(contextoBase)
-                : false;
-        }
+            }
+        };
 
         state.contexto = contextoBase;
         state.editandoId = null;
@@ -235,7 +234,21 @@
         const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
         const regIdInt = parseInt(state.contexto.regId, 10) || 0;
 
-        if (state.contexto.esSolicitante) {
+        if (state.contexto.esAtendedorNivel4) {
+            state.catalogoParticipantes = [];
+            const respLista = await llamarApiReuniones_({
+                accion: 'LISTAR',
+                empNum: empNumInt,
+                regId: regIdInt,
+                estatus: 'TODOS'
+            }).catch(() => null);
+
+            const arrLista = extraerArregloSolicitudes_(respLista);
+            if (arrLista) {
+                state.reuniones = arrLista;
+                guardarCacheLocal_();
+            }
+        } else {
             if (window.SisReuCasc) {
                 state.catalogoParticipantes = await window.SisReuCasc.obtenerParticipantesRegional_(
                     state.contexto.regId,
@@ -254,33 +267,6 @@
 
             const arrLista = extraerArregloSolicitudes_(respLista);
             if (arrLista) {
-                state.reuniones = arrLista;
-                guardarCacheLocal_();
-            }
-        } else {
-            state.catalogoParticipantes = [];
-            let respLista = await llamarApiReuniones_({
-                accion: 'LISTAR',
-                empNum: empNumInt,
-                regId: regIdInt,
-                estatus: 'TODOS'
-            }).catch(() => null);
-
-            let arrLista = extraerArregloSolicitudes_(respLista);
-            if (!arrLista || arrLista.length === 0) {
-                const respAlt = await llamarApiReuniones_({
-                    accion: 'LISTAR_SOLICITANTE',
-                    empNum: empNumInt,
-                    regId: regIdInt,
-                    estatus: 'TODOS'
-                }).catch(() => null);
-                const arrAlt = extraerArregloSolicitudes_(respAlt);
-                if (arrAlt && arrAlt.length > 0) {
-                    arrLista = arrAlt;
-                }
-            }
-
-            if (arrLista && arrLista.length > 0) {
                 state.reuniones = arrLista;
                 guardarCacheLocal_();
             }
@@ -384,16 +370,8 @@
     }
 
     async function guardarReunion_(payload) {
-        if (state.contexto.esSolicitante) {
+        if (!state.contexto.esAtendedorNivel4) {
             return solicitarReunion_(payload);
-        }
-
-        const esEdicion = Boolean(state.editandoId || state.solicitudActiva);
-        if (esEdicion && !state.contexto.permisos.editar && !state.contexto.permisos.agregar) {
-            return { ok: false, mensaje: 'No tienes permiso para responder o actualizar reuniones.' };
-        }
-        if (!esEdicion && !state.contexto.permisos.agregar) {
-            return { ok: false, mensaje: 'No tienes permiso para registrar nuevas reuniones.' };
         }
 
         const validacion = validarDatosReunion_(payload);
@@ -432,7 +410,7 @@
         };
 
         const respApi = await llamarApiReuniones_({
-            accion: esEdicion ? 'RESPONDER' : 'GUARDAR',
+            accion: 'AGENDAR',
             reuId: parseInt(folioActual, 10) || folioActual,
             empAutor: empNumInt,
             regId: regIdInt,
@@ -449,7 +427,7 @@
         }).catch(() => null);
 
         if (respApi && respApi.success === false) {
-            return { ok: false, mensaje: respApi.message || 'No se pudo guardar la respuesta de la solicitud.' };
+            return { ok: false, mensaje: respApi.message || 'No se pudo guardar la solicitud agendada.' };
         }
 
         const existeEnLista = state.reuniones.some((item) => obtenerFolioRegistro_(item) === String(folioActual));
@@ -465,7 +443,7 @@
 
         return {
             ok: true,
-            mensaje: respApi?.message || (esEdicion ? 'Respuesta de solicitud guardada correctamente.' : 'Reunión registrada correctamente.'),
+            mensaje: respApi?.message || 'Solicitud agendada correctamente.',
             registro
         };
     }
@@ -501,7 +479,7 @@
         const empActual = String(state.contexto.noEmp || '').trim();
 
         return state.reuniones.filter((r) => {
-            if (state.contexto.esSolicitante && empActual) {
+            if (!state.contexto.esAtendedorNivel4 && empActual) {
                 const dueno = String(r.solicitanteEmpNum ?? r.responsableEmp ?? empActual).trim();
                 if (dueno !== empActual) return false;
             }
