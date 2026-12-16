@@ -21,6 +21,7 @@
         participantesSeleccionados: [],
         reuniones: [],
         editandoId: null,
+        folioFoco: '',
         filtroTexto: '',
         filtroEstatus: 'TODOS'
     };
@@ -198,6 +199,26 @@
             }
         } else {
             state.catalogoParticipantes = [];
+        }
+
+        let folioDetectado = String(opts.reuId || '').trim();
+        if (!folioDetectado && typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search || '');
+            const hashMatch = String(window.location.hash || '').match(/^#reu-(\d+)$/);
+            folioDetectado = String(
+                params.get('reuId') ||
+                (hashMatch ? hashMatch[1] : '') ||
+                sessionStorage.getItem('sri_reu_foco_id') ||
+                ''
+            ).trim();
+        }
+
+        state.folioFoco = folioDetectado;
+        if (folioDetectado) {
+            try {
+                sessionStorage.removeItem('sri_reu_foco_id');
+                sessionStorage.removeItem('sri_reu_abrir_modulo');
+            } catch (e) { }
         }
 
         return state;
