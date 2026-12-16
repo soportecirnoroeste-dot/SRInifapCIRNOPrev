@@ -53,12 +53,12 @@
         `).join('');
     }
 
-    function renderSugerenciasParticipantesSolicitante_(filtro = '') {
+    function renderSugerenciasParticipantesSolicitante_(filtro = '', mostrarTodo = false) {
         const box = document.getElementById('sisreu-sugerencias-part');
         if (!box || !window.SisReuCore || !window.SisReuCasc) return;
 
         const q = String(filtro || '').trim();
-        if (!q) {
+        if (!q && !mostrarTodo) {
             box.classList.add('hidden');
             box.innerHTML = '';
             return;
@@ -67,7 +67,7 @@
         const coincidencias = window.SisReuCasc.filtrarParticipantesPorTexto_(
             window.SisReuCore.state.catalogoParticipantes || [],
             q
-        ).slice(0, 12);
+        );
 
         if (coincidencias.length === 0) {
             box.innerHTML = `<div class="px-3 py-2 text-[11px] text-stone-400">Sin coincidencias para "${escaparHtml_(q)}".</div>`;
@@ -128,10 +128,6 @@
     }
 
     function renderizarVistaSolicitante_(contenedor, state) {
-        const opcionesDatalist = (state.catalogoParticipantes || [])
-            .map((p) => `<option value="${escaparHtml_(`${p.empNum} - ${p.nombre}`)}"></option>`)
-            .join('');
-
         contenedor.innerHTML = `
             <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-stone-200/70 space-y-6">
                 <div class="border-b border-stone-100 pb-4 flex flex-wrap items-center justify-between gap-3">
@@ -171,13 +167,12 @@
                         <input id="sisreu-sol-hora-fin" type="time" required
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                     </div>
-                    <div class="md:col-span-2 relative">
+                    <div id="sisreu-wrap-part" class="md:col-span-2 relative">
                         <label class="block text-xs font-bold text-stone-700 mb-1">Participantes (Regional)</label>
                         <div class="flex gap-2">
-                            <input id="sisreu-sol-buscar-part" type="text" list="sisreu-dl-participantes" autocomplete="off"
+                            <input id="sisreu-sol-buscar-part" type="text" autocomplete="off"
                                 placeholder="Escribe número o nombre del empleado..."
                                 class="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            <datalist id="sisreu-dl-participantes">${opcionesDatalist}</datalist>
                             <button type="button" id="sisreu-btn-add-part" class="px-4 py-2 rounded-xl text-xs font-bold bg-stone-800 text-white hover:bg-stone-700 cursor-pointer shrink-0">
                                 Agregar
                             </button>
@@ -215,6 +210,7 @@
             </section>
         `;
 
+        const wrapPart = document.getElementById('sisreu-wrap-part');
         const inpPart = document.getElementById('sisreu-sol-buscar-part');
         const boxSug = document.getElementById('sisreu-sugerencias-part');
 
@@ -227,20 +223,31 @@
                 return false;
             }
             if (inpPart) inpPart.value = '';
-            renderSugerenciasParticipantesSolicitante_('');
+            renderSugerenciasParticipantesSolicitante_('', false);
             renderChipsParticipantesSolicitante_();
             return true;
         };
 
+        inpPart?.addEventListener('focus', () => {
+            renderSugerenciasParticipantesSolicitante_(inpPart.value, true);
+        });
+
         inpPart?.addEventListener('input', () => {
-            renderSugerenciasParticipantesSolicitante_(inpPart.value);
+            renderSugerenciasParticipantesSolicitante_(inpPart.value, true);
         });
 
         inpPart?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 intentarAgregarDesdeInput();
+            } else if (e.key === 'Escape') {
+                renderSugerenciasParticipantesSolicitante_('', false);
             }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!wrapPart || wrapPart.contains(e.target)) return;
+            renderSugerenciasParticipantesSolicitante_('', false);
         });
 
         boxSug?.addEventListener('click', (e) => {
@@ -279,7 +286,7 @@
             e.target.reset();
             const inpEst = document.getElementById('sisreu-sol-estatus');
             if (inpEst) inpEst.value = 'SOLICITADA';
-            renderSugerenciasParticipantesSolicitante_('');
+            renderSugerenciasParticipantesSolicitante_('', false);
             renderChipsParticipantesSolicitante_();
             renderizarTablaSolicitante_();
             mostrarMensaje_(resp.mensaje, false);
