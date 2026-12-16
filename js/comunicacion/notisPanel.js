@@ -199,12 +199,17 @@
 
     function posicionarDropdownCampanita_(panel, btn) {
         if (!panel || !btn) return;
-        const rect = btn.getBoundingClientRect();
-        const anchoPanel = Math.min(390, window.innerWidth - 16);
-        const leftPos = Math.max(8, Math.min(window.innerWidth - anchoPanel - 8, rect.right - anchoPanel));
+        const ancla = document.getElementById('btn-menu-salir') || btn;
+        const rectAncla = ancla.getBoundingClientRect();
+        const rectBtn = btn.getBoundingClientRect();
+        const anchoPanel = Math.min(340, window.innerWidth - 16);
+        const rightEdge = Math.max(rectAncla.right, rectBtn.right);
+        const leftPos = Math.max(8, Math.min(window.innerWidth - anchoPanel - 8, rightEdge - anchoPanel));
+        const topPos = Math.max(rectAncla.bottom, rectBtn.bottom) + 8;
+
         panel.style.width = `${anchoPanel}px`;
         panel.style.left = `${leftPos}px`;
-        panel.style.top = `${rect.bottom + 8}px`;
+        panel.style.top = `${topPos}px`;
     }
 
     function obtenerListaNotisActiva_() {
@@ -235,7 +240,7 @@
         if (!panel) {
             panel = document.createElement('div');
             panel.id = 'sri-dropdown-campanita';
-            panel.className = 'hidden fixed z-[155] w-80 sm:w-[390px] bg-white rounded-2xl shadow-xl border border-stone-200 overflow-hidden';
+            panel.className = 'hidden fixed z-[155] w-80 sm:w-[340px] bg-white rounded-2xl shadow-lg border border-stone-200 overflow-hidden';
             document.body.appendChild(panel);
 
             document.addEventListener('click', (e) => {
@@ -270,32 +275,32 @@
 
                 return `
                     <button type="button" data-campanita-idx="${idx}" data-campanita-accion="${escapHtml_(a.accion || 'pendientes')}"
-                        class="w-full text-left px-4 py-3 border-b border-stone-100 last:border-b-0 hover:bg-emerald-50/60 transition-colors cursor-pointer ${a.leido ? 'bg-white opacity-80' : 'bg-emerald-50/35'}">
+                        class="w-full text-left px-4 py-2.5 border-b border-stone-100 last:border-b-0 hover:bg-emerald-50/60 transition-colors cursor-pointer ${a.leido ? 'bg-white opacity-80' : 'bg-emerald-50/35'}">
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2 min-w-0">
                                 ${puntoEstado}
-                                <span class="text-[11px] font-black uppercase text-stone-800 truncate">${escapHtml_(a.titulo || 'Norman')}</span>
+                                <span class="text-[11px] font-bold text-stone-800 truncate">${escapHtml_(a.titulo || 'Norman')}</span>
                             </div>
-                            <span class="text-[10px] font-semibold text-stone-400 shrink-0">${escapHtml_(horaTxt)}</span>
+                            <span class="text-[10px] text-stone-400 shrink-0">${escapHtml_(horaTxt)}</span>
                         </div>
                         <p class="text-xs text-stone-700 mt-1 pl-4 leading-snug normal-case" style="text-transform:none;">${escapHtml_(a.texto)}</p>
                     </button>
                 `;
             }).join('')
-            : `<div class="py-8 px-4 text-center text-xs text-stone-400">No hay notificaciones por ahora.</div>`;
+            : `<div class="py-6 px-4 text-center text-xs text-stone-400">Sin notificaciones por ahora.</div>`;
 
         panel.innerHTML = `
-            <div class="px-4 py-3 bg-stone-50 border-b border-stone-200/80 flex items-center justify-between gap-2">
+            <div class="px-4 py-2.5 bg-stone-50/80 border-b border-stone-200/80 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
-                    <span class="text-[11px] font-black uppercase tracking-wider text-stone-800">Notificaciones</span>
+                    <span class="text-[11px] font-bold text-stone-700">Notificaciones</span>
                     <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black ${noLeidas > 0 ? 'bg-[#249444] text-white' : 'bg-stone-200 text-stone-600'}">${noLeidas}</span>
                 </div>
                 <div class="flex items-center gap-3">
-                    <button type="button" id="btn-campanita-marcar-leidos" class="text-[11px] font-bold text-[#249444] hover:underline cursor-pointer">Marcar leídos</button>
-                    <button type="button" id="btn-campanita-abrir-config" class="text-[11px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Ajustes</button>
+                    <button type="button" id="btn-campanita-marcar-leidos" class="text-[11px] font-semibold text-[#249444] hover:underline cursor-pointer">Marcar leídos</button>
+                    <button type="button" id="btn-campanita-abrir-config" class="text-[11px] font-semibold text-stone-500 hover:text-stone-800 cursor-pointer">Ajustes</button>
                 </div>
             </div>
-            <div class="max-h-80 overflow-y-auto divide-y divide-stone-100">${itemsHtml}</div>
+            <div class="max-h-72 overflow-y-auto">${itemsHtml}</div>
         `;
 
         posicionarDropdownCampanita_(panel, btn);
