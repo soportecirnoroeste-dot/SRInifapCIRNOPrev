@@ -20,6 +20,19 @@
         reuniones: "https://api.srinifapcirno.dpdns.org/api/reuniones"
     };
 
+    function obtenerApiTokenActual_() {
+        const amb = window.SRIAmbiente || {};
+        const directo = amb.apiToken || amb.sqlApiToken || amb.token || window.SQL_API_TOKEN || "";
+        if (directo && String(directo).trim()) {
+            return String(directo).trim();
+        }
+        try {
+            const enStorage = sessionStorage.getItem("sri_api_token") || localStorage.getItem("sri_api_token") || "";
+            if (enStorage && String(enStorage).trim()) return String(enStorage).trim();
+        } catch (_) {}
+        return "";
+    }
+
     function obtenerUrlLoginActual_() {
         return (window.SRIAmbiente && window.SRIAmbiente.loginUrl) || DEFAULT_URLS.login;
     }
@@ -239,9 +252,11 @@
             "Content-Type": "application/json"
         };
 
-        const token = window.SRIAmbiente && window.SRIAmbiente.apiToken;
+        const token = obtenerApiTokenActual_();
         if (token) {
             headers["x-api-token"] = token;
+        } else {
+            console.warn("API: window.SRIAmbiente.apiToken no está definido; el backend devolverá 401.");
         }
 
         const sessionToken = obtenerTokenSesionActual_();
