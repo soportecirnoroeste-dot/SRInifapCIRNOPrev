@@ -51,6 +51,13 @@
         }
     }
 
+    async function llamarApiReuniones_(payload = {}) {
+        if (window.API && typeof window.API.reuniones === 'function') {
+            return await window.API.reuniones(payload);
+        }
+        return null;
+    }
+
     function agregarParticipante_(empNum) {
         const clave = String(empNum || '').trim();
         if (!clave) return state.participantesSeleccionados;
@@ -139,11 +146,27 @@
         state.participantesSeleccionados = [];
         state.reuniones = cargarCacheLocal_();
 
-        if (state.contexto.esSolicitante && window.SisReuCasc) {
-            state.catalogoParticipantes = await window.SisReuCasc.obtenerParticipantesRegional_(
-                state.contexto.regId,
-                state.contexto.noEmp
-            ).catch(() => []);
+        if (state.contexto.esSolicitante) {
+            if (window.SisReuCasc) {
+                state.catalogoParticipantes = await window.SisReuCasc.obtenerParticipantesRegional_(
+                    state.contexto.regId,
+                    state.contexto.noEmp
+                ).catch(() => []);
+            } else {
+                state.catalogoParticipantes = [];
+            }
+
+            const respLista = await llamarApiReuniones_({
+                accion: 'LISTAR_SOLICITANTE',
+                empNum: parseInt(state.contexto.noEmp, 10) || 0,
+                regId: parseInt(state.contexto.regId, 10) || 0,
+                estatus: 'TODOS'
+            }).catch(() => null);
+
+            if (respLista && respLista.success && Array.isArray(respLista.data)) {
+                state.reuniones = respLista.data;
+                guardarCacheLocal_();
+            }
         } else {
             state.catalogoParticipantes = [];
         }
@@ -165,6 +188,10 @@
             ? payload.participantes
             : state.participantesSeleccionados.map((p) => ({ empNum: p.empNum, nombre: p.nombre }));
 
+        const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
+        const regIdInt = parseInt(payload.regId ?? state.contexto.regId ?? 0, 10) || 0;
+        const cenIdInt = parseInt(payload.cenId ?? state.contexto.cenId ?? 0, 10) || 0;
+
         const registro = {
             id: `SOL-${Date.now()}`,
             solicitanteEmpNum: String(state.contexto.noEmp || '').trim(),
@@ -184,13 +211,49 @@
             actualizadoEn: new Date().toISOString()
         };
 
-        state.reuniones = [registro, ...state.reuniones];
+        const respApi = await llamarApiReuniones_({
+            accion: 'SOLICITAR',
+            solicitanteEmpNum: empNumInt,
+            empAutor: empNumInt,
+            regId: regIdInt,
+            cenId: cenIdInt,
+            asunto: registro.asunto,
+            fecha: registro.fecha,
+            horaInicio: registro.horaInicio,
+            horaFin: registro.horaFin,
+            estatus: 'SOLICITADA',
+            participantes: participantesLista.map((p) => (typeof p === 'object' ? p.empNum : p))
+        }).catch((err) => ({ success: false, message: err?.message || 'Error al guardar en SQL Server.' }));
+
+        if (respApi && respApi.success === false) {
+            return { ok: false, mensaje: respApi.message || 'No se pudo enviar la solicitud de reunión.' };
+        }
+
+        if (respApi && respApi.reuId) {
+            registro.id = respApi.reuId;
+            registro.SRISReuId = respApi.reuId;
+        }
+
         state.participantesSeleccionados = [];
+
+        const respLista = await llamarApiReuniones_({
+            accion: 'LISTAR_SOLICITANTE',
+            empNum: empNumInt,
+            regId: regIdInt,
+            estatus: 'TODOS'
+        }).catch(() => null);
+
+        if (respLista && respLista.success && Array.isArray(respLista.data)) {
+            state.reuniones = respLista.data;
+        } else {
+            state.reuniones = [registro, ...state.reuniones];
+        }
+
         guardarCacheLocal_();
 
         return {
             ok: true,
-            mensaje: 'Solicitud de reunión enviada correctamente.',
+            mensaje: respApi?.message || 'Solicitud de reunión enviada correctamente.',
             registro
         };
     }
