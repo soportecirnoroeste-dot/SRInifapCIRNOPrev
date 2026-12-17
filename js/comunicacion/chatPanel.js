@@ -113,6 +113,32 @@
         return window.SriNotisPanel || null;
     }
 
+    function soReuPanel_() {
+        return window.SriSoReuPanel || null;
+    }
+
+    function extraerFolio_(texto) {
+        const srp = soReuPanel_();
+        if (srp && typeof srp.extraerFolio === 'function') {
+            return srp.extraerFolio(texto);
+        }
+        const match = String(texto || '').match(/#(\d+)/);
+        return match ? match[1] : '';
+    }
+
+    function irAPantallaSolReu_(textoOFolio = '') {
+        const srp = soReuPanel_();
+        if (srp && typeof srp.irASolicitud === 'function') {
+            srp.irASolicitud(textoOFolio);
+            return;
+        }
+        const np = notisPanel_();
+        if (np && typeof np.cerrarPanel === 'function') {
+            np.cerrarPanel();
+        }
+        window.location.href = './main.html';
+    }
+
     function desbloquearNotisYAudio_() {
         const np = notisPanel_();
         if (np && typeof np.preparar === 'function') {
@@ -153,48 +179,6 @@
                 ? `${titulo}: ${texto}`
                 : texto;
             dispararNotificacionEscritorio_('Sistema regional interno', cuerpoNoti, { tag, onClick });
-        }
-    }
-
-    function extraerFolioReunion_(texto) {
-        const match = String(texto || '').match(/#(\d+)/);
-        return match ? match[1] : '';
-    }
-
-    function obtenerUrlPantallaSolicitud_(folio = '') {
-        const idLimpio = String(folio || '').trim();
-        const params = new URLSearchParams();
-        params.set('depto', 'cirnosis');
-        params.set('sub', 'reuniones');
-        params.set('modulo', 'reuniones');
-        if (idLimpio) params.set('reuId', idLimpio);
-        return `./main.html?${params.toString()}${idLimpio ? `#reu-${idLimpio}` : '#sistemas-reuniones'}`;
-    }
-
-    function irAPantallaSolicitudReunion_(textoOFolio = '') {
-        const val = String(textoOFolio || '').trim();
-        const folio = /^\d+$/.test(val) ? val : extraerFolioReunion_(val);
-
-        try {
-            sessionStorage.setItem('depto_activo', 'cirnosis');
-            localStorage.setItem('depto_activo_actual', 'cirnosis');
-            sessionStorage.setItem('sri_reu_abrir_modulo', '1');
-            if (folio) {
-                sessionStorage.setItem('sri_reu_foco_id', folio);
-            }
-        } catch (e) { }
-
-        const np = notisPanel_();
-        if (np && typeof np.cerrarPanel === 'function') {
-            np.cerrarPanel();
-        }
-
-        const destino = obtenerUrlPantallaSolicitud_(folio);
-        if (window.location.pathname.toLowerCase().endsWith('/main.html')) {
-            window.location.href = destino;
-            window.location.reload();
-        } else {
-            window.location.href = destino;
         }
     }
 
@@ -418,8 +402,7 @@
         const limpioTexto = String(texto || '').trim();
         if (!limpioTexto) return;
 
-        const folioNum = extraerFolioReunion_(limpioTexto);
-        const urlSol = folioNum ? obtenerUrlPantallaSolicitud_(folioNum) : '';
+        const folioNum = extraerFolio_(limpioTexto);
 
         if (refKey && (estado.avisosNorman || []).some(a => a.refKey === refKey)) {
             recalcularContadorCampanita_();
@@ -432,7 +415,6 @@
             id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
             refKey: refKey || undefined,
             folio: folioNum || undefined,
-            urlSolicitud: urlSol || undefined,
             titulo: String(titulo || 'Norman').trim(),
             texto: limpioTexto,
             accion: folioNum ? 'solicitud' : accion,
@@ -449,7 +431,7 @@
                 sonido: 'noti',
                 onClick: async () => {
                     if (folioNum || accion === 'solicitud') {
-                        irAPantallaSolicitudReunion_(folioNum || limpioTexto);
+                        irAPantallaSolReu_(folioNum || limpioTexto);
                         return;
                     }
                     if (accion === 'pendientes') {
@@ -468,18 +450,18 @@
         actualizarBadges_();
     }
 
-    function marcarAvisoNormanLeidoPorPendiente_(item) {
-        if (!item) return;
-        const folioItem = String(item.folio || extraerFolioReunion_(item.texto) || '').trim();
-        const refKeyItem = String(item.refKey || (folioItem ? `reu_${folioItem}` : '')).trim();
-        const textoItem = String(item.texto || '').trim();
+    function marcarAvisosNormanPorCriterio_({ folio = '', refKey = '', texto = '' } = {}) {
+        const folioLimpio = String(folio || '').trim();
+        const refLimpia = String(refKey || '').trim();
+        const textoLimpio = String(texto || '').trim();
+        if (!folioLimpio && !refLimpia && !textoLimpio) return;
 
         let cambio = false;
         estado.avisosNorman = (estado.avisosNorman || []).map((a) => {
-            const folioA = String(a?.folio || extraerFolioReunion_(a?.texto || '') || '').trim();
-            const coincideRef = refKeyItem && String(a?.refKey || '').trim() === refKeyItem;
-            const coincideFolio = folioItem && folioA && folioA === folioItem;
-            const coincideTexto = textoItem && String(a?.texto || '').trim() === textoItem;
+            const folioA = String(a?.folio || extraerFolio_(a?.texto || '') || '').trim();
+            const coincideRef = refLimpia && String(a?.refKey || '').trim() === refLimpia;
+            const coincideFolio = folioLimpio && folioA && folioA === folioLimpio;
+            const coincideTexto = textoLimpio && String(a?.texto || '').trim() === textoLimpio;
 
             if ((coincideRef || coincideFolio || coincideTexto) && !a.leido) {
                 cambio = true;
@@ -513,61 +495,60 @@
         actualizarBadges_();
     }
 
-    function incorporarAvisoReunionNormanYPendientes_(textoAviso, { sonar = true } = {}) {
-        const txt = String(textoAviso || '').trim();
+    function agregarPendienteSiNoExiste_({ refKey = '', folio = '', texto = '' } = {}) {
+        const txt = String(texto || '').trim();
         if (!txt) return;
+        const claveRef = String(refKey || '').trim();
 
-        const folioNum = extraerFolioReunion_(txt);
-        const folioKey = folioNum ? `reu_${folioNum}` : '';
-        const urlSol = folioNum ? obtenerUrlPantallaSolicitud_(folioNum) : '';
-
-        const yaEnPendientes = folioKey
-            ? (estado.pendientes || []).some(p => p.refKey === folioKey)
+        const yaExiste = claveRef
+            ? (estado.pendientes || []).some(p => p.refKey === claveRef)
             : (estado.pendientes || []).some(p => String(p.texto || '').trim() === txt);
 
-        if (!yaEnPendientes) {
-            estado.pendientes.unshift({
-                id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
-                refKey: folioKey || undefined,
-                folio: folioNum || undefined,
-                urlSolicitud: urlSol || undefined,
-                texto: txt,
-                hecho: false
-            });
-            guardarPendientes_();
-            if (estado.esIndex) {
-                renderizarCentro_();
-            } else {
-                actualizarBadges_();
-            }
-        }
+        if (yaExiste) return;
 
+        estado.pendientes.unshift({
+            id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
+            refKey: claveRef || undefined,
+            folio: folio || undefined,
+            texto: txt,
+            hecho: false
+        });
+        guardarPendientes_();
+        if (estado.esIndex) {
+            renderizarCentro_();
+        } else {
+            actualizarBadges_();
+        }
+    }
+
+    function agregarMensajeIASiNoExiste_({ id = '', folio = '', texto = '' } = {}) {
+        const txt = String(texto || '').trim();
+        if (!txt) return;
         const yaEnIA = (estado.mensajesIA || []).some(m => String(m.texto || '').trim() === txt);
-        if (!yaEnIA) {
-            estado.mensajesIA = [
-                ...(estado.mensajesIA || []),
-                {
-                    id: 'norman_reu_' + (folioKey || Date.now()),
-                    chatId: obtenerChatIdVivo_('IA', null) || null,
-                    canal: 'IA',
-                    rol: 'ASSISTANT',
-                    folio: folioNum || undefined,
-                    urlSolicitud: urlSol || undefined,
-                    texto: txt,
-                    fecha: new Date().toISOString(),
-                    esMio: false
-                }
-            ];
-            if (estado.asistenteAbierto) {
-                renderizarAsistenteFlotante_();
+        if (yaEnIA) return;
+
+        estado.mensajesIA = [
+            ...(estado.mensajesIA || []),
+            {
+                id: id || ('norman_msg_' + Date.now()),
+                chatId: obtenerChatIdVivo_('IA', null) || null,
+                canal: 'IA',
+                rol: 'ASSISTANT',
+                folio: folio || undefined,
+                texto: txt,
+                fecha: new Date().toISOString(),
+                esMio: false
             }
+        ];
+        if (estado.asistenteAbierto) {
+            renderizarAsistenteFlotante_();
         }
+    }
 
-        registrarAvisoNorman_('Norman • Nueva solicitud de reunión', txt, 'solicitud', sonar, folioKey);
-
+    function pulsarAlertaNorman_(ms = 4000) {
         establecerAlertaSecretaria_(true);
         if (estado.alertaSecreTimer) clearTimeout(estado.alertaSecreTimer);
-        estado.alertaSecreTimer = setTimeout(() => establecerAlertaSecretaria_(false), 4000);
+        estado.alertaSecreTimer = setTimeout(() => establecerAlertaSecretaria_(false), ms);
     }
 
     function cargarChatIdsStorage_() {
@@ -844,11 +825,10 @@
     function agregarPendiente_(texto) {
         const limpio = String(texto || '').trim();
         if (!limpio) return;
-        const folioNum = extraerFolioReunion_(limpio);
+        const folio = extraerFolio_(limpio);
         estado.pendientes.unshift({
             id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
-            folio: folioNum || undefined,
-            urlSolicitud: folioNum ? obtenerUrlPantallaSolicitud_(folioNum) : undefined,
+            folio: folio || undefined,
             texto: limpio,
             hecho: false
         });
@@ -1205,29 +1185,12 @@
             elegido = abiertos[Math.floor(Math.random() * abiertos.length)];
             frase = `Norman: "${elegido.texto}" (${abiertos.length} abierto${abiertos.length > 1 ? 's' : ''})`;
 
-            const folioRec = elegido.folio || extraerFolioReunion_(elegido.texto);
-            const yaEnIA = (estado.mensajesIA || []).some(
-                m => !m.esMio && String(m.texto || '').includes(String(elegido.texto || '').trim())
-            );
-            if (!yaEnIA) {
-                estado.mensajesIA = [
-                    ...(estado.mensajesIA || []),
-                    {
-                        id: 'norman_rec_' + String(elegido.id || Date.now()) + '_' + Math.floor(Date.now() / 45000),
-                        chatId: obtenerChatIdVivo_('IA', null) || null,
-                        canal: 'IA',
-                        rol: 'ASSISTANT',
-                        folio: folioRec || undefined,
-                        urlSolicitud: folioRec ? obtenerUrlPantallaSolicitud_(folioRec) : undefined,
-                        texto: `Recordatorio de Norman: ${elegido.texto}`,
-                        fecha: new Date().toISOString(),
-                        esMio: false
-                    }
-                ];
-                if (estado.asistenteAbierto) {
-                    renderizarAsistenteFlotante_();
-                }
-            }
+            const folioRec = elegido.folio || extraerFolio_(elegido.texto);
+            agregarMensajeIASiNoExiste_({
+                id: 'norman_rec_' + String(elegido.id || Date.now()) + '_' + Math.floor(Date.now() / 45000),
+                folio: folioRec || undefined,
+                texto: `Recordatorio de Norman: ${elegido.texto}`
+            });
         } else {
             frase = 'Norman: ¡Sin pendientes abiertos! ¿Anotamos algo?';
         }
@@ -1246,21 +1209,19 @@
         actualizarHintAsistente_();
 
         if (abiertos.length > 0) {
-            establecerAlertaSecretaria_(true);
-            if (estado.alertaSecreTimer) clearTimeout(estado.alertaSecreTimer);
-            estado.alertaSecreTimer = setTimeout(() => {
-                establecerAlertaSecretaria_(false);
-            }, 3200);
+            pulsarAlertaNorman_(3200);
         }
 
         document.getElementById('btn-hint-ir-pendientes')?.addEventListener('click', (e) => {
             e.stopPropagation();
             estado.hintAsistenteVisible = false;
             actualizarHintAsistente_();
-            if (elegido) marcarAvisoNormanLeidoPorPendiente_(elegido);
-            const folioHint = elegido ? (elegido.folio || extraerFolioReunion_(elegido.texto)) : '';
+            if (elegido) {
+                soReuPanel_()?.marcarLeidoPorPendiente?.(elegido);
+            }
+            const folioHint = elegido ? (elegido.folio || extraerFolio_(elegido.texto)) : '';
             if (folioHint) {
-                irAPantallaSolicitudReunion_(folioHint);
+                irAPantallaSolReu_(folioHint);
             } else {
                 mostrarCentroComunicacion('pendientes');
             }
@@ -1999,7 +1960,7 @@
             ? estado.pendientes.map(p => {
                 const cardClass = 'bg-emerald-50/35 border-stone-200/80 hover:bg-emerald-50/60 hover:border-[#249444]/60';
                 const puntoEstado = '<span class="w-2 h-2 rounded-full bg-[#249444] shrink-0"></span>';
-                const folioItem = p.folio || extraerFolioReunion_(p.texto);
+                const folioItem = p.folio || extraerFolio_(p.texto);
                 const linkIrSolicitud = folioItem
                     ? `<button type="button" data-pendiente-ir="${escapHtml_(folioItem)}" title="Ir a la solicitud #${escapHtml_(folioItem)}"
                         class="inline-block mt-1.5 pl-4 text-[10px] font-bold text-[#249444] hover:underline cursor-pointer bg-transparent border-0 p-0">
@@ -2082,11 +2043,11 @@
             const item = (estado.pendientes || []).find(p => String(p.id) === String(idPend));
             if (!item) return;
 
-            marcarAvisoNormanLeidoPorPendiente_(item);
+            soReuPanel_()?.marcarLeidoPorPendiente?.(item);
 
-            const folioDet = item.folio || extraerFolioReunion_(item.texto);
+            const folioDet = item.folio || extraerFolio_(item.texto);
             if (folioDet) {
-                irAPantallaSolicitudReunion_(folioDet);
+                irAPantallaSolReu_(folioDet);
             }
         };
 
@@ -2109,10 +2070,12 @@
                 e.stopPropagation();
                 const folioIr = btnIr.getAttribute('data-pendiente-ir');
                 const item = (estado.pendientes || []).find(
-                    p => String(p.folio || extraerFolioReunion_(p.texto) || '') === String(folioIr || '')
+                    p => String(p.folio || extraerFolio_(p.texto) || '') === String(folioIr || '')
                 );
-                if (item) marcarAvisoNormanLeidoPorPendiente_(item);
-                irAPantallaSolicitudReunion_(folioIr);
+                if (item) {
+                    soReuPanel_()?.marcarLeidoPorPendiente?.(item);
+                }
+                irAPantallaSolReu_(folioIr);
             });
         });
 
@@ -2377,7 +2340,7 @@
                 ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
                 : 'mr-auto bg-emerald-50/95 border border-emerald-200/80 text-stone-800 rounded-2xl rounded-bl-xs';
             const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
-            const folioMsg = !m.esMio ? (m.folio || extraerFolioReunion_(m.texto)) : '';
+            const folioMsg = !m.esMio ? (m.folio || extraerFolio_(m.texto)) : '';
             const accionSolicitudHtml = folioMsg
                 ? `<div class="mt-2 pt-1.5 border-t border-emerald-200/80 flex justify-end">
                     <button type="button" data-ia-ir-solicitud="${escapHtml_(folioMsg)}"
@@ -2399,7 +2362,7 @@
         cont.querySelectorAll('[data-ia-ir-solicitud]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                irAPantallaSolicitudReunion_(btn.getAttribute('data-ia-ir-solicitud'));
+                irAPantallaSolReu_(btn.getAttribute('data-ia-ir-solicitud'));
             });
         });
 
@@ -2577,11 +2540,11 @@
             }
 
             if (Array.isArray(res.notificaciones)) {
+                const srp = soReuPanel_();
                 res.notificaciones.forEach(n => {
                     const txtNoti = String(n?.texto || '').trim();
-                    const esNotiReunion = txtNoti.includes('[PENDIENTE_REUNION');
-                    if (esNotiReunion && !n.leido) {
-                        incorporarAvisoReunionNormanYPendientes_(txtNoti, { sonar: permitirToastNuevo });
+                    if (!n.leido && srp && typeof srp.esAvisoSolReu === 'function' && srp.esAvisoSolReu(txtNoti)) {
+                        srp.incorporarAviso(txtNoti, { sonar: permitirToastNuevo });
                     }
                 });
             }
@@ -2828,13 +2791,14 @@
                 np.alternarPanel(obtenerAvisosFormateados_());
             }
         },
-        irASolicitudReunion: irAPantallaSolicitudReunion_,
         marcarLeidosNorman: marcarAvisosNormanLeidos_,
-        marcarAvisoNormanLeidoPorPendiente: marcarAvisoNormanLeidoPorPendiente_,
+        marcarAvisosNormanPorCriterio: marcarAvisosNormanPorCriterio_,
         eliminarAvisoNorman: eliminarAvisoNorman_,
         limpiarAvisosNorman: limpiarAvisosNorman_,
         registrarAvisoNorman: registrarAvisoNorman_,
-        notificarSolicitudReunion: (texto, sonar = true) => incorporarAvisoReunionNormanYPendientes_(texto, { sonar }),
+        agregarPendienteSiNoExiste: agregarPendienteSiNoExiste_,
+        agregarMensajeIASiNoExiste: agregarMensajeIASiNoExiste_,
+        pulsarAlertaNorman: pulsarAlertaNorman_,
         probarSonidoNoti: reproducirSonidoNoti_,
         solicitarPermisos: desbloquearNotisYAudio_,
         abrirAsistente: abrirAsistenteFlotante,
