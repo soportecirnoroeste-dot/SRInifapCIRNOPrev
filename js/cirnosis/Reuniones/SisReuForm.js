@@ -69,30 +69,7 @@
         const badge = document.getElementById('sisreu-estatus-badge');
         if (!badge) return;
         const val = String(estatus || 'SOLICITADA').trim().toUpperCase();
-        badge.textContent = val;
-    }
-
-    function sincronizarEstadoAsunto_() {
-        const inpAsunto = document.getElementById('sisreu-titulo');
-        const selEstado = document.getElementById('sisreu-estado-asunto');
-        if (!inpAsunto || !selEstado || !window.SisReuCore) return;
-
-        const sol = window.SisReuCore.state.solicitudActiva;
-        const tieneAsunto = Boolean(String(inpAsunto.value || '').trim());
-        const estatusActual = String(sol?.estatus || 'SOLICITADA').trim().toUpperCase();
-
-        if (!tieneAsunto) {
-            selEstado.value = estatusActual || 'SOLICITADA';
-            actualizarEstatusSuperiorDerecha_(selEstado.value);
-            return;
-        }
-
-        if (!sol) {
-            selEstado.value = 'SOLICITADA';
-        } else if (!selEstado.value) {
-            selEstado.value = estatusActual || 'PROGRAMADA';
-        }
-        actualizarEstatusSuperiorDerecha_(selEstado.value);
+        badge.textContent = `Estatus: ${val}`;
     }
 
     function renderizarParticipantesSeleccionados_() {
@@ -178,7 +155,7 @@
                         FOLIO #${escaparHtml_(folio)}
                     </span>
                     <span class="px-2.5 py-0.5 rounded-full bg-white text-stone-700 border border-stone-200 text-[10px] font-extrabold uppercase">
-                        ${escaparHtml_(estatus)}
+                        Estatus: ${escaparHtml_(estatus)}
                     </span>
                 </div>
                 <p class="text-sm font-extrabold text-stone-800 break-words">${escaparHtml_(asunto)}</p>
@@ -200,8 +177,6 @@
         const estatusVal = reg && reg.estatus ? String(reg.estatus).toUpperCase() : 'SOLICITADA';
 
         tituloEl.value = reg ? (reg.titulo || reg.asunto || '') : '';
-        const selEstado = document.getElementById('sisreu-estado-asunto');
-        if (selEstado) selEstado.value = estatusVal;
         actualizarEstatusSuperiorDerecha_(estatusVal);
 
         document.getElementById('sisreu-fecha').value = reg ? formatearFechaInput_(reg.fecha) : '';
@@ -399,8 +374,6 @@
     }
 
     function enlazarEventos_(esAtendedor, puedeResponder) {
-        const inpTitulo = document.getElementById('sisreu-titulo');
-        const selEstadoAsunto = document.getElementById('sisreu-estado-asunto');
         const inpPartBuscar = document.getElementById('sisreu-participante-buscar');
         const selPart = document.getElementById('sisreu-participante-select');
         const chipsPart = document.getElementById('sisreu-participantes-chips');
@@ -409,9 +382,6 @@
         const inputBuscar = document.getElementById('sisreu-buscar');
         const selectFiltroEst = document.getElementById('sisreu-filtro-estatus');
         const cuerpoTabla = document.getElementById('sisreu-tabla-body');
-
-        inpTitulo?.addEventListener('blur', sincronizarEstadoAsunto_);
-        selEstadoAsunto?.addEventListener('change', () => actualizarEstatusSuperiorDerecha_(selEstadoAsunto.value));
 
         inpPartBuscar?.addEventListener('input', () => poblarSelectParticipantes_(inpPartBuscar.value));
         selPart?.addEventListener('change', () => {
@@ -454,18 +424,18 @@
                 form.reset();
                 window.SisReuCore.limpiarParticipantes_();
                 renderizarParticipantesSeleccionados_();
-                sincronizarEstadoAsunto_();
+                actualizarEstatusSuperiorDerecha_('SOLICITADA');
                 renderizarTablaReuniones_();
                 mostrarMensaje_(respSol.mensaje, false);
                 return;
             }
 
             const acuerdosVal = puedeResponder ? (document.getElementById('sisreu-acuerdos')?.value || '') : '';
-            const estatusVal = document.getElementById('sisreu-estado-asunto')?.value || 'PROGRAMADA';
+            const estatusActual = String(window.SisReuCore.state.solicitudActiva?.estatus || 'PROGRAMADA').toUpperCase();
             const resp = await window.SisReuCore.guardarReunion_({
                 titulo: document.getElementById('sisreu-titulo')?.value,
                 asunto: document.getElementById('sisreu-titulo')?.value,
-                estatus: estatusVal,
+                estatus: estatusActual,
                 fecha: document.getElementById('sisreu-fecha')?.value,
                 horaInicio: document.getElementById('sisreu-hora-ini')?.value,
                 horaFin: document.getElementById('sisreu-hora-fin')?.value,
@@ -479,6 +449,7 @@
                 return;
             }
 
+            actualizarEstatusSuperiorDerecha_(window.SisReuCore.state.solicitudActiva?.estatus || estatusActual);
             renderizarTablaReuniones_();
             renderizarEncabezadoSolicitudAbierta_();
             mostrarMensaje_(resp.mensaje, false);
@@ -545,7 +516,7 @@
                         <h3 class="font-extrabold text-[#16a34a] text-xl uppercase tracking-wide">${escaparHtml_(state.contexto.titulo)}</h3>
                     </div>
                     <span id="sisreu-estatus-badge" class="text-xs font-extrabold uppercase px-3 py-1 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200/80">
-                        ${escaparHtml_(estatusInicial)}
+                        Estatus: ${escaparHtml_(estatusInicial)}
                     </span>
                 </div>
 
@@ -553,16 +524,10 @@
                 <div id="sisreu-alerta" class="hidden"></div>
 
                 <form id="sisreu-form" class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-stone-50/70 p-4 rounded-2xl border border-stone-200/70">
-                    <div class="md:col-span-2">
+                    <div class="md:col-span-3">
                         <label class="block text-xs font-bold text-stone-700 mb-1">Asunto / Tema de la reunión *</label>
                         <input id="sisreu-titulo" type="text" required placeholder="Ej. Revisión de infraestructura y redes"
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Estado</label>
-                        <select id="sisreu-estado-asunto" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, estatusInicial, '')}
-                        </select>
                     </div>
 
                     <div>
