@@ -487,6 +487,3 @@
         obtenerReunionesFiltradas_
     };
 })(window);
-```[cite: 12]
-
-Con este `SisReuCore` actualizado, al entrar con nivel 4 consultará `LISTAR_SISTEMAS`, cargará todas las solicitudes, enfocará el folio seleccionado y enviará `PROGRAMAR`, `EFECTUAR` o `CANCELAR` al guardar[cite: 12]. ¿Te gustaría revisar en la pestaña **Network** que `LISTAR_SISTEMAS` responda con los registros esperados?
