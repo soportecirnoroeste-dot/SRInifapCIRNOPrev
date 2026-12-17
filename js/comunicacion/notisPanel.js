@@ -544,3 +544,29 @@
         getConfig: () => ({ ...config_ })
     });
 })();
+
+function marcarLeidoPorFolioOTexto_(folio = '', texto = '') {
+        const folioLimpio = String(folio || extraerFolio_(texto) || '').trim();
+        const textoLimpio = String(texto || '').trim();
+        if (!folioLimpio && !textoLimpio) return;
+
+        let cambio = false;
+        avisosCampanita_ = (avisosCampanita_ || []).map((a) => {
+            const folioA = String(a?.folio || extraerFolio_(a?.texto || '') || '').trim();
+            const coincideFolio = folioLimpio && folioA && folioA === folioLimpio;
+            const coincideTexto = textoLimpio && String(a?.texto || '').trim() === textoLimpio;
+            if ((coincideFolio || coincideTexto) && !a.leido) {
+                cambio = true;
+                return { ...a, leido: true };
+            }
+            return a;
+        });
+
+        if (cambio) {
+            persistirAvisosLocal_(avisosCampanita_);
+            const panel = document.getElementById('sri-dropdown-campanita');
+            if (panel && !panel.classList.contains('hidden')) {
+                renderizarDropdownCampanita_();
+            }
+        }
+    }
