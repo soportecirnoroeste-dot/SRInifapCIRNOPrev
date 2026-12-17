@@ -1991,12 +1991,10 @@
                     ? '<span class="w-2 h-2 rounded-full bg-stone-300 shrink-0"></span>'
                     : '<span class="w-2 h-2 rounded-full bg-[#249444] shrink-0"></span>';
                 const folioItem = p.folio || extraerFolioReunion_(p.texto);
-                const btnIrSolicitud = folioItem
+                const linkIrSolicitud = folioItem
                     ? `<button type="button" data-pendiente-ir="${escapHtml_(folioItem)}" title="Ir a la solicitud #${escapHtml_(folioItem)}"
-                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#249444] hover:bg-[#1e7a37] text-white text-[10px] font-bold transition-colors cursor-pointer shrink-0">
-                        <span>Ir a solicitud</span>
-                        <span>#${escapHtml_(folioItem)}</span>
-                        <span>&rarr;</span>
+                        class="inline-block mt-1.5 pl-6 text-[10px] font-bold text-[#249444] hover:underline cursor-pointer bg-transparent border-0 p-0">
+                        Ir a solicitud #${escapHtml_(folioItem)} &rarr;
                     </button>`
                     : '';
 
@@ -2017,7 +2015,7 @@
                                         ${escapHtml_(p.texto)}
                                     </p>
                                 </div>
-                                ${btnIrSolicitud ? `<div class="mt-2 pl-4">${btnIrSolicitud}</div>` : ''}
+                                ${linkIrSolicitud}
                             </div>
                         </div>
                         <button type="button" data-pendiente-borrar="${escapHtml_(p.id)}" title="Eliminar pendiente"
