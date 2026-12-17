@@ -69,15 +69,17 @@
         return Number(window.SisReuCore?.state?.contexto?.nivelAcceso ?? 0) || 0;
     }
 
-    function puedeDetalleEnFormulario_() {
-        return obtenerNivelAcceso_() >= 3;
+    function esNivelAtencion_() {
+        const niv = obtenerNivelAcceso_();
+        return niv >= 3 && niv <= 5;
     }
 
-    function actualizarEstatusSuperiorDerecha_(estatus) {
+    function actualizarEstatusSuperiorDerecha_(estatus, folio = '') {
         const badge = document.getElementById('sisreu-estatus-badge');
         if (!badge) return;
         const val = String(estatus || 'SOLICITADA').trim().toUpperCase();
-        badge.textContent = `Estatus: ${val}`;
+        const folioLimpio = String(folio || '').trim().replace(/^#/, '');
+        badge.textContent = `Estatus: ${val} · Folio: ${folioLimpio || '--'}`;
     }
 
     function renderizarParticipantesSeleccionados_() {
@@ -186,7 +188,7 @@
         renderizarParticipantesSeleccionados_();
     }
 
-    function establecerFormularioHabilitado_(habilitado) {
+    function habilitarTodosLosCampos_() {
         const ids = [
             'sisreu-titulo',
             'sisreu-fecha',
@@ -197,20 +199,22 @@
         ];
         ids.forEach((id) => {
             const el = document.getElementById(id);
-            if (!el) return;
-            el.disabled = !habilitado;
+            if (el) el.disabled = false;
         });
     }
 
     function cargarDetalleEnFormulario_(reg) {
-        if (!puedeDetalleEnFormulario_() || !reg) return;
+        if (!reg) return;
 
         const tituloEl = document.getElementById('sisreu-titulo');
         if (!tituloEl) return;
 
+        const folio = obtenerFolioDeRegistro_(reg);
         const estatusVal = reg.estatus ? String(reg.estatus).toUpperCase() : 'SOLICITADA';
+
+        habilitarTodosLosCampos_();
         tituloEl.value = reg.titulo || reg.asunto || '';
-        actualizarEstatusSuperiorDerecha_(estatusVal);
+        actualizarEstatusSuperiorDerecha_(estatusVal, folio);
 
         document.getElementById('sisreu-fecha').value = formatearFechaInput_(reg.fecha);
         document.getElementById('sisreu-hora-ini').value = formatearHoraInput_(reg.horaInicio);
@@ -225,12 +229,9 @@
 
         const txtAcuerdos = document.getElementById('sisreu-acuerdos');
         if (txtAcuerdos) {
-            txtAcuerdos.disabled = false;
             txtAcuerdos.value = reg.respuestaSolicitud || reg.acuerdos || '';
             txtAcuerdos.focus();
         }
-
-        establecerFormularioHabilitado_(true);
 
         const btnCancelar = document.getElementById('sisreu-btn-cancelar');
         if (btnCancelar) btnCancelar.classList.remove('hidden');
@@ -260,13 +261,10 @@
             fila.classList.add('ring-2', 'ring-[#249444]', 'bg-emerald-50/80');
         }
 
-        if (registro && puedeDetalleEnFormulario_()) {
+        if (registro && document.getElementById('sisreu-titulo')) {
             const idReal = registro.id ?? obtenerFolioDeRegistro_(registro);
             window.SisReuCore.prepararEdicion_(idReal);
             cargarDetalleEnFormulario_(registro);
-            mostrarMensaje_(`Reunión ${folio} cargada para respuesta.`, false);
-        } else if (folio) {
-            mostrarMensaje_(`Consultando folio ${folio}.`, false);
         }
 
         window.SisReuCore.state.folioFoco = '';
@@ -346,7 +344,6 @@
         if (!cuerpo || !window.SisReuCore) return;
 
         const filas = window.SisReuCore.obtenerReunionesFiltradas_();
-        const mostrarAcciones = puedeDetalleEnFormulario_();
         const perms = window.SisReuCore.state.contexto.permisos;
 
         if (contadorFiltro) {
@@ -356,7 +353,7 @@
         if (filas.length === 0) {
             cuerpo.innerHTML = `
                 <tr>
-                    <td colspan="${mostrarAcciones ? '6' : '5'}" class="px-4 py-8 text-center text-xs text-stone-400">
+                    <td colspan="6" class="px-4 py-8 text-center text-xs text-stone-400">
                         No hay solicitudes de reunión registradas.
                     </td>
                 </tr>
@@ -377,7 +374,7 @@
             const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
 
             return `
-                <tr data-reu-id="${escaparHtml_(folioFila)}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors">
+                <tr data-reu-id="${escaparHtml_(folioFila)}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors cursor-pointer">
                     <td class="px-3 py-2 font-mono text-[11px] font-bold text-stone-600 whitespace-nowrap">${escaparHtml_(folioFila)}</td>
                     <td class="px-3 py-2 text-stone-700 truncate">${escaparHtml_(solicitanteFila)}</td>
                     <td class="px-3 py-2 font-bold text-stone-800 truncate">${escaparHtml_(tituloFila)}</td>
@@ -387,11 +384,9 @@
                             ${escaparHtml_(r.estatus || 'SOLICITADA')}
                         </span>
                     </td>
-                    ${mostrarAcciones ? `
                     <td class="px-3 py-2 text-right whitespace-nowrap">
-                        <button type="button" data-accion="atender" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#249444] bg-emerald-50 hover:bg-emerald-100 mr-1.5 cursor-pointer">Detalle</button>
                         ${perms.eliminar ? `<button type="button" data-accion="eliminar" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 cursor-pointer">Eliminar</button>` : ''}
-                    </td>` : ''}
+                    </td>
                 </tr>
             `;
         }).join('');
@@ -399,12 +394,42 @@
         enfocarFolioSolicitado_();
     }
 
-    function enlazarEventos_(esAtendedor, puedeResponder) {
+    async function guardarConEstatus_(estatusObjetivo) {
+        intentarAgregarParticipanteDesdeInput_();
+        const participantes = (window.SisReuCore.state.participantesSeleccionados || []).map((p) => p.empNum);
+        const respuestaVal = document.getElementById('sisreu-acuerdos')?.value || '';
+        const folioActual = obtenerFolioDeRegistro_(window.SisReuCore.state.solicitudActiva);
+
+        const resp = await window.SisReuCore.guardarReunion_({
+            titulo: document.getElementById('sisreu-titulo')?.value,
+            asunto: document.getElementById('sisreu-titulo')?.value,
+            estatus: estatusObjetivo,
+            fecha: document.getElementById('sisreu-fecha')?.value,
+            horaInicio: document.getElementById('sisreu-hora-ini')?.value,
+            horaFin: document.getElementById('sisreu-hora-fin')?.value,
+            participantes,
+            acuerdos: respuestaVal,
+            respuesta: respuestaVal
+        });
+
+        if (!resp.ok) {
+            mostrarMensaje_(resp.mensaje, true);
+            return;
+        }
+
+        const estatusFinal = window.SisReuCore.state.solicitudActiva?.estatus || estatusObjetivo;
+        actualizarEstatusSuperiorDerecha_(estatusFinal, folioActual);
+        renderizarTablaReuniones_();
+        mostrarMensaje_(resp.mensaje, false);
+    }
+
+    function enlazarEventos_() {
         const inpPart = document.getElementById('sisreu-participante-input');
         const dropdownPart = document.getElementById('sisreu-participantes-dropdown');
         const wrapperPart = document.getElementById('sisreu-participantes-wrapper');
         const chipsPart = document.getElementById('sisreu-participantes-chips');
         const form = document.getElementById('sisreu-form');
+        const btnRechazar = document.getElementById('sisreu-btn-rechazar');
         const btnCancelar = document.getElementById('sisreu-btn-cancelar');
         const inputBuscar = document.getElementById('sisreu-buscar');
         const selectFiltroEst = document.getElementById('sisreu-filtro-estatus');
@@ -447,62 +472,19 @@
             window.SisReuCore.limpiarParticipantes_();
             poblarListaParticipantes_('');
             renderizarParticipantesSeleccionados_();
-            actualizarEstatusSuperiorDerecha_('SOLICITADA');
+            actualizarEstatusSuperiorDerecha_('SOLICITADA', '');
             btnCancelar.classList.add('hidden');
-            establecerFormularioHabilitado_(true);
+            habilitarTodosLosCampos_();
             mostrarMensaje_('Selección limpiada.');
+        });
+
+        btnRechazar?.addEventListener('click', async () => {
+            await guardarConEstatus_('CANCELADA');
         });
 
         form?.addEventListener('submit', async (e) => {
             e.preventDefault();
-            intentarAgregarParticipanteDesdeInput_();
-            const participantes = (window.SisReuCore.state.participantesSeleccionados || []).map((p) => p.empNum);
-
-            if (!esAtendedor) {
-                const respSol = await window.SisReuCore.solicitarReunion_({
-                    asunto: document.getElementById('sisreu-titulo')?.value,
-                    titulo: document.getElementById('sisreu-titulo')?.value,
-                    fecha: document.getElementById('sisreu-fecha')?.value,
-                    horaInicio: document.getElementById('sisreu-hora-ini')?.value,
-                    horaFin: document.getElementById('sisreu-hora-fin')?.value,
-                    participantes
-                });
-                if (!respSol.ok) {
-                    mostrarMensaje_(respSol.mensaje, true);
-                    return;
-                }
-                form.reset();
-                window.SisReuCore.limpiarParticipantes_();
-                poblarListaParticipantes_('');
-                renderizarParticipantesSeleccionados_();
-                actualizarEstatusSuperiorDerecha_('SOLICITADA');
-                renderizarTablaReuniones_();
-                mostrarMensaje_(respSol.mensaje, false);
-                return;
-            }
-
-            const respuestaVal = puedeResponder ? (document.getElementById('sisreu-acuerdos')?.value || '') : '';
-            const estatusActual = String(window.SisReuCore.state.solicitudActiva?.estatus || 'PROGRAMADA').toUpperCase();
-            const resp = await window.SisReuCore.guardarReunion_({
-                titulo: document.getElementById('sisreu-titulo')?.value,
-                asunto: document.getElementById('sisreu-titulo')?.value,
-                estatus: estatusActual,
-                fecha: document.getElementById('sisreu-fecha')?.value,
-                horaInicio: document.getElementById('sisreu-hora-ini')?.value,
-                horaFin: document.getElementById('sisreu-hora-fin')?.value,
-                participantes,
-                acuerdos: respuestaVal,
-                respuesta: respuestaVal
-            });
-
-            if (!resp.ok) {
-                mostrarMensaje_(resp.mensaje, true);
-                return;
-            }
-
-            actualizarEstatusSuperiorDerecha_(window.SisReuCore.state.solicitudActiva?.estatus || estatusActual);
-            renderizarTablaReuniones_();
-            mostrarMensaje_(resp.mensaje, false);
+            await guardarConEstatus_('PROGRAMADA');
         });
 
         inputBuscar?.addEventListener('input', () => {
@@ -515,43 +497,39 @@
             renderizarTablaReuniones_();
         });
 
-        if (puedeDetalleEnFormulario_()) {
-            cuerpoTabla?.addEventListener('click', (e) => {
-                const btnDel = e.target.closest('button[data-accion="eliminar"]');
-                if (btnDel) {
-                    const idDel = btnDel.getAttribute('data-id');
-                    if (!idDel) return;
-                    const resp = window.SisReuCore.eliminarReunion_(idDel);
-                    renderizarTablaReuniones_();
-                    mostrarMensaje_(resp.mensaje, !resp.ok);
-                    return;
-                }
+        cuerpoTabla?.addEventListener('click', (e) => {
+            const btnDel = e.target.closest('button[data-accion="eliminar"]');
+            if (btnDel) {
+                e.stopPropagation();
+                const idDel = btnDel.getAttribute('data-id');
+                if (!idDel) return;
+                const resp = window.SisReuCore.eliminarReunion_(idDel);
+                renderizarTablaReuniones_();
+                mostrarMensaje_(resp.mensaje, !resp.ok);
+                return;
+            }
 
-                const fila = e.target.closest('tr[data-reu-id]');
-                if (!fila) return;
-                const id = fila.getAttribute('data-reu-id');
-                if (!id) return;
+            const fila = e.target.closest('tr[data-reu-id]');
+            if (!fila) return;
+            const id = fila.getAttribute('data-reu-id');
+            if (!id) return;
 
-                const reg = window.SisReuCore.prepararEdicion_(id);
-                if (reg) {
-                    cargarDetalleEnFormulario_(reg);
-                    mostrarMensaje_(`Reunión ${obtenerFolioDeRegistro_(reg)} cargada.`, false);
-                    document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                }
-            });
-        }
+            const reg = window.SisReuCore.prepararEdicion_(id);
+            if (reg) {
+                cargarDetalleEnFormulario_(reg);
+                document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        });
 
-        if (esAtendedor) {
-            document.getElementById('sisreu-tab-listado')?.addEventListener('click', () => cambiarTabAtencion_('LISTADO'));
-            document.getElementById('sisreu-tab-lifesize')?.addEventListener('click', () => cambiarTabAtencion_('LIFESIZE'));
-            document.getElementById('sisreu-btn-copiar-usr')?.addEventListener('click', () => copiarTextoPortapapeles_(LIFESIZE_CREDS.usuario, 'Usuario Lifesize'));
-            document.getElementById('sisreu-btn-copiar-pwd')?.addEventListener('click', () => copiarTextoPortapapeles_(LIFESIZE_CREDS.contrasena, 'Contraseña Lifesize'));
-            document.getElementById('sisreu-btn-abrir-lifesize')?.addEventListener('click', () => {
-                window.open(LIFESIZE_URL, '_blank', 'noopener,noreferrer');
-                const iframeLife = document.getElementById('sisreu-lifesize-iframe');
-                if (iframeLife && !iframeLife.src) iframeLife.src = LIFESIZE_URL;
-            });
-        }
+        document.getElementById('sisreu-tab-listado')?.addEventListener('click', () => cambiarTabAtencion_('LISTADO'));
+        document.getElementById('sisreu-tab-lifesize')?.addEventListener('click', () => cambiarTabAtencion_('LIFESIZE'));
+        document.getElementById('sisreu-btn-copiar-usr')?.addEventListener('click', () => copiarTextoPortapapeles_(LIFESIZE_CREDS.usuario, 'Usuario Lifesize'));
+        document.getElementById('sisreu-btn-copiar-pwd')?.addEventListener('click', () => copiarTextoPortapapeles_(LIFESIZE_CREDS.contrasena, 'Contraseña Lifesize'));
+        document.getElementById('sisreu-btn-abrir-lifesize')?.addEventListener('click', () => {
+            window.open(LIFESIZE_URL, '_blank', 'noopener,noreferrer');
+            const iframeLife = document.getElementById('sisreu-lifesize-iframe');
+            if (iframeLife && !iframeLife.src) iframeLife.src = LIFESIZE_URL;
+        });
     }
 
     async function iniciarSubmoduloReunionesSis(opts = {}) {
@@ -559,9 +537,7 @@
         if (!contenedor || !window.SisReuCore || !window.SisReuCasc) return;
 
         const state = await window.SisReuCore.inicializar_(opts);
-        const esAtendedor = Boolean(state.contexto.esAtendedor);
-        const puedeResponder = Boolean(state.contexto.puedeResponder);
-        const textoBoton = esAtendedor ? 'SOLICITUD AGENDADA' : 'SOLICITAR REUNION';
+        const folioInicial = obtenerFolioDeRegistro_(state.solicitudActiva) || String(state.folioFoco || '').trim();
         const estatusInicial = String(state.solicitudActiva?.estatus || 'SOLICITADA').toUpperCase();
 
         contenedor.innerHTML = `
@@ -571,7 +547,7 @@
                         <h3 class="font-extrabold text-[#16a34a] text-xl uppercase tracking-wide">${escaparHtml_(state.contexto.titulo)}</h3>
                     </div>
                     <span id="sisreu-estatus-badge" class="text-xs font-extrabold uppercase px-3 py-1 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200/80">
-                        Estatus: ${escaparHtml_(estatusInicial)}
+                        Estatus: ${escaparHtml_(estatusInicial)} · Folio: ${escaparHtml_(folioInicial || '--')}
                     </span>
                 </div>
 
@@ -611,24 +587,25 @@
                         <div id="sisreu-participantes-chips" class="flex flex-wrap gap-1.5"></div>
                     </div>
 
-                    ${puedeResponder ? `
                     <div class="md:col-span-3">
                         <label class="block text-xs font-bold text-stone-700 mb-1">Respuesta de solicitud</label>
                         <textarea id="sisreu-acuerdos" rows="2" placeholder="Escribe la respuesta o acuerdos de la reunión..."
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800"></textarea>
-                    </div>` : ''}
+                    </div>
 
-                    <div class="md:col-span-3 flex items-center justify-end gap-2 pt-1">
+                    <div class="md:col-span-3 flex flex-wrap items-center justify-end gap-2 pt-1">
                         <button type="button" id="sisreu-btn-cancelar" class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-stone-200 text-stone-700 hover:bg-stone-300 cursor-pointer">
                             Cancelar
                         </button>
+                        <button type="button" id="sisreu-btn-rechazar" class="px-4 py-2 rounded-xl text-xs font-bold uppercase bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer">
+                            RECHAZAR
+                        </button>
                         <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
-                            ${escaparHtml_(textoBoton)}
+                            SOLICITUD AGENDADA
                         </button>
                     </div>
                 </form>
 
-                ${esAtendedor ? `
                 <div class="space-y-4">
                     <div class="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-stone-100 border border-stone-200/80">
                         <button type="button" id="sisreu-tab-listado"
@@ -663,7 +640,7 @@
                                         <th class="px-3 py-2.5">Asunto / Tema</th>
                                         <th class="px-3 py-2.5 w-44">Fecha / Hora</th>
                                         <th class="px-3 py-2.5 w-32">Estatus</th>
-                                        <th class="px-3 py-2.5 w-36 text-right">Acciones</th>
+                                        <th class="px-3 py-2.5 w-28 text-right">Acciones</th>
                                     </tr>
                                 </thead>
                                 <tbody id="sisreu-tabla-body"></tbody>
@@ -716,45 +693,14 @@
                         </div>
                     </div>
                 </div>
-                ` : `
-                <div class="space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <input id="sisreu-buscar" type="search" placeholder="Buscar solicitud por folio, solicitante o asunto..."
-                            class="w-full md:w-80 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                        <div class="flex items-center gap-2.5">
-                            <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                                <option value="TODOS">Todos los estatus</option>
-                                ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, 'TODOS', '')}
-                            </select>
-                            <span id="sisreu-contador-filtro" class="text-xs font-semibold text-stone-500 whitespace-nowrap">0 solicitud(es)</span>
-                        </div>
-                    </div>
-
-                    <div class="max-h-[340px] overflow-y-auto overflow-x-auto rounded-2xl border border-stone-200/80">
-                        <table class="w-full text-left border-collapse table-fixed">
-                            <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600 sticky top-0 z-10">
-                                <tr>
-                                    <th class="px-3 py-2.5 w-20">Folio</th>
-                                    <th class="px-3 py-2.5 w-52">Solicitante</th>
-                                    <th class="px-3 py-2.5">Asunto / Tema</th>
-                                    <th class="px-3 py-2.5 w-44">Fecha / Hora</th>
-                                    <th class="px-3 py-2.5 w-32">Estatus</th>
-                                </tr>
-                            </thead>
-                            <tbody id="sisreu-tabla-body"></tbody>
-                        </table>
-                    </div>
-                </div>
-                `}
             </section>
         `;
 
         poblarListaParticipantes_('');
         renderizarParticipantesSeleccionados_();
-        enlazarEventos_(esAtendedor, puedeResponder);
-        if (esAtendedor) {
-            iniciarSesionLifesizeAlCargar_();
-        }
+        habilitarTodosLosCampos_();
+        enlazarEventos_();
+        iniciarSesionLifesizeAlCargar_();
         renderizarTablaReuniones_();
     }
 
