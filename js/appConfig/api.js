@@ -1,24 +1,70 @@
 /**
  * ============================================================================
- * api.js - Cliente Frontend directo a Backend Node / SQL Server
+ * api.js - Cliente Frontend directo a Backend Node / SQL Server (PREV / PROD)
  * ============================================================================
  */
 (function () {
     const API_TIMEOUT_MS = 25000;
     let manejandoDesplazamiento_ = false;
 
-    const DEFAULT_URLS = {
-        login: "https://prev-api.srinifapcirno.dpdns.org/api/login",
-        puenteOperacion: "https://prev-api.srinifapcirno.dpdns.org/api/puente-operacion",
-        biometrico: "https://prev-api.srinifapcirno.dpdns.org/api/biometrico",
-        camposCentros: "https://prev-api.srinifapcirno.dpdns.org/api/campos-centros",
-        catalogoGral: "https://prev-api.srinifapcirno.dpdns.org/api/catalogo-gral",
-        chatNotis: "https://prev-api.srinifapcirno.dpdns.org/api/chat-notis",
-        ctrlPermisos: "https://prev-api.srinifapcirno.dpdns.org/api/ctrl-permisos",
-        cnfgMenu: "https://prev-api.srinifapcirno.dpdns.org/api/cnfg-menu",
-        personal: "https://prev-api.srinifapcirno.dpdns.org/api/personal",
-        reuniones: "https://prev-api.srinifapcirno.dpdns.org/api/reuniones"
+    const URLS_POR_AMBIENTE = {
+        PREV: {
+            login: "https://prev-api.srinifapcirno.dpdns.org/api/login",
+            puenteOperacion: "https://prev-api.srinifapcirno.dpdns.org/api/puente-operacion",
+            biometrico: "https://prev-api.srinifapcirno.dpdns.org/api/biometrico",
+            camposCentros: "https://prev-api.srinifapcirno.dpdns.org/api/campos-centros",
+            catalogoGral: "https://prev-api.srinifapcirno.dpdns.org/api/catalogo-gral",
+            chatNotis: "https://prev-api.srinifapcirno.dpdns.org/api/chat-notis",
+            ctrlPermisos: "https://prev-api.srinifapcirno.dpdns.org/api/ctrl-permisos",
+            cnfgMenu: "https://prev-api.srinifapcirno.dpdns.org/api/cnfg-menu",
+            personal: "https://prev-api.srinifapcirno.dpdns.org/api/personal",
+            reuniones: "https://prev-api.srinifapcirno.dpdns.org/api/reuniones"
+        },
+        PROD: {
+            login: "https://api.srinifapcirno.dpdns.org/api/login",
+            puenteOperacion: "https://api.srinifapcirno.dpdns.org/api/puente-operacion",
+            biometrico: "https://api.srinifapcirno.dpdns.org/api/biometrico",
+            camposCentros: "https://api.srinifapcirno.dpdns.org/api/campos-centros",
+            catalogoGral: "https://api.srinifapcirno.dpdns.org/api/catalogo-gral",
+            chatNotis: "https://api.srinifapcirno.dpdns.org/api/chat-notis",
+            ctrlPermisos: "https://api.srinifapcirno.dpdns.org/api/ctrl-permisos",
+            cnfgMenu: "https://api.srinifapcirno.dpdns.org/api/cnfg-menu",
+            personal: "https://api.srinifapcirno.dpdns.org/api/personal",
+            reuniones: "https://api.srinifapcirno.dpdns.org/api/reuniones"
+        }
     };
+
+    function detectarClaveAmbienteApi_() {
+        const amb = window.SRIAmbiente;
+        if (amb && typeof amb === "object") {
+            if (amb.esPrevio === true || String(amb.codigo || "").trim().toUpperCase() === "PREV") {
+                return "PREV";
+            }
+            if (String(amb.database || "").trim().toLowerCase() === "prevsrinifapcirno") {
+                return "PREV";
+            }
+            if (String(amb.codigo || "").trim().toUpperCase() === "PROD") {
+                return "PROD";
+            }
+        }
+
+        const ruta = (window.location.pathname || "").toLowerCase();
+        const host = (window.location.hostname || "").toLowerCase();
+        if (
+            ruta.includes("srinifapcirnoprev") ||
+            ruta.includes("prev") ||
+            host === "localhost" ||
+            host === "127.0.0.1"
+        ) {
+            return "PREV";
+        }
+        return "PROD";
+    }
+
+    function obtenerUrlsBaseActuales_() {
+        const clave = detectarClaveAmbienteApi_();
+        return URLS_POR_AMBIENTE[clave] || URLS_POR_AMBIENTE.PROD;
+    }
 
     function obtenerApiTokenActual_() {
         const amb = window.SRIAmbiente || {};
@@ -34,10 +80,12 @@
     }
 
     function obtenerUrlLoginActual_() {
-        return (window.SRIAmbiente && window.SRIAmbiente.loginUrl) || DEFAULT_URLS.login;
+        const urls = obtenerUrlsBaseActuales_();
+        return (window.SRIAmbiente && window.SRIAmbiente.loginUrl) || urls.login;
     }
 
     function obtenerUrlPuenteOperacionActual_() {
+        const urls = obtenerUrlsBaseActuales_();
         if (window.SRIAmbiente && window.SRIAmbiente.puenteOperacionUrl) {
             return window.SRIAmbiente.puenteOperacionUrl;
         }
@@ -45,10 +93,11 @@
         if (urlLogin && urlLogin.includes("/api/login")) {
             return urlLogin.replace("/api/login", "/api/puente-operacion");
         }
-        return DEFAULT_URLS.puenteOperacion;
+        return urls.puenteOperacion;
     }
 
     function obtenerUrlBiometricoActual_() {
+        const urls = obtenerUrlsBaseActuales_();
         if (window.SRIAmbiente && window.SRIAmbiente.biometricoUrl) {
             return window.SRIAmbiente.biometricoUrl;
         }
@@ -56,10 +105,11 @@
         if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
             return urlPuente.replace("/api/puente-operacion", "/api/biometrico");
         }
-        return DEFAULT_URLS.biometrico;
+        return urls.biometrico;
     }
 
     function obtenerUrlCamposCentrosActual_() {
+        const urls = obtenerUrlsBaseActuales_();
         if (window.SRIAmbiente && window.SRIAmbiente.camposCentrosUrl) {
             return window.SRIAmbiente.camposCentrosUrl;
         }
@@ -67,10 +117,11 @@
         if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
             return urlPuente.replace("/api/puente-operacion", "/api/campos-centros");
         }
-        return DEFAULT_URLS.camposCentros;
+        return urls.camposCentros;
     }
 
     function obtenerUrlCatalogoGralActual_() {
+        const urls = obtenerUrlsBaseActuales_();
         if (window.SRIAmbiente && window.SRIAmbiente.catalogoGralUrl) {
             return window.SRIAmbiente.catalogoGralUrl;
         }
@@ -78,10 +129,11 @@
         if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
             return urlPuente.replace("/api/puente-operacion", "/api/catalogo-gral");
         }
-        return DEFAULT_URLS.catalogoGral;
+        return urls.catalogoGral;
     }
 
     function obtenerUrlChatNotisActual_() {
+        const urls = obtenerUrlsBaseActuales_();
         if (window.SRIAmbiente && window.SRIAmbiente.chatNotisUrl) {
             return window.SRIAmbiente.chatNotisUrl;
         }
@@ -89,10 +141,11 @@
         if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
             return urlPuente.replace("/api/puente-operacion", "/api/chat-notis");
         }
-        return DEFAULT_URLS.chatNotis;
+        return urls.chatNotis;
     }
 
     function obtenerUrlCtrlPermisosActual_() {
+        const urls = obtenerUrlsBaseActuales_();
         if (window.SRIAmbiente && window.SRIAmbiente.ctrlPermisosUrl) {
             return window.SRIAmbiente.ctrlPermisosUrl;
         }
@@ -100,10 +153,11 @@
         if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
             return urlPuente.replace("/api/puente-operacion", "/api/ctrl-permisos");
         }
-        return DEFAULT_URLS.ctrlPermisos;
+        return urls.ctrlPermisos;
     }
 
     function obtenerUrlCnfgMenuActual_() {
+        const urls = obtenerUrlsBaseActuales_();
         if (window.SRIAmbiente && window.SRIAmbiente.cnfgMenuUrl) {
             return window.SRIAmbiente.cnfgMenuUrl;
         }
@@ -111,10 +165,11 @@
         if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
             return urlPuente.replace("/api/puente-operacion", "/api/cnfg-menu");
         }
-        return DEFAULT_URLS.cnfgMenu;
+        return urls.cnfgMenu;
     }
 
     function obtenerUrlPersonalActual_() {
+        const urls = obtenerUrlsBaseActuales_();
         if (window.SRIAmbiente && window.SRIAmbiente.personalUrl) {
             return window.SRIAmbiente.personalUrl;
         }
@@ -122,10 +177,11 @@
         if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
             return urlPuente.replace("/api/puente-operacion", "/api/personal");
         }
-        return DEFAULT_URLS.personal;
+        return urls.personal;
     }
 
     function obtenerUrlReunionesActual_() {
+        const urls = obtenerUrlsBaseActuales_();
         if (window.SRIAmbiente && window.SRIAmbiente.reunionesUrl) {
             return window.SRIAmbiente.reunionesUrl;
         }
@@ -133,7 +189,7 @@
         if (urlPuente && urlPuente.includes("/api/puente-operacion")) {
             return urlPuente.replace("/api/puente-operacion", "/api/reuniones");
         }
-        return DEFAULT_URLS.reuniones;
+        return urls.reuniones;
     }
 
     function obtenerTokenSesionActual_() {
@@ -265,7 +321,7 @@
         }
 
         const database = window.SRIAmbiente && window.SRIAmbiente.database;
-        const ambiente = (window.SRIAmbiente && window.SRIAmbiente.nombre) || "PREV";
+        const ambiente = (window.SRIAmbiente && window.SRIAmbiente.nombre) || detectarClaveAmbienteApi_();
 
         return { headers, database, ambiente };
     }
