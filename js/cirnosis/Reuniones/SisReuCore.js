@@ -62,24 +62,39 @@
         return null;
     }
 
+    function normalizarRegistro_(r) {
+        if (!r || typeof r !== 'object') return r;
+        const idNorm = r.SRISReuId ?? r.id ?? '';
+        return {
+            ...r,
+            id: idNorm,
+            SRISReuId: idNorm,
+            solicitanteEmpNum: String(r.solicitanteEmpNum ?? r.SRIEmpNum ?? '').trim(),
+            solicitanteNombre: String(r.nombreSolicitante ?? r.solicitanteNombre ?? r.NombreSolicitante ?? '').trim(),
+            asunto: String(r.asunto ?? r.titulo ?? r.SRISReuAsu ?? '').trim(),
+            titulo: String(r.titulo ?? r.asunto ?? r.SRISReuAsu ?? '').trim(),
+            fecha: String(r.fecha ?? r.SRISReuFec ?? '').trim(),
+            horaInicio: String(r.horaInicio ?? r.SRISReuHrI ?? '').trim(),
+            horaFin: String(r.horaFin ?? r.SRISReuHrF ?? '').trim(),
+            estatus: String(r.estatus ?? r.SRISReuSts ?? 'SOLICITADA').trim().toUpperCase(),
+            sedeOLugar: String(r.enlaceVirtual ?? r.sedeOLugar ?? r.lugar ?? '').trim(),
+            enlaceVirtual: String(r.enlaceVirtual ?? r.sedeOLugar ?? '').trim(),
+            acuerdos: String(r.observacionSistemas ?? r.respuestaSolicitud ?? r.acuerdos ?? '').trim(),
+            respuestaSolicitud: String(r.observacionSistemas ?? r.respuestaSolicitud ?? r.acuerdos ?? '').trim(),
+            participantesTexto: String(r.participantesTexto ?? '').trim()
+        };
+    }
+
     function extraerArregloSolicitudes_(resp) {
         if (!resp) return null;
-        if (Array.isArray(resp)) return resp;
-        if (Array.isArray(resp.data)) return resp.data;
-        if (Array.isArray(resp.registros)) return resp.registros;
-        if (Array.isArray(resp.reuniones)) return resp.reuniones;
-        if (Array.isArray(resp.solicitudes)) return resp.solicitudes;
-        if (resp.data && typeof resp.data === 'object') {
-            if (Array.isArray(resp.data.registros)) return resp.data.registros;
-            if (Array.isArray(resp.data.reuniones)) return resp.data.reuniones;
-            if (Array.isArray(resp.data.solicitudes)) return resp.data.solicitudes;
-        }
+        if (Array.isArray(resp)) return resp.map(normalizarRegistro_);
+        if (Array.isArray(resp.data)) return resp.data.map(normalizarRegistro_);
         return null;
     }
 
     function obtenerFolioRegistro_(reg) {
         if (!reg || typeof reg !== 'object') return '';
-        const raw = reg.SRISReuId ?? reg.srisreuid ?? reg.reuId ?? reg.folio ?? reg.Folio ?? reg.id ?? reg.Id ?? '';
+        const raw = reg.SRISReuId ?? reg.reuId ?? reg.id ?? '';
         return String(raw).trim().replace(/^#/, '');
     }
 
@@ -173,10 +188,20 @@
         const titulo = String(datos.titulo || datos.asunto || '').trim();
         const fecha = String(datos.fecha || '').trim();
         const horaInicio = String(datos.horaInicio || '').trim();
+        const modalidad = String(datos.modalidad || 'PRESENCIAL').trim().toUpperCase();
+        const sedeOLugar = String(datos.sedeOLugar || '').trim();
 
         if (!titulo) return { valido: false, mensaje: 'Ingresa el asunto o título de la reunión.' };
         if (!fecha) return { valido: false, mensaje: 'Selecciona la fecha de la reunión.' };
         if (!horaInicio) return { valido: false, mensaje: 'Indica la hora de inicio.' };
+
+        const reglasLugar = window.SisReuCasc
+            ? window.SisReuCasc.resolverCamposRequeridos_(modalidad)
+            : { requiereSede: true, requiereEnlace: false };
+
+        if ((reglasLugar.requiereSede || reglasLugar.requiereEnlace) && !sedeOLugar) {
+            return { valido: false, mensaje: 'Especifica la sala, sede o enlace de la reunión.' };
+        }
 
         return { valido: true, mensaje: '' };
     }
@@ -229,7 +254,7 @@
         state.solicitudActiva = null;
         state.tabAtencion = 'LISTADO';
         state.participantesSeleccionados = [];
-        state.reuniones = cargarCacheLocal_();
+        state.reuniones = cargarCacheLocal_().map(normalizarRegistro_);
 
         const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
         const regIdInt = parseInt(state.contexto.regId, 10) || 0;
@@ -237,7 +262,7 @@
         if (state.contexto.esAtendedorNivel4) {
             state.catalogoParticipantes = [];
             const respLista = await llamarApiReuniones_({
-                accion: 'LISTAR',
+                accion: 'LISTAR_SISTEMAS',
                 empNum: empNumInt,
                 regId: regIdInt,
                 estatus: 'TODOS'
@@ -302,46 +327,22 @@
         const regIdInt = parseInt(payload.regId ?? state.contexto.regId ?? 0, 10) || 0;
         const cenIdInt = parseInt(payload.cenId ?? state.contexto.cenId ?? 0, 10) || 0;
 
-        const registro = {
-            id: `SOL-${Date.now()}`,
-            solicitanteEmpNum: String(state.contexto.noEmp || '').trim(),
-            solicitanteNombre: String(state.contexto.nombreEmp || state.contexto.noEmp || '').trim(),
-            asunto: String(payload.asunto || payload.titulo).trim(),
-            titulo: String(payload.asunto || payload.titulo).trim(),
-            fecha: String(payload.fecha).trim(),
-            horaInicio: String(payload.horaInicio).trim(),
-            horaFin: String(payload.horaFin).trim(),
-            estatus: 'SOLICITADA',
-            regId: String(payload.regId ?? state.contexto.regId ?? '').trim(),
-            cenId: String(payload.cenId ?? state.contexto.cenId ?? '').trim(),
-            participantes: participantesLista,
-            participantesTexto: participantesLista
-                .map((p) => (typeof p === 'object' ? `${p.empNum} - ${p.nombre || p.empNum}` : String(p)))
-                .join(', '),
-            actualizadoEn: new Date().toISOString()
-        };
-
         const respApi = await llamarApiReuniones_({
             accion: 'SOLICITAR',
             solicitanteEmpNum: empNumInt,
             empAutor: empNumInt,
             regId: regIdInt,
             cenId: cenIdInt,
-            asunto: registro.asunto,
-            fecha: registro.fecha,
-            horaInicio: registro.horaInicio,
-            horaFin: registro.horaFin,
+            asunto: String(payload.asunto || payload.titulo).trim(),
+            fecha: String(payload.fecha).trim(),
+            horaInicio: String(payload.horaInicio).trim(),
+            horaFin: String(payload.horaFin).trim(),
             estatus: 'SOLICITADA',
             participantes: participantesLista.map((p) => (typeof p === 'object' ? p.empNum : p))
         }).catch((err) => ({ success: false, message: err?.message || 'Error al guardar en SQL Server.' }));
 
         if (respApi && respApi.success === false) {
             return { ok: false, mensaje: respApi.message || 'No se pudo enviar la solicitud de reunión.' };
-        }
-
-        if (respApi && respApi.reuId) {
-            registro.id = respApi.reuId;
-            registro.SRISReuId = respApi.reuId;
         }
 
         state.participantesSeleccionados = [];
@@ -356,16 +357,12 @@
         const arrLista = extraerArregloSolicitudes_(respLista);
         if (arrLista) {
             state.reuniones = arrLista;
-        } else {
-            state.reuniones = [registro, ...state.reuniones];
+            guardarCacheLocal_();
         }
-
-        guardarCacheLocal_();
 
         return {
             ok: true,
-            mensaje: respApi?.message || 'Solicitud de reunión enviada correctamente.',
-            registro
+            mensaje: respApi?.message || 'Solicitud de reunión enviada correctamente.'
         };
     }
 
@@ -379,72 +376,55 @@
             return { ok: false, mensaje: validacion.mensaje };
         }
 
-        const ahoraIso = new Date().toISOString();
         const baseActiva = state.solicitudActiva || {};
-        const folioActual = state.editandoId || obtenerFolioRegistro_(baseActiva) || `REU-${Date.now()}`;
+        const folioActual = state.editandoId || obtenerFolioRegistro_(baseActiva) || 0;
         const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
         const regIdInt = parseInt(payload.regId ?? baseActiva.regId ?? state.contexto.regId ?? 0, 10) || 0;
         const cenIdInt = parseInt(payload.cenId ?? baseActiva.cenId ?? state.contexto.cenId ?? 0, 10) || 0;
+        const estatusUpper = String(payload.estatus || 'PROGRAMADA').trim().toUpperCase();
 
-        const registro = {
-            ...baseActiva,
-            id: folioActual,
-            SRISReuId: baseActiva.SRISReuId ?? folioActual,
-            titulo: String(payload.titulo).trim(),
-            asunto: String(payload.titulo).trim(),
-            tipo: String(payload.tipo || baseActiva.tipo || 'ORDINARIA').trim().toUpperCase(),
-            modalidad: String(payload.modalidad || baseActiva.modalidad || 'PRESENCIAL').trim().toUpperCase(),
-            estatus: String(payload.estatus || 'PROGRAMADA').trim().toUpperCase(),
-            fecha: String(payload.fecha).trim(),
-            horaInicio: String(payload.horaInicio).trim(),
-            horaFin: String(payload.horaFin || baseActiva.horaFin || '').trim(),
-            regId: String(payload.regId ?? baseActiva.regId ?? '').trim(),
-            cenId: String(payload.cenId ?? baseActiva.cenId ?? '').trim(),
-            sedeOLugar: String(payload.sedeOLugar || '').trim(),
-            atendidoPorEmp: String(state.contexto.noEmp || '').trim(),
-            responsableEmp: String(payload.responsableEmp || baseActiva.responsableEmp || state.contexto.noEmp || '').trim(),
-            participantes: String(payload.participantes || baseActiva.participantesTexto || baseActiva.participantes || '').trim(),
-            acuerdos: String(payload.acuerdos || '').trim(),
-            respuestaSolicitud: String(payload.respuesta || payload.acuerdos || '').trim(),
-            actualizadoEn: ahoraIso
-        };
+        const accionSql = estatusUpper === 'CANCELADA'
+            ? 'CANCELAR'
+            : (estatusUpper === 'EFECTUADA' ? 'EFECTUAR' : 'PROGRAMAR');
 
         const respApi = await llamarApiReuniones_({
-            accion: 'AGENDAR',
-            reuId: parseInt(folioActual, 10) || folioActual,
+            accion: accionSql,
+            reuId: parseInt(folioActual, 10) || 0,
             empAutor: empNumInt,
             regId: regIdInt,
             cenId: cenIdInt,
-            asunto: registro.titulo,
-            fecha: registro.fecha,
-            horaInicio: registro.horaInicio,
-            horaFin: registro.horaFin,
-            estatus: registro.estatus,
-            modalidad: registro.modalidad,
-            sedeOLugar: registro.sedeOLugar,
-            respuesta: registro.respuestaSolicitud,
-            acuerdos: registro.acuerdos
+            asunto: String(payload.titulo).trim(),
+            fecha: String(payload.fecha).trim(),
+            horaInicio: String(payload.horaInicio).trim(),
+            horaFin: String(payload.horaFin || baseActiva.horaFin || '').trim(),
+            estatus: estatusUpper,
+            lugar: String(payload.sedeOLugar || '').trim(),
+            obs: String(payload.acuerdos || payload.respuesta || '').trim()
         }).catch(() => null);
 
         if (respApi && respApi.success === false) {
             return { ok: false, mensaje: respApi.message || 'No se pudo guardar la solicitud agendada.' };
         }
 
-        const existeEnLista = state.reuniones.some((item) => obtenerFolioRegistro_(item) === String(folioActual));
-        if (existeEnLista) {
-            state.reuniones = state.reuniones.map((item) => (obtenerFolioRegistro_(item) === String(folioActual) ? registro : item));
-        } else {
-            state.reuniones = [registro, ...state.reuniones];
+        const respLista = await llamarApiReuniones_({
+            accion: 'LISTAR_SISTEMAS',
+            empNum: empNumInt,
+            regId: regIdInt,
+            estatus: 'TODOS'
+        }).catch(() => null);
+
+        const arrLista = extraerArregloSolicitudes_(respLista);
+        if (arrLista) {
+            state.reuniones = arrLista;
+            guardarCacheLocal_();
+            if (folioActual) seleccionarSolicitudPorFolio_(folioActual);
         }
 
-        state.solicitudActiva = registro;
         state.editandoId = null;
-        guardarCacheLocal_();
 
         return {
             ok: true,
-            mensaje: respApi?.message || 'Solicitud agendada correctamente.',
-            registro
+            mensaje: respApi?.message || 'Solicitud agendada correctamente.'
         };
     }
 
@@ -487,7 +467,7 @@
             const cumpleEst = est === 'TODOS' || String(r.estatus || '').toUpperCase() === est;
             if (!cumpleEst) return false;
             if (!txt) return true;
-            const bolsa = `${obtenerFolioRegistro_(r)} ${r.asunto || ''} ${r.titulo || ''} ${r.solicitanteNombre || ''} ${r.solicitanteEmpNum || ''} ${r.tipo || ''} ${r.sedeOLugar || ''} ${r.participantesTexto || r.participantes || ''}`.toLowerCase();
+            const bolsa = `${obtenerFolioRegistro_(r)} ${r.asunto || ''} ${r.titulo || ''} ${r.solicitanteNombre || ''} ${r.solicitanteEmpNum || ''} ${r.sedeOLugar || ''} ${r.participantesTexto || ''}`.toLowerCase();
             return bolsa.includes(txt);
         });
     }
@@ -507,3 +487,6 @@
         obtenerReunionesFiltradas_
     };
 })(window);
+```[cite: 12]
+
+Con este `SisReuCore` actualizado, al entrar con nivel 4 consultará `LISTAR_SISTEMAS`, cargará todas las solicitudes, enfocará el folio seleccionado y enviará `PROGRAMAR`, `EFECTUAR` o `CANCELAR` al guardar[cite: 12]. ¿Te gustaría revisar en la pestaña **Network** que `LISTAR_SISTEMAS` responda con los registros esperados?
