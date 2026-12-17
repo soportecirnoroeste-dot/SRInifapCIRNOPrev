@@ -65,6 +65,14 @@
         return match ? match[1] : txt;
     }
 
+    function obtenerNivelAcceso_() {
+        return Number(window.SisReuCore?.state?.contexto?.nivelAcceso ?? 0) || 0;
+    }
+
+    function puedeDetalleEnFormulario_() {
+        return obtenerNivelAcceso_() >= 3;
+    }
+
     function actualizarEstatusSuperiorDerecha_(estatus) {
         const badge = document.getElementById('sisreu-estatus-badge');
         if (!badge) return;
@@ -178,65 +186,37 @@
         renderizarParticipantesSeleccionados_();
     }
 
-    function renderizarEncabezadoSolicitudAbierta_() {
-        const box = document.getElementById('sisreu-detalle-solicitud-header');
-        if (!box || !window.SisReuCore) return;
-
-        const sol = window.SisReuCore.state.solicitudActiva;
-        const folio = obtenerFolioDeRegistro_(sol) || String(window.SisReuCore.state.folioFoco || '').trim();
-
-        if (!sol && !folio) {
-            box.innerHTML = '';
-            return;
-        }
-
-        const asunto = sol?.asunto || sol?.titulo || 'Solicitud de reunión';
-        const solicitante = sol?.solicitanteNombre
-            ? `${sol.solicitanteNombre}${sol.solicitanteEmpNum ? ` (${sol.solicitanteEmpNum})` : ''}`
-            : (sol?.solicitanteEmpNum || 'No especificado');
-        const fecha = formatearFechaInput_(sol?.fecha) || '—';
-        const hIni = formatearHoraInput_(sol?.horaInicio);
-        const hFin = formatearHoraInput_(sol?.horaFin);
-        const horario = hIni ? `${hIni}${hFin ? ` - ${hFin}` : ''}` : '—';
-        const estatus = sol?.estatus || 'SOLICITADA';
-        const participantes = sol?.participantesTexto || '';
-
-        box.innerHTML = `
-            <div class="rounded-2xl bg-emerald-50/70 border border-emerald-200/90 p-4 space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="px-2.5 py-0.5 rounded-full bg-[#249444] text-white text-[11px] font-black">
-                        FOLIO #${escaparHtml_(folio)}
-                    </span>
-                    <span class="px-2.5 py-0.5 rounded-full bg-white text-stone-700 border border-stone-200 text-[10px] font-extrabold uppercase">
-                        Estatus: ${escaparHtml_(estatus)}
-                    </span>
-                </div>
-                <p class="text-sm font-extrabold text-stone-800 break-words">${escaparHtml_(asunto)}</p>
-                <p class="text-[11px] text-stone-600">
-                    <span class="font-bold">Solicitante:</span> ${escaparHtml_(solicitante)} ·
-                    <span class="font-bold">Fecha:</span> ${escaparHtml_(fecha)} ·
-                    <span class="font-bold">Horario:</span> <span class="font-mono">${escaparHtml_(horario)}</span>
-                </p>
-                ${participantes ? `<p class="text-[11px] text-stone-600"><span class="font-bold">Participantes:</span> ${escaparHtml_(participantes)}</p>` : ''}
-            </div>
-        `;
+    function establecerFormularioHabilitado_(habilitado) {
+        const ids = [
+            'sisreu-titulo',
+            'sisreu-fecha',
+            'sisreu-hora-ini',
+            'sisreu-hora-fin',
+            'sisreu-participante-input',
+            'sisreu-acuerdos'
+        ];
+        ids.forEach((id) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.disabled = !habilitado;
+        });
     }
 
-    function cargarRegistroEnFormulario_(reg) {
+    function cargarDetalleEnFormulario_(reg) {
+        if (!puedeDetalleEnFormulario_() || !reg) return;
+
         const tituloEl = document.getElementById('sisreu-titulo');
         if (!tituloEl) return;
 
-        const puedeResponder = Boolean(window.SisReuCore?.state?.contexto?.puedeResponder);
-        const estatusVal = reg && reg.estatus ? String(reg.estatus).toUpperCase() : 'SOLICITADA';
-
-        tituloEl.value = reg ? (reg.titulo || reg.asunto || '') : '';
+        const estatusVal = reg.estatus ? String(reg.estatus).toUpperCase() : 'SOLICITADA';
+        tituloEl.value = reg.titulo || reg.asunto || '';
         actualizarEstatusSuperiorDerecha_(estatusVal);
 
-        document.getElementById('sisreu-fecha').value = reg ? formatearFechaInput_(reg.fecha) : '';
-        document.getElementById('sisreu-hora-ini').value = reg ? formatearHoraInput_(reg.horaInicio) : '';
-        document.getElementById('sisreu-hora-fin').value = reg ? formatearHoraInput_(reg.horaFin) : '';
+        document.getElementById('sisreu-fecha').value = formatearFechaInput_(reg.fecha);
+        document.getElementById('sisreu-hora-ini').value = formatearHoraInput_(reg.horaInicio);
+        document.getElementById('sisreu-hora-fin').value = formatearHoraInput_(reg.horaFin);
 
-        if (reg && reg.participantesTexto) {
+        if (reg.participantesTexto) {
             cargarParticipantesDesdeTexto_(reg.participantesTexto);
         } else if (window.SisReuCore) {
             window.SisReuCore.limpiarParticipantes_();
@@ -244,14 +224,16 @@
         }
 
         const txtAcuerdos = document.getElementById('sisreu-acuerdos');
-        if (txtAcuerdos && puedeResponder) {
-            txtAcuerdos.value = reg ? (reg.respuestaSolicitud || reg.acuerdos || '') : '';
+        if (txtAcuerdos) {
+            txtAcuerdos.disabled = false;
+            txtAcuerdos.value = reg.respuestaSolicitud || reg.acuerdos || '';
+            txtAcuerdos.focus();
         }
 
-        const btnCancelar = document.getElementById('sisreu-btn-cancelar');
-        if (btnCancelar) btnCancelar.classList.toggle('hidden', !reg);
+        establecerFormularioHabilitado_(true);
 
-        renderizarEncabezadoSolicitudAbierta_();
+        const btnCancelar = document.getElementById('sisreu-btn-cancelar');
+        if (btnCancelar) btnCancelar.classList.remove('hidden');
     }
 
     function enfocarFolioSolicitado_() {
@@ -262,17 +244,12 @@
             ''
         ).trim();
 
-        if (!folio) {
-            renderizarEncabezadoSolicitudAbierta_();
-            return;
-        }
+        if (!folio) return;
 
         const registro = (window.SisReuCore.state.reuniones || []).find((r) => obtenerFolioDeRegistro_(r) === folio);
         if (registro) {
             window.SisReuCore.state.solicitudActiva = registro;
         }
-
-        renderizarEncabezadoSolicitudAbierta_();
 
         const selectorSeguro = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
             ? CSS.escape(folio)
@@ -283,13 +260,13 @@
             fila.classList.add('ring-2', 'ring-[#249444]', 'bg-emerald-50/80');
         }
 
-        if (registro && document.getElementById('sisreu-titulo')) {
+        if (registro && puedeDetalleEnFormulario_()) {
             const idReal = registro.id ?? obtenerFolioDeRegistro_(registro);
             window.SisReuCore.prepararEdicion_(idReal);
-            cargarRegistroEnFormulario_(registro);
-            mostrarMensaje_(`Reunión #${folio} cargada.`, false);
+            cargarDetalleEnFormulario_(registro);
+            mostrarMensaje_(`Reunión ${folio} cargada para respuesta.`, false);
         } else if (folio) {
-            mostrarMensaje_(`Consultando folio #${folio}.`, false);
+            mostrarMensaje_(`Consultando folio ${folio}.`, false);
         }
 
         window.SisReuCore.state.folioFoco = '';
@@ -369,7 +346,7 @@
         if (!cuerpo || !window.SisReuCore) return;
 
         const filas = window.SisReuCore.obtenerReunionesFiltradas_();
-        const esAtendedor = Boolean(window.SisReuCore.state.contexto.esAtendedor);
+        const mostrarAcciones = puedeDetalleEnFormulario_();
         const perms = window.SisReuCore.state.contexto.permisos;
 
         if (contadorFiltro) {
@@ -379,7 +356,7 @@
         if (filas.length === 0) {
             cuerpo.innerHTML = `
                 <tr>
-                    <td colspan="${esAtendedor ? '5' : '4'}" class="px-4 py-8 text-center text-xs text-stone-400">
+                    <td colspan="${mostrarAcciones ? '6' : '5'}" class="px-4 py-8 text-center text-xs text-stone-400">
                         No hay solicitudes de reunión registradas.
                     </td>
                 </tr>
@@ -393,35 +370,26 @@
             const tituloFila = r.titulo || r.asunto || '';
             const solicitanteFila = r.solicitanteNombre
                 ? `${r.solicitanteNombre}${r.solicitanteEmpNum ? ` (${r.solicitanteEmpNum})` : ''}`
-                : (r.solicitanteEmpNum || '');
-            const metaLinea = [
-                solicitanteFila ? `Solicitante: ${solicitanteFila}` : '',
-                r.participantesTexto ? `Participantes: ${r.participantesTexto}` : ''
-            ].filter(Boolean).join(' · ');
-
+                : (r.solicitanteEmpNum || '—');
             const fechaTxt = formatearFechaInput_(r.fecha);
             const hIni = formatearHoraInput_(r.horaInicio);
             const hFin = formatearHoraInput_(r.horaFin);
-            const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` · ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
+            const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
 
             return `
                 <tr data-reu-id="${escaparHtml_(folioFila)}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors">
-                    <td class="px-3 py-2 font-mono text-[11px] font-bold text-stone-600 whitespace-nowrap">#${escaparHtml_(folioFila)}</td>
-                    <td class="px-3 py-2 max-w-0 w-full">
-                        <div class="flex items-center gap-2 min-w-0">
-                            <span class="font-bold text-stone-800 shrink-0">${escaparHtml_(tituloFila)}</span>
-                            ${metaLinea ? `<span class="text-[11px] text-stone-500 truncate whitespace-nowrap" title="${escaparHtml_(metaLinea)}">· ${escaparHtml_(metaLinea)}</span>` : ''}
-                        </div>
-                    </td>
+                    <td class="px-3 py-2 font-mono text-[11px] font-bold text-stone-600 whitespace-nowrap">${escaparHtml_(folioFila)}</td>
+                    <td class="px-3 py-2 text-stone-700 truncate">${escaparHtml_(solicitanteFila)}</td>
+                    <td class="px-3 py-2 font-bold text-stone-800 truncate">${escaparHtml_(tituloFila)}</td>
                     <td class="px-3 py-2 whitespace-nowrap font-mono text-[11px] text-stone-600">${escaparHtml_(fechaHoraTxt)}</td>
                     <td class="px-3 py-2 whitespace-nowrap">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#249444] border border-emerald-200/70">
                             ${escaparHtml_(r.estatus || 'SOLICITADA')}
                         </span>
                     </td>
-                    ${esAtendedor ? `
+                    ${mostrarAcciones ? `
                     <td class="px-3 py-2 text-right whitespace-nowrap">
-                        <button type="button" data-accion="atender" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#249444] bg-emerald-50 hover:bg-emerald-100 mr-1.5 cursor-pointer">Atender</button>
+                        <button type="button" data-accion="atender" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#249444] bg-emerald-50 hover:bg-emerald-100 mr-1.5 cursor-pointer">Detalle</button>
                         ${perms.eliminar ? `<button type="button" data-accion="eliminar" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 cursor-pointer">Eliminar</button>` : ''}
                     </td>` : ''}
                 </tr>
@@ -475,7 +443,13 @@
 
         btnCancelar?.addEventListener('click', () => {
             window.SisReuCore.cancelarEdicion_();
-            cargarRegistroEnFormulario_(null);
+            form?.reset();
+            window.SisReuCore.limpiarParticipantes_();
+            poblarListaParticipantes_('');
+            renderizarParticipantesSeleccionados_();
+            actualizarEstatusSuperiorDerecha_('SOLICITADA');
+            btnCancelar.classList.add('hidden');
+            establecerFormularioHabilitado_(true);
             mostrarMensaje_('Selección limpiada.');
         });
 
@@ -507,7 +481,7 @@
                 return;
             }
 
-            const acuerdosVal = puedeResponder ? (document.getElementById('sisreu-acuerdos')?.value || '') : '';
+            const respuestaVal = puedeResponder ? (document.getElementById('sisreu-acuerdos')?.value || '') : '';
             const estatusActual = String(window.SisReuCore.state.solicitudActiva?.estatus || 'PROGRAMADA').toUpperCase();
             const resp = await window.SisReuCore.guardarReunion_({
                 titulo: document.getElementById('sisreu-titulo')?.value,
@@ -517,8 +491,8 @@
                 horaInicio: document.getElementById('sisreu-hora-ini')?.value,
                 horaFin: document.getElementById('sisreu-hora-fin')?.value,
                 participantes,
-                acuerdos: acuerdosVal,
-                respuesta: acuerdosVal
+                acuerdos: respuestaVal,
+                respuesta: respuestaVal
             });
 
             if (!resp.ok) {
@@ -528,7 +502,6 @@
 
             actualizarEstatusSuperiorDerecha_(window.SisReuCore.state.solicitudActiva?.estatus || estatusActual);
             renderizarTablaReuniones_();
-            renderizarEncabezadoSolicitudAbierta_();
             mostrarMensaje_(resp.mensaje, false);
         });
 
@@ -542,6 +515,32 @@
             renderizarTablaReuniones_();
         });
 
+        if (puedeDetalleEnFormulario_()) {
+            cuerpoTabla?.addEventListener('click', (e) => {
+                const btnDel = e.target.closest('button[data-accion="eliminar"]');
+                if (btnDel) {
+                    const idDel = btnDel.getAttribute('data-id');
+                    if (!idDel) return;
+                    const resp = window.SisReuCore.eliminarReunion_(idDel);
+                    renderizarTablaReuniones_();
+                    mostrarMensaje_(resp.mensaje, !resp.ok);
+                    return;
+                }
+
+                const fila = e.target.closest('tr[data-reu-id]');
+                if (!fila) return;
+                const id = fila.getAttribute('data-reu-id');
+                if (!id) return;
+
+                const reg = window.SisReuCore.prepararEdicion_(id);
+                if (reg) {
+                    cargarDetalleEnFormulario_(reg);
+                    mostrarMensaje_(`Reunión ${obtenerFolioDeRegistro_(reg)} cargada.`, false);
+                    document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            });
+        }
+
         if (esAtendedor) {
             document.getElementById('sisreu-tab-listado')?.addEventListener('click', () => cambiarTabAtencion_('LISTADO'));
             document.getElementById('sisreu-tab-lifesize')?.addEventListener('click', () => cambiarTabAtencion_('LIFESIZE'));
@@ -551,27 +550,6 @@
                 window.open(LIFESIZE_URL, '_blank', 'noopener,noreferrer');
                 const iframeLife = document.getElementById('sisreu-lifesize-iframe');
                 if (iframeLife && !iframeLife.src) iframeLife.src = LIFESIZE_URL;
-            });
-
-            cuerpoTabla?.addEventListener('click', (e) => {
-                const btn = e.target.closest('button[data-accion]');
-                if (!btn) return;
-                const accion = btn.getAttribute('data-accion');
-                const id = btn.getAttribute('data-id');
-                if (!id) return;
-
-                if (accion === 'atender' || accion === 'editar') {
-                    const reg = window.SisReuCore.prepararEdicion_(id);
-                    if (reg) {
-                        cargarRegistroEnFormulario_(reg);
-                        mostrarMensaje_(`Reunión #${obtenerFolioDeRegistro_(reg)} cargada.`, false);
-                        document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }
-                } else if (accion === 'eliminar') {
-                    const resp = window.SisReuCore.eliminarReunion_(id);
-                    renderizarTablaReuniones_();
-                    mostrarMensaje_(resp.mensaje, !resp.ok);
-                }
             });
         }
     }
@@ -597,7 +575,6 @@
                     </span>
                 </div>
 
-                <div id="sisreu-detalle-solicitud-header"></div>
                 <div id="sisreu-alerta" class="hidden"></div>
 
                 <form id="sisreu-form" class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-stone-50/70 p-4 rounded-2xl border border-stone-200/70">
@@ -636,8 +613,8 @@
 
                     ${puedeResponder ? `
                     <div class="md:col-span-3">
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Respuesta de solicitud / Acuerdos</label>
-                        <textarea id="sisreu-acuerdos" rows="2" placeholder="Escribe los detalles de agenda o acuerdos de la reunión..."
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Respuesta de solicitud</label>
+                        <textarea id="sisreu-acuerdos" rows="2" placeholder="Escribe la respuesta o acuerdos de la reunión..."
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800"></textarea>
                     </div>` : ''}
 
@@ -666,7 +643,7 @@
 
                     <div id="sisreu-panel-listado" class="space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-3">
-                            <input id="sisreu-buscar" type="search" placeholder="Buscar solicitud por folio, asunto, solicitante o participante..."
+                            <input id="sisreu-buscar" type="search" placeholder="Buscar solicitud por folio, solicitante o asunto..."
                                 class="w-full md:w-80 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                             <div class="flex items-center gap-2.5">
                                 <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
@@ -682,7 +659,8 @@
                                 <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600 sticky top-0 z-10">
                                     <tr>
                                         <th class="px-3 py-2.5 w-20">Folio</th>
-                                        <th class="px-3 py-2.5">Solicitud / Reunión</th>
+                                        <th class="px-3 py-2.5 w-52">Solicitante</th>
+                                        <th class="px-3 py-2.5">Asunto / Tema</th>
                                         <th class="px-3 py-2.5 w-44">Fecha / Hora</th>
                                         <th class="px-3 py-2.5 w-32">Estatus</th>
                                         <th class="px-3 py-2.5 w-36 text-right">Acciones</th>
@@ -741,7 +719,7 @@
                 ` : `
                 <div class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-3">
-                        <input id="sisreu-buscar" type="search" placeholder="Buscar solicitud por folio, asunto o participante..."
+                        <input id="sisreu-buscar" type="search" placeholder="Buscar solicitud por folio, solicitante o asunto..."
                             class="w-full md:w-80 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                         <div class="flex items-center gap-2.5">
                             <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
@@ -757,7 +735,8 @@
                             <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600 sticky top-0 z-10">
                                 <tr>
                                     <th class="px-3 py-2.5 w-20">Folio</th>
-                                    <th class="px-3 py-2.5">Solicitud / Reunión</th>
+                                    <th class="px-3 py-2.5 w-52">Solicitante</th>
+                                    <th class="px-3 py-2.5">Asunto / Tema</th>
                                     <th class="px-3 py-2.5 w-44">Fecha / Hora</th>
                                     <th class="px-3 py-2.5 w-32">Estatus</th>
                                 </tr>
@@ -776,7 +755,6 @@
         if (esAtendedor) {
             iniciarSesionLifesizeAlCargar_();
         }
-        renderizarEncabezadoSolicitudAbierta_();
         renderizarTablaReuniones_();
     }
 
