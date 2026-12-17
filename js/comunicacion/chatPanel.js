@@ -2007,15 +2007,15 @@
                                 title="Marcar como realizado"
                                 class="mt-1 w-3.5 h-3.5 rounded accent-[#249444] cursor-pointer shrink-0">
                             <div class="min-w-0 flex-1">
-                                <div class="flex items-center gap-2 min-w-0">
+                                <div data-pendiente-detalle="${escapHtml_(p.id)}"
+                                    role="button"
+                                    tabindex="0"
+                                    title="${folioItem ? `Ver detalle de solicitud #${escapHtml_(folioItem)}` : 'Ver detalle del pendiente'}"
+                                    class="flex items-center gap-2 min-w-0 cursor-pointer group">
                                     ${puntoEstado}
-                                    <button type="button" data-pendiente-detalle="${escapHtml_(p.id)}"
-                                        title="${folioItem ? `Ver detalle de solicitud #${escapHtml_(folioItem)}` : 'Ver detalle del pendiente'}"
-                                        class="text-left min-w-0 flex-1 cursor-pointer group">
-                                        <p class="text-xs leading-snug break-words normal-case group-hover:text-[#249444] ${tachado}" style="text-transform:none;">
-                                            ${escapHtml_(p.texto)}
-                                        </p>
-                                    </button>
+                                    <p class="text-xs leading-snug break-words normal-case group-hover:text-[#249444] ${tachado}" style="text-transform:none;">
+                                        ${escapHtml_(p.texto)}
+                                    </p>
                                 </div>
                                 ${btnIrSolicitud ? `<div class="mt-2 pl-4">${btnIrSolicitud}</div>` : ''}
                             </div>
@@ -2087,17 +2087,28 @@
             });
         });
 
-        cuerpo.querySelectorAll('[data-pendiente-detalle]').forEach(btnDet => {
-            btnDet.addEventListener('click', (e) => {
+        const activarDetallePendiente_ = (elDet) => {
+            const idPend = elDet.getAttribute('data-pendiente-detalle');
+            const item = (estado.pendientes || []).find(p => String(p.id) === String(idPend));
+            if (!item) return;
+            const folioDet = item.folio || extraerFolioReunion_(item.texto);
+            if (folioDet) {
+                irAPantallaSolicitudReunion_(folioDet);
+            } else {
+                alternarPendiente_(item.id);
+            }
+        };
+
+        cuerpo.querySelectorAll('[data-pendiente-detalle]').forEach(elDet => {
+            elDet.addEventListener('click', (e) => {
                 e.stopPropagation();
-                const idPend = btnDet.getAttribute('data-pendiente-detalle');
-                const item = (estado.pendientes || []).find(p => String(p.id) === String(idPend));
-                if (!item) return;
-                const folioDet = item.folio || extraerFolioReunion_(item.texto);
-                if (folioDet) {
-                    irAPantallaSolicitudReunion_(folioDet);
-                } else {
-                    alternarPendiente_(item.id);
+                activarDetallePendiente_(elDet);
+            });
+            elDet.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    activarDetallePendiente_(elDet);
                 }
             });
         });
