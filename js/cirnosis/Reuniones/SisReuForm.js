@@ -394,28 +394,33 @@
             const solicitanteFila = r.solicitanteNombre
                 ? `${r.solicitanteNombre}${r.solicitanteEmpNum ? ` (${r.solicitanteEmpNum})` : ''}`
                 : (r.solicitanteEmpNum || '');
+            const metaLinea = [
+                solicitanteFila ? `Solicitante: ${solicitanteFila}` : '',
+                r.participantesTexto ? `Participantes: ${r.participantesTexto}` : ''
+            ].filter(Boolean).join(' · ');
+
+            const fechaTxt = formatearFechaInput_(r.fecha);
+            const hIni = formatearHoraInput_(r.horaInicio);
+            const hFin = formatearHoraInput_(r.horaFin);
+            const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` · ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
 
             return `
                 <tr data-reu-id="${escaparHtml_(folioFila)}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors">
-                    <td class="px-3 py-2.5 font-mono text-[11px] font-bold text-stone-600">#${escaparHtml_(folioFila)}</td>
-                    <td class="px-3 py-2.5">
-                        <div class="font-bold text-stone-800">${escaparHtml_(tituloFila)}</div>
-                        <div class="text-[11px] text-stone-500">
-                            ${solicitanteFila ? `Solicitante: ${escaparHtml_(solicitanteFila)}` : ''}
-                            ${r.participantesTexto ? `${solicitanteFila ? ' · ' : ''}Participantes: ${escaparHtml_(r.participantesTexto)}` : ''}
+                    <td class="px-3 py-2 font-mono text-[11px] font-bold text-stone-600 whitespace-nowrap">#${escaparHtml_(folioFila)}</td>
+                    <td class="px-3 py-2 max-w-0 w-full">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="font-bold text-stone-800 shrink-0">${escaparHtml_(tituloFila)}</span>
+                            ${metaLinea ? `<span class="text-[11px] text-stone-500 truncate whitespace-nowrap" title="${escaparHtml_(metaLinea)}">· ${escaparHtml_(metaLinea)}</span>` : ''}
                         </div>
                     </td>
-                    <td class="px-3 py-2.5 whitespace-nowrap">
-                        <div>${escaparHtml_(formatearFechaInput_(r.fecha))}</div>
-                        <div class="text-[11px] text-stone-500">${escaparHtml_(formatearHoraInput_(r.horaInicio))}${r.horaFin ? ` - ${escaparHtml_(formatearHoraInput_(r.horaFin))}` : ''}</div>
-                    </td>
-                    <td class="px-3 py-2.5">
+                    <td class="px-3 py-2 whitespace-nowrap font-mono text-[11px] text-stone-600">${escaparHtml_(fechaHoraTxt)}</td>
+                    <td class="px-3 py-2 whitespace-nowrap">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#249444] border border-emerald-200/70">
                             ${escaparHtml_(r.estatus || 'SOLICITADA')}
                         </span>
                     </td>
                     ${esAtendedor ? `
-                    <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                    <td class="px-3 py-2 text-right whitespace-nowrap">
                         <button type="button" data-accion="atender" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#249444] bg-emerald-50 hover:bg-emerald-100 mr-1.5 cursor-pointer">Atender</button>
                         ${perms.eliminar ? `<button type="button" data-accion="eliminar" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 cursor-pointer">Eliminar</button>` : ''}
                     </td>` : ''}
@@ -672,15 +677,15 @@
                             </div>
                         </div>
 
-                        <div class="overflow-x-auto rounded-2xl border border-stone-200/80">
-                            <table class="w-full text-left border-collapse">
-                                <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600">
+                        <div class="max-h-[340px] overflow-y-auto overflow-x-auto rounded-2xl border border-stone-200/80">
+                            <table class="w-full text-left border-collapse table-fixed">
+                                <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600 sticky top-0 z-10">
                                     <tr>
-                                        <th class="px-3 py-2.5">Folio</th>
+                                        <th class="px-3 py-2.5 w-20">Folio</th>
                                         <th class="px-3 py-2.5">Solicitud / Reunión</th>
-                                        <th class="px-3 py-2.5">Fecha / Hora</th>
-                                        <th class="px-3 py-2.5">Estatus</th>
-                                        <th class="px-3 py-2.5 text-right">Acciones</th>
+                                        <th class="px-3 py-2.5 w-44">Fecha / Hora</th>
+                                        <th class="px-3 py-2.5 w-32">Estatus</th>
+                                        <th class="px-3 py-2.5 w-36 text-right">Acciones</th>
                                     </tr>
                                 </thead>
                                 <tbody id="sisreu-tabla-body"></tbody>
@@ -747,14 +752,14 @@
                         </div>
                     </div>
 
-                    <div class="overflow-x-auto rounded-2xl border border-stone-200/80">
-                        <table class="w-full text-left border-collapse">
-                            <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600">
+                    <div class="max-h-[340px] overflow-y-auto overflow-x-auto rounded-2xl border border-stone-200/80">
+                        <table class="w-full text-left border-collapse table-fixed">
+                            <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600 sticky top-0 z-10">
                                 <tr>
-                                    <th class="px-3 py-2.5">Folio</th>
+                                    <th class="px-3 py-2.5 w-20">Folio</th>
                                     <th class="px-3 py-2.5">Solicitud / Reunión</th>
-                                    <th class="px-3 py-2.5">Fecha / Hora</th>
-                                    <th class="px-3 py-2.5">Estatus</th>
+                                    <th class="px-3 py-2.5 w-44">Fecha / Hora</th>
+                                    <th class="px-3 py-2.5 w-32">Estatus</th>
                                 </tr>
                             </thead>
                             <tbody id="sisreu-tabla-body"></tbody>
