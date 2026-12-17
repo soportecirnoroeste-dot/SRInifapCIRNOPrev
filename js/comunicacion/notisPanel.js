@@ -198,41 +198,25 @@
         return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
-    function extraerFolio_(texto) {
+    function extraerFolioSubmodulo_(texto) {
+        if (window.SriSoReuPanel && typeof window.SriSoReuPanel.extraerFolio === 'function') {
+            return window.SriSoReuPanel.extraerFolio(texto);
+        }
         const match = String(texto || '').match(/#(\d+)/);
         return match ? match[1] : '';
     }
 
-    function navegarASolicitud_(aviso) {
-        const folio = String(aviso?.folio || extraerFolio_(aviso?.texto || '') || '').trim();
-        try {
-            sessionStorage.setItem('depto_activo', 'cirnosis');
-            localStorage.setItem('depto_activo_actual', 'cirnosis');
-            sessionStorage.setItem('sri_reu_abrir_modulo', '1');
-            if (folio) {
-                sessionStorage.setItem('sri_reu_foco_id', folio);
-            }
-        } catch (e) { }
+    function despacharAccionSubmodulo_(aviso) {
+        const acc = String(aviso?.accion || '').trim().toLowerCase();
+        const folio = String(aviso?.folio || extraerFolioSubmodulo_(aviso?.texto || '') || '').trim();
 
         cerrarPanel_();
 
-        if (window.SriComunicacionPanel && typeof window.SriComunicacionPanel.irASolicitudReunion === 'function') {
-            window.SriComunicacionPanel.irASolicitudReunion(folio || aviso?.texto || '');
-            return;
+        if ((acc === 'solicitud' || folio) && window.SriSoReuPanel && typeof window.SriSoReuPanel.irASolicitud === 'function') {
+            window.SriSoReuPanel.irASolicitud(folio || aviso?.texto || '');
+            return true;
         }
-
-        const params = new URLSearchParams();
-        params.set('depto', 'cirnosis');
-        params.set('sub', 'reuniones');
-        params.set('modulo', 'reuniones');
-        if (folio) params.set('reuId', folio);
-        const destino = `./main.html?${params.toString()}${folio ? `#reu-${folio}` : '#sistemas-reuniones'}`;
-        if (window.location.pathname.toLowerCase().endsWith('/main.html')) {
-            window.location.href = destino;
-            window.location.reload();
-        } else {
-            window.location.href = destino;
-        }
+        return false;
     }
 
     function obtenerClaveStorageAvisos_() {
@@ -279,6 +263,32 @@
             }
         } catch (e) { }
         return [];
+    }
+
+    function marcarLeidoPorFolioOTexto_(folio = '', texto = '') {
+        const folioLimpio = String(folio || extraerFolioSubmodulo_(texto) || '').trim();
+        const textoLimpio = String(texto || '').trim();
+        if (!folioLimpio && !textoLimpio) return;
+
+        let cambio = false;
+        avisosCampanita_ = (avisosCampanita_ || []).map((a) => {
+            const folioA = String(a?.folio || extraerFolioSubmodulo_(a?.texto || '') || '').trim();
+            const coincideFolio = folioLimpio && folioA && folioA === folioLimpio;
+            const coincideTexto = textoLimpio && String(a?.texto || '').trim() === textoLimpio;
+            if ((coincideFolio || coincideTexto) && !a.leido) {
+                cambio = true;
+                return { ...a, leido: true };
+            }
+            return a;
+        });
+
+        if (cambio) {
+            persistirAvisosLocal_(avisosCampanita_);
+            const panel = document.getElementById('sri-dropdown-campanita');
+            if (panel && !panel.classList.contains('hidden')) {
+                renderizarDropdownCampanita_();
+            }
+        }
     }
 
     function posicionarDropdownCampanita_(panel, btn) {
@@ -336,7 +346,7 @@
                 const puntoEstado = a.leido
                     ? '<span class="w-2 h-2 rounded-full bg-stone-300 shrink-0"></span>'
                     : '<span class="w-2 h-2 rounded-full bg-[#249444] shrink-0"></span>';
-                const folioAviso = a.folio || extraerFolio_(a.texto);
+                const folioAviso = a.folio || extraerFolioSubmodulo_(a.texto);
                 const etiquetaIr = folioAviso
                     ? `<span class="inline-block mt-1.5 ml-4 text-[10px] font-bold text-[#249444] hover:underline">Ir a solicitud #${escapHtml_(folioAviso)} &rarr;</span>`
                     : '';
@@ -389,11 +399,9 @@
                     persistirAvisosLocal_(avisosCampanita_);
                 }
                 const acc = el.getAttribute('data-campanita-accion') || 'solicitud';
-                const folioAviso = avisoSeleccionado?.folio || extraerFolio_(avisoSeleccionado?.texto || '');
                 cerrarPanel_();
 
-                if (acc === 'solicitud' || folioAviso) {
-                    navegarASolicitud_(avisoSeleccionado);
+                if (despacharAccionSubmodulo_(avisoSeleccionado)) {
                     return;
                 }
                 if (acc === 'pendientes') {
@@ -531,6 +539,7 @@
         setSonidoActivo: setSonidoActivo_,
         setVolumen: setVolumen_,
         sincronizarUI: sincronizarUI_,
+        marcarLeidoPorFolioOTexto: marcarLeidoPorFolioOTexto_,
         setAvisos: (lista = []) => {
             avisosCampanita_ = Array.isArray(lista) ? lista : [];
             persistirAvisosLocal_(avisosCampanita_);
@@ -544,29 +553,3 @@
         getConfig: () => ({ ...config_ })
     });
 })();
-
-function marcarLeidoPorFolioOTexto_(folio = '', texto = '') {
-        const folioLimpio = String(folio || extraerFolio_(texto) || '').trim();
-        const textoLimpio = String(texto || '').trim();
-        if (!folioLimpio && !textoLimpio) return;
-
-        let cambio = false;
-        avisosCampanita_ = (avisosCampanita_ || []).map((a) => {
-            const folioA = String(a?.folio || extraerFolio_(a?.texto || '') || '').trim();
-            const coincideFolio = folioLimpio && folioA && folioA === folioLimpio;
-            const coincideTexto = textoLimpio && String(a?.texto || '').trim() === textoLimpio;
-            if ((coincideFolio || coincideTexto) && !a.leido) {
-                cambio = true;
-                return { ...a, leido: true };
-            }
-            return a;
-        });
-
-        if (cambio) {
-            persistirAvisosLocal_(avisosCampanita_);
-            const panel = document.getElementById('sri-dropdown-campanita');
-            if (panel && !panel.classList.contains('hidden')) {
-                renderizarDropdownCampanita_();
-            }
-        }
-    }
