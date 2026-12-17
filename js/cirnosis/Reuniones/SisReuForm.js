@@ -576,7 +576,7 @@
                     <div class="md:col-span-3 space-y-1.5">
                         <label class="block text-xs font-bold text-stone-700">Participantes / Asistentes</label>
                         <input id="sisreu-participante-input" list="sisreu-participantes-lista" type="text" autocomplete="off"
-                            placeholder="Selecciona o escribe un empleado (orden alfabético)..."
+                            placeholder="Selecciona o escribe un empleado..."
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                         <datalist id="sisreu-participantes-lista"></datalist>
                         <div id="sisreu-participantes-chips" class="flex flex-wrap gap-1.5"></div>
