@@ -8,16 +8,16 @@
     let manejandoDesplazamiento_ = false;
 
     const DEFAULT_URLS = {
-        login: "https://api.srinifapcirno.dpdns.org/api/login",
-        puenteOperacion: "https://api.srinifapcirno.dpdns.org/api/puente-operacion",
-        biometrico: "https://api.srinifapcirno.dpdns.org/api/biometrico",
-        camposCentros: "https://api.srinifapcirno.dpdns.org/api/campos-centros",
-        catalogoGral: "https://api.srinifapcirno.dpdns.org/api/catalogo-gral",
-        chatNotis: "https://api.srinifapcirno.dpdns.org/api/chat-notis",
-        ctrlPermisos: "https://api.srinifapcirno.dpdns.org/api/ctrl-permisos",
-        cnfgMenu: "https://api.srinifapcirno.dpdns.org/api/cnfg-menu",
-        personal: "https://api.srinifapcirno.dpdns.org/api/personal",
-        reuniones: "https://api.srinifapcirno.dpdns.org/api/reuniones"
+        login: "https://prev-api.srinifapcirno.dpdns.org/api/login",
+        puenteOperacion: "https://prev-api.srinifapcirno.dpdns.org/api/puente-operacion",
+        biometrico: "https://prev-api.srinifapcirno.dpdns.org/api/biometrico",
+        camposCentros: "https://prev-api.srinifapcirno.dpdns.org/api/campos-centros",
+        catalogoGral: "https://prev-api.srinifapcirno.dpdns.org/api/catalogo-gral",
+        chatNotis: "https://prev-api.srinifapcirno.dpdns.org/api/chat-notis",
+        ctrlPermisos: "https://prev-api.srinifapcirno.dpdns.org/api/ctrl-permisos",
+        cnfgMenu: "https://prev-api.srinifapcirno.dpdns.org/api/cnfg-menu",
+        personal: "https://prev-api.srinifapcirno.dpdns.org/api/personal",
+        reuniones: "https://prev-api.srinifapcirno.dpdns.org/api/reuniones"
     };
 
     function obtenerApiTokenActual_() {
@@ -29,7 +29,7 @@
         try {
             const enStorage = sessionStorage.getItem("sri_api_token") || localStorage.getItem("sri_api_token") || "";
             if (enStorage && String(enStorage).trim()) return String(enStorage).trim();
-        } catch (_) {}
+        } catch (_) { }
         return "";
     }
 
@@ -149,7 +149,7 @@
                 try {
                     const obj = JSON.parse(rawActivo);
                     if (obj && obj.sessionToken) return String(obj.sessionToken).trim();
-                } catch (_) {}
+                } catch (_) { }
             }
         }
         return "";
@@ -158,13 +158,13 @@
     function guardarTokenSesionActual_(token) {
         if (!token) return;
         const limpio = String(token).trim();
-        try { sessionStorage.setItem("sri_session_token", limpio); } catch (_) {}
-        try { localStorage.setItem("sri_session_token", limpio); } catch (_) {}
+        try { sessionStorage.setItem("sri_session_token", limpio); } catch (_) { }
+        try { localStorage.setItem("sri_session_token", limpio); } catch (_) { }
     }
 
     function limpiarTokenSesionActual_() {
-        try { sessionStorage.removeItem("sri_session_token"); } catch (_) {}
-        try { localStorage.removeItem("sri_session_token"); } catch (_) {}
+        try { sessionStorage.removeItem("sri_session_token"); } catch (_) { }
+        try { localStorage.removeItem("sri_session_token"); } catch (_) { }
     }
 
     function limpiarStorageSesionLocal_() {
@@ -181,7 +181,7 @@
             sessionStorage.removeItem("session_regId");
             sessionStorage.removeItem("usuarioActivo");
             sessionStorage.removeItem("sri_chats_abiertos_v1");
-        } catch (_) {}
+        } catch (_) { }
     }
 
     function manejarSesionDesplazadaSiAplica_(payloadJson) {
@@ -289,7 +289,7 @@
                     if (cand && /^\d+$/.test(String(cand).trim())) {
                         return String(cand).trim();
                     }
-                } catch (_) {}
+                } catch (_) { }
             }
         }
         return "";
@@ -320,7 +320,7 @@
                     if (cand !== undefined && cand !== null && /^\d+$/.test(String(cand).trim())) {
                         return parseInt(String(cand).trim(), 10);
                     }
-                } catch (_) {}
+                } catch (_) { }
             }
         }
         return 0;
