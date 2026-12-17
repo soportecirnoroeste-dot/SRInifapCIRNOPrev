@@ -83,36 +83,66 @@
         }
 
         cont.innerHTML = lista.map((p) => `
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200 text-[11px] font-bold">
-                <span>${escaparHtml_(p.nombre)} — #${escaparHtml_(p.empNum)}</span>
-                <button type="button" data-quitar-part="${escaparHtml_(p.empNum)}" class="text-emerald-700 hover:text-red-600 font-black cursor-pointer">&times;</button>
+            <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200/80 text-[11px] font-bold">
+                <span>${escaparHtml_(p.nombre)}</span>
+                <span class="px-1.5 py-0.5 rounded-full bg-white text-[#249444] border border-emerald-200/80 text-[10px] font-extrabold font-mono leading-none">
+                    ${escaparHtml_(p.empNum)}
+                </span>
+                <button type="button" data-quitar-part="${escaparHtml_(p.empNum)}" class="text-emerald-700 hover:text-red-600 font-black cursor-pointer leading-none">&times;</button>
             </span>
         `).join('');
     }
 
-    function poblarDatalistParticipantes_(filtro = '') {
-        const dl = document.getElementById('sisreu-participantes-lista');
-        if (!dl || !window.SisReuCore) return;
+    function poblarListaParticipantes_(filtro = '') {
+        const listaEl = document.getElementById('sisreu-participantes-dropdown');
+        if (!listaEl || !window.SisReuCore) return;
 
         const base = window.SisReuCore.state.catalogoParticipantes || [];
-        const filtrados = window.SisReuCasc
+        const seleccionados = new Set((window.SisReuCore.state.participantesSeleccionados || []).map((x) => String(x.empNum)));
+        const filtrados = (window.SisReuCasc
             ? window.SisReuCasc.filtrarParticipantesPorTexto_(base, filtro)
-            : base;
+            : base
+        ).filter((p) => !seleccionados.has(String(p.empNum)));
 
-        dl.innerHTML = filtrados.map((p) => {
-            const etiqueta = `${p.nombre} — #${p.empNum}`;
-            return `<option value="${escaparHtml_(etiqueta)}"></option>`;
-        }).join('');
+        if (filtrados.length === 0) {
+            listaEl.innerHTML = `<div class="px-3 py-2.5 text-xs text-stone-400">Sin coincidencias.</div>`;
+            return;
+        }
+
+        listaEl.innerHTML = filtrados.map((p) => `
+            <button type="button" data-pick-part="${escaparHtml_(p.empNum)}"
+                class="w-full px-3 py-2 text-left flex items-center justify-between gap-3 hover:bg-emerald-50/80 transition-colors cursor-pointer border-b border-stone-100 last:border-b-0">
+                <span class="text-xs font-semibold text-stone-800 truncate">${escaparHtml_(p.nombre)}</span>
+                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200/80 whitespace-nowrap shrink-0">
+                    No. ${escaparHtml_(p.empNum)}
+                </span>
+            </button>
+        `).join('');
     }
 
-    function resolverEmpNumDesdeEtiqueta_(val) {
-        const raw = String(val || '').trim();
-        if (!raw) return '';
-        const matchDerecha = raw.match(/#\s*(\d+)\s*$/);
-        if (matchDerecha) return matchDerecha[1];
-        const matchIzquierda = raw.match(/^(\d+)\s*[-–—:]/);
-        if (matchIzquierda) return matchIzquierda[1];
-        return raw;
+    function abrirDropdownParticipantes_(filtro = '') {
+        const listaEl = document.getElementById('sisreu-participantes-dropdown');
+        if (!listaEl) return;
+        poblarListaParticipantes_(filtro);
+        listaEl.classList.remove('hidden');
+    }
+
+    function cerrarDropdownParticipantes_() {
+        const listaEl = document.getElementById('sisreu-participantes-dropdown');
+        if (listaEl) listaEl.classList.add('hidden');
+    }
+
+    function agregarParticipantePorId_(empNum) {
+        if (!empNum || !window.SisReuCore) return false;
+        const agregado = window.SisReuCore.agregarParticipante_(String(empNum).trim());
+        if (!agregado) return false;
+
+        const inp = document.getElementById('sisreu-participante-input');
+        if (inp) inp.value = '';
+        poblarListaParticipantes_('');
+        cerrarDropdownParticipantes_();
+        renderizarParticipantesSeleccionados_();
+        return true;
     }
 
     function intentarAgregarParticipanteDesdeInput_() {
@@ -121,12 +151,12 @@
         const val = String(inp.value || '').trim();
         if (!val) return false;
 
-        const candidato = resolverEmpNumDesdeEtiqueta_(val);
-        const agregado = window.SisReuCore.agregarParticipante_(candidato) || window.SisReuCore.agregarParticipante_(val);
+        const agregado = window.SisReuCore.agregarParticipante_(val);
         if (!agregado) return false;
 
         inp.value = '';
-        poblarDatalistParticipantes_('');
+        poblarListaParticipantes_('');
+        cerrarDropdownParticipantes_();
         renderizarParticipantesSeleccionados_();
         return true;
     }
@@ -398,6 +428,8 @@
 
     function enlazarEventos_(esAtendedor, puedeResponder) {
         const inpPart = document.getElementById('sisreu-participante-input');
+        const dropdownPart = document.getElementById('sisreu-participantes-dropdown');
+        const wrapperPart = document.getElementById('sisreu-participantes-wrapper');
         const chipsPart = document.getElementById('sisreu-participantes-chips');
         const form = document.getElementById('sisreu-form');
         const btnCancelar = document.getElementById('sisreu-btn-cancelar');
@@ -405,15 +437,26 @@
         const selectFiltroEst = document.getElementById('sisreu-filtro-estatus');
         const cuerpoTabla = document.getElementById('sisreu-tabla-body');
 
-        inpPart?.addEventListener('input', () => {
-            poblarDatalistParticipantes_(inpPart.value);
-            intentarAgregarParticipanteDesdeInput_();
-        });
-        inpPart?.addEventListener('change', () => intentarAgregarParticipanteDesdeInput_());
+        inpPart?.addEventListener('focus', () => abrirDropdownParticipantes_(inpPart.value));
+        inpPart?.addEventListener('input', () => abrirDropdownParticipantes_(inpPart.value));
         inpPart?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 intentarAgregarParticipanteDesdeInput_();
+            } else if (e.key === 'Escape') {
+                cerrarDropdownParticipantes_();
+            }
+        });
+
+        dropdownPart?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-pick-part]');
+            if (!btn) return;
+            agregarParticipantePorId_(btn.getAttribute('data-pick-part'));
+        });
+
+        document.addEventListener('click', (e) => {
+            if (wrapperPart && !wrapperPart.contains(e.target)) {
+                cerrarDropdownParticipantes_();
             }
         });
 
@@ -421,6 +464,7 @@
             const btnQuitar = e.target.closest('button[data-quitar-part]');
             if (!btnQuitar) return;
             window.SisReuCore.quitarParticipante_(btnQuitar.getAttribute('data-quitar-part'));
+            poblarListaParticipantes_(inpPart?.value || '');
             renderizarParticipantesSeleccionados_();
         });
 
@@ -450,6 +494,7 @@
                 }
                 form.reset();
                 window.SisReuCore.limpiarParticipantes_();
+                poblarListaParticipantes_('');
                 renderizarParticipantesSeleccionados_();
                 actualizarEstatusSuperiorDerecha_('SOLICITADA');
                 renderizarTablaReuniones_();
@@ -573,12 +618,14 @@
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                     </div>
 
-                    <div class="md:col-span-3 space-y-1.5">
+                    <div id="sisreu-participantes-wrapper" class="md:col-span-3 space-y-1.5 relative">
                         <label class="block text-xs font-bold text-stone-700">Participantes / Asistentes</label>
-                        <input id="sisreu-participante-input" list="sisreu-participantes-lista" type="text" autocomplete="off"
-                            placeholder="Selecciona o escribe un empleado..."
+                        <input id="sisreu-participante-input" type="text" autocomplete="off"
+                            placeholder="Selecciona o escribe un empleado (orden alfabético)..."
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                        <datalist id="sisreu-participantes-lista"></datalist>
+                        <div id="sisreu-participantes-dropdown"
+                            class="hidden absolute left-0 right-0 top-[62px] z-40 max-h-56 overflow-y-auto rounded-xl bg-white border border-stone-200 shadow-lg">
+                        </div>
                         <div id="sisreu-participantes-chips" class="flex flex-wrap gap-1.5"></div>
                     </div>
 
@@ -718,7 +765,7 @@
             </section>
         `;
 
-        poblarDatalistParticipantes_('');
+        poblarListaParticipantes_('');
         renderizarParticipantesSeleccionados_();
         enlazarEventos_(esAtendedor, puedeResponder);
         if (esAtendedor) {
