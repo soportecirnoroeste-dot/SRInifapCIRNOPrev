@@ -489,6 +489,3 @@
         obtenerReunionesFiltradas_
     };
 })(window);
-```[cite: 1, 2, 10]
-
-¿Te gustaría que revisemos algo más o probemos este flujo en tu entorno?
