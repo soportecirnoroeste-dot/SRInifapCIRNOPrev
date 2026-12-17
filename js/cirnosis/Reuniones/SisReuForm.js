@@ -84,7 +84,7 @@
 
         cont.innerHTML = lista.map((p) => `
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200 text-[11px] font-bold">
-                <span>${escaparHtml_(p.empNum)} - ${escaparHtml_(p.nombre)}</span>
+                <span>${escaparHtml_(p.nombre)} — #${escaparHtml_(p.empNum)}</span>
                 <button type="button" data-quitar-part="${escaparHtml_(p.empNum)}" class="text-emerald-700 hover:text-red-600 font-black cursor-pointer">&times;</button>
             </span>
         `).join('');
@@ -100,9 +100,19 @@
             : base;
 
         dl.innerHTML = filtrados.map((p) => {
-            const etiqueta = `${p.empNum} - ${p.nombre}`;
-            return `<option value="${escaparHtml_(etiqueta)}">${escaparHtml_(p.nombre)}</option>`;
+            const etiqueta = `${p.nombre} — #${p.empNum}`;
+            return `<option value="${escaparHtml_(etiqueta)}">${escaparHtml_(p.empNum)}</option>`;
         }).join('');
+    }
+
+    function resolverEmpNumDesdeEtiqueta_(val) {
+        const raw = String(val || '').trim();
+        if (!raw) return '';
+        const matchDerecha = raw.match(/#\s*(\d+)\s*$/);
+        if (matchDerecha) return matchDerecha[1];
+        const matchIzquierda = raw.match(/^(\d+)\s*[-–—:]/);
+        if (matchIzquierda) return matchIzquierda[1];
+        return raw;
     }
 
     function intentarAgregarParticipanteDesdeInput_() {
@@ -111,7 +121,8 @@
         const val = String(inp.value || '').trim();
         if (!val) return false;
 
-        const agregado = window.SisReuCore.agregarParticipante_(val);
+        const candidato = resolverEmpNumDesdeEtiqueta_(val);
+        const agregado = window.SisReuCore.agregarParticipante_(candidato) || window.SisReuCore.agregarParticipante_(val);
         if (!agregado) return false;
 
         inp.value = '';
@@ -387,7 +398,6 @@
 
     function enlazarEventos_(esAtendedor, puedeResponder) {
         const inpPart = document.getElementById('sisreu-participante-input');
-        const btnAddPart = document.getElementById('sisreu-btn-agregar-part');
         const chipsPart = document.getElementById('sisreu-participantes-chips');
         const form = document.getElementById('sisreu-form');
         const btnCancelar = document.getElementById('sisreu-btn-cancelar');
@@ -404,12 +414,6 @@
             if (e.key === 'Enter') {
                 e.preventDefault();
                 intentarAgregarParticipanteDesdeInput_();
-            }
-        });
-
-        btnAddPart?.addEventListener('click', () => {
-            if (!intentarAgregarParticipanteDesdeInput_()) {
-                mostrarMensaje_('Selecciona un empleado válido del listado.', true);
             }
         });
 
@@ -571,16 +575,10 @@
 
                     <div class="md:col-span-3 space-y-2">
                         <label class="block text-xs font-bold text-stone-700">Participantes / Asistentes</label>
-                        <div class="flex items-center gap-2">
-                            <input id="sisreu-participante-input" list="sisreu-participantes-lista" type="text" autocomplete="off"
-                                placeholder="Escribe o selecciona un empleado (orden alfabético)..."
-                                class="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            <datalist id="sisreu-participantes-lista"></datalist>
-                            <button type="button" id="sisreu-btn-agregar-part"
-                                class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 text-[#249444] border border-emerald-200 hover:bg-emerald-100 cursor-pointer shrink-0">
-                                + Agregar
-                            </button>
-                        </div>
+                        <input id="sisreu-participante-input" list="sisreu-participantes-lista" type="text" autocomplete="off"
+                            placeholder="Selecciona o escribe un empleado (orden alfabético)..."
+                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                        <datalist id="sisreu-participantes-lista"></datalist>
                         <div id="sisreu-participantes-chips" class="flex flex-wrap gap-1.5 min-h-[28px] p-2 rounded-xl bg-white border border-stone-200/80"></div>
                     </div>
 
