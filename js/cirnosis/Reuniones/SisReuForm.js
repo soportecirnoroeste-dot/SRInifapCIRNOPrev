@@ -1,7 +1,7 @@
 (function (window) {
     'use strict';
 
-    const LIFESIZE_URL = 'https://webapp.lifesize.com/';
+    const LIFESIZE_URL = 'https://login.lifesizecloud.com/ls/login/?source=nucleus.webclient&next=https%3A%2F%2Fwebapp.lifesize.com%2F&lang=en';
     const LIFESIZE_CREDS = {
         usuario: 'soporte.cirno@inifap.gob.mx',
         contrasena: 'Inifap2026-*'
