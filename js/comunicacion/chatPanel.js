@@ -849,6 +849,12 @@
         renderizarCentro_();
     }
 
+    function limpiarTodosPendientes_() {
+        estado.pendientes = [];
+        guardarPendientes_();
+        renderizarCentro_();
+    }
+
     function cargarChatsAbiertosStorage_() {
         try {
             const raw = sessionStorage.getItem(STORAGE_CHATS_ABIERTOS);
@@ -1977,40 +1983,57 @@
     function renderizarPendientesCentro_(cuerpo) {
         const itemsHtml = (estado.pendientes && estado.pendientes.length > 0)
             ? estado.pendientes.map(p => {
-                const tachado = p.hecho ? 'line-through text-stone-400' : 'text-stone-800 font-medium';
+                const tachado = p.hecho ? 'line-through text-stone-400' : 'text-stone-800 font-semibold';
                 const cardClass = p.hecho
-                    ? 'bg-stone-50/60 border-stone-200/60 opacity-75'
-                    : 'bg-white border-stone-200/90 hover:border-[#249444]/60';
+                    ? 'bg-white opacity-80 border-stone-200/70'
+                    : 'bg-emerald-50/35 border-stone-200/80 hover:bg-emerald-50/60 hover:border-[#249444]/60';
+                const puntoEstado = p.hecho
+                    ? '<span class="w-2 h-2 rounded-full bg-stone-300 shrink-0"></span>'
+                    : '<span class="w-2 h-2 rounded-full bg-[#249444] shrink-0"></span>';
                 const folioItem = p.folio || extraerFolioReunion_(p.texto);
-                const btnVerSolicitud = folioItem
+                const btnIrSolicitud = folioItem
                     ? `<button type="button" data-pendiente-ir="${escapHtml_(folioItem)}" title="Ir a la solicitud #${escapHtml_(folioItem)}"
-                        class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-[#249444] text-[#249444] hover:text-white border border-[#249444]/30 text-[10px] font-bold transition-colors cursor-pointer shrink-0">
-                        Ver #${escapHtml_(folioItem)}
+                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#249444] hover:bg-[#1e7a37] text-white text-[10px] font-bold transition-colors cursor-pointer shrink-0">
+                        <span>Ir a solicitud</span>
+                        <span>#${escapHtml_(folioItem)}</span>
+                        <span>&rarr;</span>
                     </button>`
                     : '';
 
                 return `
-                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all ${cardClass}">
-                        <label class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                    <div class="flex items-start justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition-colors ${cardClass}">
+                        <div class="flex items-start gap-2 min-w-0 flex-1">
                             <input type="checkbox" data-pendiente-toggle="${escapHtml_(p.id)}" ${p.hecho ? 'checked' : ''}
-                                class="w-4 h-4 rounded accent-[#249444] cursor-pointer shrink-0">
-                            <span class="text-xs break-words normal-case ${tachado}" style="text-transform:none;">${escapHtml_(p.texto)}</span>
-                        </label>
-                        <div class="flex items-center gap-1 shrink-0">
-                            ${btnVerSolicitud}
-                            <button type="button" data-pendiente-borrar="${escapHtml_(p.id)}" title="Eliminar pendiente"
-                                class="w-6 h-6 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-sm font-bold cursor-pointer shrink-0">&times;</button>
+                                title="Marcar como realizado"
+                                class="mt-1 w-3.5 h-3.5 rounded accent-[#249444] cursor-pointer shrink-0">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    ${puntoEstado}
+                                    <button type="button" data-pendiente-detalle="${escapHtml_(p.id)}"
+                                        title="${folioItem ? `Ver detalle de solicitud #${escapHtml_(folioItem)}` : 'Ver detalle del pendiente'}"
+                                        class="text-left min-w-0 flex-1 cursor-pointer group">
+                                        <p class="text-xs leading-snug break-words normal-case group-hover:text-[#249444] ${tachado}" style="text-transform:none;">
+                                            ${escapHtml_(p.texto)}
+                                        </p>
+                                    </button>
+                                </div>
+                                ${btnIrSolicitud ? `<div class="mt-2 pl-4">${btnIrSolicitud}</div>` : ''}
+                            </div>
                         </div>
+                        <button type="button" data-pendiente-borrar="${escapHtml_(p.id)}" title="Eliminar pendiente"
+                            class="w-6 h-6 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-sm font-bold leading-none cursor-pointer shrink-0">&times;</button>
                     </div>
                 `;
             }).join('')
             : `
-                <div class="py-8 px-4 text-center rounded-xl bg-stone-50/70 border border-dashed border-stone-200 text-xs text-stone-400">
-                    No tienes pendientes de trabajar registrados.
+                <div class="py-6 px-4 text-center rounded-xl bg-stone-50/70 border border-dashed border-stone-200 text-xs text-stone-400">
+                    Sin pendientes por ahora.
                 </div>
             `;
 
+        const hayPendientes = estado.pendientes.length > 0;
         const hayHechos = estado.pendientes.some(p => p.hecho);
+        const abiertosCount = estado.pendientes.filter(p => !p.hecho).length;
 
         cuerpo.innerHTML = `
             <div class="flex-1 flex flex-col">
@@ -2025,12 +2048,21 @@
                     </button>
                 </form>
 
-                <div class="flex items-center justify-between mb-2 px-0.5">
-                    <span class="text-[10px] font-black uppercase tracking-wider text-stone-500">Pendientes de trabajar</span>
-                    ${hayHechos
-                ? `<button type="button" id="btn-limpiar-pendientes-hechos" class="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer">Limpiar hechos</button>`
-                : `<span class="text-[10px] text-stone-400">${estado.pendientes.filter(p => !p.hecho).length} abiertos</span>`
+                <div class="px-1 py-2 bg-stone-50/80 border-b border-stone-200/80 mb-2 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] font-bold text-stone-700">Pendientes de trabajar</span>
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black ${abiertosCount > 0 ? 'bg-[#249444] text-white' : 'bg-stone-200 text-stone-600'}">${abiertosCount}</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        ${hayHechos
+                ? `<button type="button" id="btn-limpiar-pendientes-hechos" class="text-[11px] font-semibold text-[#249444] hover:underline cursor-pointer">Limpiar hechos</button>`
+                : ''
             }
+                        ${hayPendientes
+                ? `<button type="button" id="btn-eliminar-todos-pendientes" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">Eliminar todas</button>`
+                : ''
+            }
+                    </div>
                 </div>
 
                 <div class="space-y-1.5 max-h-[290px] overflow-y-auto pr-1">
@@ -2049,8 +2081,24 @@
         });
 
         cuerpo.querySelectorAll('[data-pendiente-toggle]').forEach(chk => {
-            chk.addEventListener('change', () => {
+            chk.addEventListener('change', (e) => {
+                e.stopPropagation();
                 alternarPendiente_(chk.getAttribute('data-pendiente-toggle'));
+            });
+        });
+
+        cuerpo.querySelectorAll('[data-pendiente-detalle]').forEach(btnDet => {
+            btnDet.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idPend = btnDet.getAttribute('data-pendiente-detalle');
+                const item = (estado.pendientes || []).find(p => String(p.id) === String(idPend));
+                if (!item) return;
+                const folioDet = item.folio || extraerFolioReunion_(item.texto);
+                if (folioDet) {
+                    irAPantallaSolicitudReunion_(folioDet);
+                } else {
+                    alternarPendiente_(item.id);
+                }
             });
         });
 
@@ -2062,13 +2110,20 @@
         });
 
         cuerpo.querySelectorAll('[data-pendiente-borrar]').forEach(btn => {
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
                 eliminarPendiente_(btn.getAttribute('data-pendiente-borrar'));
             });
         });
 
-        document.getElementById('btn-limpiar-pendientes-hechos')?.addEventListener('click', () => {
+        document.getElementById('btn-limpiar-pendientes-hechos')?.addEventListener('click', (e) => {
+            e.stopPropagation();
             limpiarPendientesCompletados_();
+        });
+
+        document.getElementById('btn-eliminar-todos-pendientes')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            limpiarTodosPendientes_();
         });
     }
 
