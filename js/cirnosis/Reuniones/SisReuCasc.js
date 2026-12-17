@@ -1,19 +1,6 @@
 (function (window) {
     'use strict';
 
-    const TIPOS_REUNION = [
-        { id: 'ORDINARIA', label: 'Ordinaria / Seguimiento' },
-        { id: 'EXTRAORDINARIA', label: 'Extraordinaria / Urgente' },
-        { id: 'SOPORTE_SISTEMAS', label: 'Soporte / Infraestructura / Sistemas' },
-        { id: 'PROYECTO', label: 'Planeación / Proyecto' }
-    ];
-
-    const MODALIDADES_REUNION = [
-        { id: 'PRESENCIAL', label: 'Presencial' },
-        { id: 'VIRTUAL', label: 'Virtual (Videoconferencia)' },
-        { id: 'HIBRIDA', label: 'Híbrida' }
-    ];
-
     const ESTATUS_REUNION = [
         { id: 'SOLICITADA', label: 'Solicitada' },
         { id: 'PROGRAMADA', label: 'Programada' },
@@ -27,29 +14,6 @@
             regionales: Array.isArray(cat.regionales) ? cat.regionales : [],
             campos: Array.isArray(cat.campos) ? cat.campos : [],
             departamentos: Array.isArray(cat.departamentos) ? cat.departamentos : []
-        };
-    }
-
-    function filtrarCentrosPorRegional_(regId) {
-        const { campos } = obtenerCatalogoBase_();
-        const regStr = String(regId || '').trim();
-        if (!regStr) return campos;
-
-        const filtrados = campos.filter((c) => {
-            const cReg = String(c.SRIRegId ?? c.regId ?? c.RegId ?? '').trim();
-            return !cReg || cReg === regStr;
-        });
-        return filtrados.length > 0 ? filtrados : campos;
-    }
-
-    function resolverCamposRequeridos_(modalidad) {
-        const mod = String(modalidad || 'PRESENCIAL').trim().toUpperCase();
-        return {
-            requiereSede: mod === 'PRESENCIAL' || mod === 'HIBRIDA',
-            requiereEnlace: mod === 'VIRTUAL' || mod === 'HIBRIDA',
-            etiquetaLugar: mod === 'VIRTUAL'
-                ? 'Enlace / Sala virtual'
-                : (mod === 'HIBRIDA' ? 'Sede / Enlace híbrido' : 'Sala / Lugar presencial')
         };
     }
 
@@ -84,12 +48,9 @@
         return modSub === '7' && (depUsuario === 'SIS' || depUsuario === 'SISTEMAS' || depUsuario === '7');
     }
 
-    function esVistaSolicitante_(contexto = {}) {
-        const perms = normalizarPermisos_(contexto.permisos);
-        if (contexto.modoVista === 'SOLICITANTE') return true;
-        if (contexto.modoVista === 'SISTEMAS') return false;
-        if (perms.editar || perms.eliminar || perms.nivel >= 3) return false;
-        return !esDepartamentoSistemas_(contexto);
+    function puedeResponderSolicitud_(nivelAcceso) {
+        const niv = Number(nivelAcceso) || 0;
+        return niv >= 3 && niv <= 5;
     }
 
     function ordenarParticipantesAlfabetico_(lista = []) {
@@ -146,15 +107,11 @@
     }
 
     window.SisReuCasc = {
-        TIPOS_REUNION,
-        MODALIDADES_REUNION,
         ESTATUS_REUNION,
         obtenerCatalogoBase_,
-        filtrarCentrosPorRegional_,
-        resolverCamposRequeridos_,
         normalizarPermisos_,
         esDepartamentoSistemas_,
-        esVistaSolicitante_,
+        puedeResponderSolicitud_,
         ordenarParticipantesAlfabetico_,
         filtrarParticipantesPorTexto_,
         obtenerParticipantesRegional_

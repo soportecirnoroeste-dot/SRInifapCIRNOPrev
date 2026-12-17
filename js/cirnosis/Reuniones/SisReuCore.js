@@ -15,6 +15,7 @@
             cenId: '',
             modoVista: 'AUTO',
             nivelAcceso: 2,
+            puedeResponder: false,
             esAtendedor: false,
             esSolicitante: true,
             permisos: { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, puedeGuardar: true }
@@ -78,8 +79,6 @@
             horaInicio: String(r.horaInicio ?? r.SRISReuHrI ?? '').trim(),
             horaFin: String(r.horaFin ?? r.SRISReuHrF ?? '').trim(),
             estatus: String(r.estatus ?? r.SRISReuSts ?? 'SOLICITADA').trim().toUpperCase(),
-            sedeOLugar: String(r.enlaceVirtual ?? r.sedeOLugar ?? r.lugar ?? '').trim(),
-            enlaceVirtual: String(r.enlaceVirtual ?? r.sedeOLugar ?? '').trim(),
             acuerdos: String(r.observacionSistemas ?? r.respuestaSolicitud ?? r.acuerdos ?? '').trim(),
             respuestaSolicitud: String(r.observacionSistemas ?? r.respuestaSolicitud ?? r.acuerdos ?? '').trim(),
             participantesTexto: String(r.participantesTexto ?? '').trim()
@@ -232,7 +231,13 @@
         }
 
         const nivelResuelto = resolverNivelSubmodulo_(opts, permNorm);
-        const esAtendedor = nivelResuelto >= 3 || Boolean(folioDetectado);
+        const puedeResponder = window.SisReuCasc
+            ? window.SisReuCasc.puedeResponderSolicitud_(nivelResuelto)
+            : (nivelResuelto >= 3 && nivelResuelto <= 5);
+        const esAtendedor = puedeResponder || Boolean(folioDetectado);
+
+        const regSolicitante = String(opts.regId ?? window.usuarioActivo?.SRIRegId ?? '').trim();
+        const cenSolicitante = String(opts.cenId ?? window.usuarioActivo?.SRICenId ?? '').trim();
 
         const contextoBase = {
             subId: String(opts.subId || '').trim(),
@@ -241,10 +246,11 @@
             claveDepUsuario: String(opts.claveDepUsuario || '').trim(),
             noEmp: String(opts.noEmp || '').trim(),
             nombreEmp: String(opts.nombreEmp || '').trim(),
-            regId: String(opts.regId || '').trim(),
-            cenId: String(opts.cenId || '').trim(),
+            regId: regSolicitante,
+            cenId: cenSolicitante,
             modoVista: esAtendedor ? 'ATENCION' : 'SOLICITANTE',
             nivelAcceso: nivelResuelto,
+            puedeResponder,
             esAtendedor,
             esSolicitante: !esAtendedor,
             permisos: {
@@ -252,7 +258,7 @@
                 nivel: nivelResuelto,
                 ver: true,
                 agregar: true,
-                editar: esAtendedor,
+                editar: puedeResponder,
                 eliminar: nivelResuelto >= 4 || Boolean(permNorm.eliminar),
                 puedeGuardar: true
             }
@@ -332,8 +338,8 @@
             : state.participantesSeleccionados.map((p) => ({ empNum: p.empNum, nombre: p.nombre }));
 
         const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
-        const regIdInt = parseInt(payload.regId ?? state.contexto.regId ?? 0, 10) || 0;
-        const cenIdInt = parseInt(payload.cenId ?? state.contexto.cenId ?? 0, 10) || 0;
+        const regIdInt = parseInt(state.contexto.regId || 0, 10) || 0;
+        const cenIdInt = parseInt(state.contexto.cenId || 0, 10) || 0;
 
         const respApi = await llamarApiReuniones_({
             accion: 'SOLICITAR',
@@ -387,13 +393,17 @@
         const baseActiva = state.solicitudActiva || {};
         const folioActual = state.editandoId || obtenerFolioRegistro_(baseActiva) || 0;
         const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
-        const regIdInt = parseInt(payload.regId ?? baseActiva.regId ?? state.contexto.regId ?? 0, 10) || 0;
-        const cenIdInt = parseInt(payload.cenId ?? baseActiva.cenId ?? state.contexto.cenId ?? 0, 10) || 0;
-        const estatusUpper = String(payload.estatus || 'PROGRAMADA').trim().toUpperCase();
+        const regIdInt = parseInt(baseActiva.regId ?? state.contexto.regId ?? 0, 10) || 0;
+        const cenIdInt = parseInt(baseActiva.cenId ?? state.contexto.cenId ?? 0, 10) || 0;
+        const estatusUpper = String(payload.estatus || baseActiva.estatus || 'PROGRAMADA').trim().toUpperCase();
 
         const accionSql = estatusUpper === 'CANCELADA'
             ? 'CANCELAR'
             : (estatusUpper === 'EFECTUADA' ? 'EFECTUAR' : 'PROGRAMAR');
+
+        const participantesLista = Array.isArray(payload.participantes) && payload.participantes.length > 0
+            ? payload.participantes
+            : state.participantesSeleccionados.map((p) => ({ empNum: p.empNum, nombre: p.nombre }));
 
         const respApi = await llamarApiReuniones_({
             accion: accionSql,
@@ -401,13 +411,13 @@
             empAutor: empNumInt,
             regId: regIdInt,
             cenId: cenIdInt,
-            asunto: String(payload.titulo).trim(),
+            asunto: String(payload.titulo || payload.asunto).trim(),
             fecha: String(payload.fecha).trim(),
             horaInicio: String(payload.horaInicio).trim(),
             horaFin: String(payload.horaFin || baseActiva.horaFin || '').trim(),
             estatus: estatusUpper,
-            lugar: String(payload.sedeOLugar || '').trim(),
-            obs: String(payload.acuerdos || payload.respuesta || '').trim()
+            obs: state.contexto.puedeResponder ? String(payload.acuerdos || payload.respuesta || '').trim() : '',
+            participantes: participantesLista.map((p) => (typeof p === 'object' ? p.empNum : p))
         }).catch(() => null);
 
         if (respApi && respApi.success === false) {
@@ -447,6 +457,7 @@
     function cancelarEdicion_() {
         state.editandoId = null;
         state.solicitudActiva = null;
+        state.participantesSeleccionados = [];
     }
 
     function eliminarReunion_(id) {
@@ -469,7 +480,7 @@
             const cumpleEst = est === 'TODOS' || String(r.estatus || '').toUpperCase() === est;
             if (!cumpleEst) return false;
             if (!txt) return true;
-            const bolsa = `${obtenerFolioRegistro_(r)} ${r.asunto || ''} ${r.titulo || ''} ${r.solicitanteNombre || ''} ${r.solicitanteEmpNum || ''} ${r.sedeOLugar || ''} ${r.participantesTexto || ''}`.toLowerCase();
+            const bolsa = `${obtenerFolioRegistro_(r)} ${r.asunto || ''} ${r.titulo || ''} ${r.solicitanteNombre || ''} ${r.solicitanteEmpNum || ''} ${r.participantesTexto || ''}`.toLowerCase();
             return bolsa.includes(txt);
         });
     }

@@ -65,30 +65,87 @@
         return match ? match[1] : txt;
     }
 
-    function poblarSelectCentros_(regId, cenSeleccionado = '') {
-        const selectCentro = document.getElementById('sisreu-centro');
-        if (!selectCentro || !window.SisReuCasc) return;
+    function actualizarEstatusSuperiorDerecha_(estatus) {
+        const badge = document.getElementById('sisreu-estatus-badge');
+        if (!badge) return;
+        const val = String(estatus || 'SOLICITADA').trim().toUpperCase();
+        badge.textContent = val;
+    }
 
-        const centros = window.SisReuCasc.filtrarCentrosPorRegional_(regId);
-        selectCentro.innerHTML = construirOpcionesSelect_(
-            centros,
-            (c) => c.SRICenId ?? c.CenId ?? c.id,
-            (c) => c.SRICenNom ?? c.CenNom ?? c.nombre,
-            cenSeleccionado,
-            'Todos / Sin centro específico'
+    function sincronizarEstadoAsunto_() {
+        const inpAsunto = document.getElementById('sisreu-titulo');
+        const selEstado = document.getElementById('sisreu-estado-asunto');
+        if (!inpAsunto || !selEstado || !window.SisReuCore) return;
+
+        const sol = window.SisReuCore.state.solicitudActiva;
+        const tieneAsunto = Boolean(String(inpAsunto.value || '').trim());
+        const estatusActual = String(sol?.estatus || 'SOLICITADA').trim().toUpperCase();
+
+        if (!tieneAsunto) {
+            selEstado.value = estatusActual || 'SOLICITADA';
+            actualizarEstatusSuperiorDerecha_(selEstado.value);
+            return;
+        }
+
+        if (!sol) {
+            selEstado.value = 'SOLICITADA';
+        } else if (!selEstado.value) {
+            selEstado.value = estatusActual || 'PROGRAMADA';
+        }
+        actualizarEstatusSuperiorDerecha_(selEstado.value);
+    }
+
+    function renderizarParticipantesSeleccionados_() {
+        const cont = document.getElementById('sisreu-participantes-chips');
+        if (!cont || !window.SisReuCore) return;
+
+        const lista = window.SisReuCore.state.participantesSeleccionados || [];
+        if (lista.length === 0) {
+            cont.innerHTML = '<span class="text-[11px] text-stone-400">Sin participantes seleccionados.</span>';
+            return;
+        }
+
+        cont.innerHTML = lista.map((p) => `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200 text-[11px] font-bold">
+                <span>${escaparHtml_(p.empNum)} - ${escaparHtml_(p.nombre)}</span>
+                <button type="button" data-quitar-part="${escaparHtml_(p.empNum)}" class="text-emerald-700 hover:text-red-600 font-black cursor-pointer">&times;</button>
+            </span>
+        `).join('');
+    }
+
+    function poblarSelectParticipantes_(filtro = '') {
+        const sel = document.getElementById('sisreu-participante-select');
+        if (!sel || !window.SisReuCore) return;
+
+        const base = window.SisReuCore.state.catalogoParticipantes || [];
+        const filtrados = window.SisReuCasc
+            ? window.SisReuCasc.filtrarParticipantesPorTexto_(base, filtro)
+            : base;
+
+        sel.innerHTML = construirOpcionesSelect_(
+            filtrados,
+            (p) => p.empNum,
+            (p) => `${p.nombre} (${p.empNum})`,
+            '',
+            'Selecciona un empleado (orden alfabético)...'
         );
     }
 
-    function actualizarEtiquetaLugar_(modalidad) {
-        const lblLugar = document.getElementById('sisreu-lbl-lugar');
-        const inputLugar = document.getElementById('sisreu-lugar');
-        if (!lblLugar || !inputLugar || !window.SisReuCasc) return;
-
-        const reglas = window.SisReuCasc.resolverCamposRequeridos_(modalidad);
-        lblLugar.textContent = reglas.etiquetaLugar;
-        inputLugar.placeholder = modalidad === 'VIRTUAL'
-            ? LIFESIZE_URL
-            : 'Ej. Sala de juntas / Centro experimental';
+    function cargarParticipantesDesdeTexto_(texto) {
+        if (!window.SisReuCore) return;
+        window.SisReuCore.limpiarParticipantes_();
+        const partes = String(texto || '').split(',').map((s) => s.trim()).filter(Boolean);
+        for (const parte of partes) {
+            const matchNum = parte.match(/^(\d+)/);
+            const clave = matchNum ? matchNum[1] : parte;
+            const encontrado = (window.SisReuCore.state.catalogoParticipantes || []).find(
+                (p) => String(p.empNum).trim() === clave || String(p.nombre).trim().toLowerCase() === parte.toLowerCase()
+            );
+            if (encontrado) {
+                window.SisReuCore.agregarParticipante_(encontrado.empNum);
+            }
+        }
+        renderizarParticipantesSeleccionados_();
     }
 
     function renderizarEncabezadoSolicitudAbierta_() {
@@ -112,9 +169,7 @@
         const hFin = formatearHoraInput_(sol?.horaFin);
         const horario = hIni ? `${hIni}${hFin ? ` - ${hFin}` : ''}` : '—';
         const estatus = sol?.estatus || 'SOLICITADA';
-        const participantes = sol?.participantesTexto || (Array.isArray(sol?.participantes)
-            ? sol.participantes.map((p) => (typeof p === 'object' ? `${p.empNum} - ${p.nombre || p.empNum}` : p)).join(', ')
-            : String(sol?.participantes || ''));
+        const participantes = sol?.participantesTexto || '';
 
         box.innerHTML = `
             <div class="rounded-2xl bg-emerald-50/70 border border-emerald-200/90 p-4 space-y-1.5">
@@ -141,29 +196,29 @@
         const tituloEl = document.getElementById('sisreu-titulo');
         if (!tituloEl) return;
 
-        const tituloValor = reg ? (reg.titulo || reg.asunto || '') : '';
-        const modalidadVal = reg && reg.modalidad ? String(reg.modalidad).toUpperCase() : 'PRESENCIAL';
-        const estatusVal = reg && reg.estatus ? String(reg.estatus).toUpperCase() : 'PROGRAMADA';
-        const regIdVal = reg ? String(reg.regId ?? reg.SRIRegId ?? '').trim() : '';
-        const cenIdVal = reg ? String(reg.cenId ?? reg.SRICenId ?? '').trim() : '';
+        const puedeResponder = Boolean(window.SisReuCore?.state?.contexto?.puedeResponder);
+        const estatusVal = reg && reg.estatus ? String(reg.estatus).toUpperCase() : 'SOLICITADA';
 
-        tituloEl.value = tituloValor;
-        document.getElementById('sisreu-tipo').value = reg && reg.tipo ? String(reg.tipo).toUpperCase() : 'ORDINARIA';
-        document.getElementById('sisreu-modalidad').value = modalidadVal;
-        document.getElementById('sisreu-estatus').value = estatusVal;
+        tituloEl.value = reg ? (reg.titulo || reg.asunto || '') : '';
+        const selEstado = document.getElementById('sisreu-estado-asunto');
+        if (selEstado) selEstado.value = estatusVal;
+        actualizarEstatusSuperiorDerecha_(estatusVal);
+
         document.getElementById('sisreu-fecha').value = reg ? formatearFechaInput_(reg.fecha) : '';
         document.getElementById('sisreu-hora-ini').value = reg ? formatearHoraInput_(reg.horaInicio) : '';
         document.getElementById('sisreu-hora-fin').value = reg ? formatearHoraInput_(reg.horaFin) : '';
-        document.getElementById('sisreu-regional').value = regIdVal;
-        poblarSelectCentros_(regIdVal, cenIdVal);
-        actualizarEtiquetaLugar_(modalidadVal);
-        document.getElementById('sisreu-lugar').value = reg ? (reg.sedeOLugar || reg.lugar || '') : '';
-        document.getElementById('sisreu-participantes').value = reg
-            ? (reg.participantesTexto || (Array.isArray(reg.participantes)
-                ? reg.participantes.map((p) => (typeof p === 'object' ? `${p.empNum} - ${p.nombre || p.empNum}` : p)).join(', ')
-                : String(reg.participantes || '')))
-            : '';
-        document.getElementById('sisreu-acuerdos').value = reg ? (reg.respuestaSolicitud || reg.acuerdos || '') : '';
+
+        if (reg && reg.participantesTexto) {
+            cargarParticipantesDesdeTexto_(reg.participantesTexto);
+        } else if (window.SisReuCore) {
+            window.SisReuCore.limpiarParticipantes_();
+            renderizarParticipantesSeleccionados_();
+        }
+
+        const txtAcuerdos = document.getElementById('sisreu-acuerdos');
+        if (txtAcuerdos && puedeResponder) {
+            txtAcuerdos.value = reg ? (reg.respuestaSolicitud || reg.acuerdos || '') : '';
+        }
 
         const btnCancelar = document.getElementById('sisreu-btn-cancelar');
         if (btnCancelar) btnCancelar.classList.toggle('hidden', !reg);
@@ -282,19 +337,21 @@
 
     function renderizarTablaReuniones_() {
         const cuerpo = document.getElementById('sisreu-tabla-body');
-        const contador = document.getElementById('sisreu-contador');
+        const contadorFiltro = document.getElementById('sisreu-contador-filtro');
         if (!cuerpo || !window.SisReuCore) return;
 
         const filas = window.SisReuCore.obtenerReunionesFiltradas_();
         const esAtendedor = Boolean(window.SisReuCore.state.contexto.esAtendedor);
         const perms = window.SisReuCore.state.contexto.permisos;
 
-        if (contador) contador.textContent = `${filas.length} solicitud(es)`;
+        if (contadorFiltro) {
+            contadorFiltro.textContent = `${filas.length} solicitud(es)`;
+        }
 
         if (filas.length === 0) {
             cuerpo.innerHTML = `
                 <tr>
-                    <td colspan="${esAtendedor ? '6' : '5'}" class="px-4 py-8 text-center text-xs text-stone-400">
+                    <td colspan="${esAtendedor ? '5' : '4'}" class="px-4 py-8 text-center text-xs text-stone-400">
                         No hay solicitudes de reunión registradas.
                     </td>
                 </tr>
@@ -316,14 +373,14 @@
                     <td class="px-3 py-2.5">
                         <div class="font-bold text-stone-800">${escaparHtml_(tituloFila)}</div>
                         <div class="text-[11px] text-stone-500">
-                            ${solicitanteFila ? `Solicitante: ${escaparHtml_(solicitanteFila)} · ` : ''}${escaparHtml_(r.tipo || 'ORDINARIA')} · ${escaparHtml_(r.modalidad || 'PRESENCIAL')}
+                            ${solicitanteFila ? `Solicitante: ${escaparHtml_(solicitanteFila)}` : ''}
+                            ${r.participantesTexto ? `${solicitanteFila ? ' · ' : ''}Participantes: ${escaparHtml_(r.participantesTexto)}` : ''}
                         </div>
                     </td>
                     <td class="px-3 py-2.5 whitespace-nowrap">
                         <div>${escaparHtml_(formatearFechaInput_(r.fecha))}</div>
                         <div class="text-[11px] text-stone-500">${escaparHtml_(formatearHoraInput_(r.horaInicio))}${r.horaFin ? ` - ${escaparHtml_(formatearHoraInput_(r.horaFin))}` : ''}</div>
                     </td>
-                    <td class="px-3 py-2.5">${escaparHtml_(r.sedeOLugar || '—')}</td>
                     <td class="px-3 py-2.5">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#249444] border border-emerald-200/70">
                             ${escaparHtml_(r.estatus || 'SOLICITADA')}
@@ -341,17 +398,35 @@
         enfocarFolioSolicitado_();
     }
 
-    function enlazarEventos_(esAtendedor) {
-        const selectReg = document.getElementById('sisreu-regional');
-        const selectMod = document.getElementById('sisreu-modalidad');
+    function enlazarEventos_(esAtendedor, puedeResponder) {
+        const inpTitulo = document.getElementById('sisreu-titulo');
+        const selEstadoAsunto = document.getElementById('sisreu-estado-asunto');
+        const inpPartBuscar = document.getElementById('sisreu-participante-buscar');
+        const selPart = document.getElementById('sisreu-participante-select');
+        const chipsPart = document.getElementById('sisreu-participantes-chips');
         const form = document.getElementById('sisreu-form');
         const btnCancelar = document.getElementById('sisreu-btn-cancelar');
         const inputBuscar = document.getElementById('sisreu-buscar');
         const selectFiltroEst = document.getElementById('sisreu-filtro-estatus');
         const cuerpoTabla = document.getElementById('sisreu-tabla-body');
 
-        selectReg?.addEventListener('change', () => poblarSelectCentros_(selectReg.value, ''));
-        selectMod?.addEventListener('change', () => actualizarEtiquetaLugar_(selectMod.value));
+        inpTitulo?.addEventListener('blur', sincronizarEstadoAsunto_);
+        selEstadoAsunto?.addEventListener('change', () => actualizarEstatusSuperiorDerecha_(selEstadoAsunto.value));
+
+        inpPartBuscar?.addEventListener('input', () => poblarSelectParticipantes_(inpPartBuscar.value));
+        selPart?.addEventListener('change', () => {
+            if (!selPart.value) return;
+            window.SisReuCore.agregarParticipante_(selPart.value);
+            selPart.value = '';
+            renderizarParticipantesSeleccionados_();
+        });
+
+        chipsPart?.addEventListener('click', (e) => {
+            const btnQuitar = e.target.closest('button[data-quitar-part]');
+            if (!btnQuitar) return;
+            window.SisReuCore.quitarParticipante_(btnQuitar.getAttribute('data-quitar-part'));
+            renderizarParticipantesSeleccionados_();
+        });
 
         btnCancelar?.addEventListener('click', () => {
             window.SisReuCore.cancelarEdicion_();
@@ -361,6 +436,8 @@
 
         form?.addEventListener('submit', async (e) => {
             e.preventDefault();
+            const participantes = (window.SisReuCore.state.participantesSeleccionados || []).map((p) => p.empNum);
+
             if (!esAtendedor) {
                 const respSol = await window.SisReuCore.solicitarReunion_({
                     asunto: document.getElementById('sisreu-titulo')?.value,
@@ -368,32 +445,31 @@
                     fecha: document.getElementById('sisreu-fecha')?.value,
                     horaInicio: document.getElementById('sisreu-hora-ini')?.value,
                     horaFin: document.getElementById('sisreu-hora-fin')?.value,
-                    regId: document.getElementById('sisreu-regional')?.value,
-                    cenId: document.getElementById('sisreu-centro')?.value
+                    participantes
                 });
                 if (!respSol.ok) {
                     mostrarMensaje_(respSol.mensaje, true);
                     return;
                 }
                 form.reset();
+                window.SisReuCore.limpiarParticipantes_();
+                renderizarParticipantesSeleccionados_();
+                sincronizarEstadoAsunto_();
                 renderizarTablaReuniones_();
                 mostrarMensaje_(respSol.mensaje, false);
                 return;
             }
 
-            const acuerdosVal = document.getElementById('sisreu-acuerdos')?.value || '';
+            const acuerdosVal = puedeResponder ? (document.getElementById('sisreu-acuerdos')?.value || '') : '';
+            const estatusVal = document.getElementById('sisreu-estado-asunto')?.value || 'PROGRAMADA';
             const resp = await window.SisReuCore.guardarReunion_({
                 titulo: document.getElementById('sisreu-titulo')?.value,
-                tipo: document.getElementById('sisreu-tipo')?.value,
-                modalidad: document.getElementById('sisreu-modalidad')?.value,
-                estatus: document.getElementById('sisreu-estatus')?.value,
+                asunto: document.getElementById('sisreu-titulo')?.value,
+                estatus: estatusVal,
                 fecha: document.getElementById('sisreu-fecha')?.value,
                 horaInicio: document.getElementById('sisreu-hora-ini')?.value,
                 horaFin: document.getElementById('sisreu-hora-fin')?.value,
-                regId: document.getElementById('sisreu-regional')?.value,
-                cenId: document.getElementById('sisreu-centro')?.value,
-                sedeOLugar: document.getElementById('sisreu-lugar')?.value,
-                participantes: document.getElementById('sisreu-participantes')?.value,
+                participantes,
                 acuerdos: acuerdosVal,
                 respuesta: acuerdosVal
             });
@@ -457,9 +533,10 @@
         if (!contenedor || !window.SisReuCore || !window.SisReuCasc) return;
 
         const state = await window.SisReuCore.inicializar_(opts);
-        const catalogo = window.SisReuCasc.obtenerCatalogoBase_();
         const esAtendedor = Boolean(state.contexto.esAtendedor);
+        const puedeResponder = Boolean(state.contexto.puedeResponder);
         const textoBoton = esAtendedor ? 'SOLICITUD AGENDADA' : 'SOLICITAR REUNION';
+        const estatusInicial = String(state.solicitudActiva?.estatus || 'SOLICITADA').toUpperCase();
 
         contenedor.innerHTML = `
             <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-stone-200/70 space-y-6">
@@ -467,7 +544,9 @@
                     <div>
                         <h3 class="font-extrabold text-[#16a34a] text-xl uppercase tracking-wide">${escaparHtml_(state.contexto.titulo)}</h3>
                     </div>
-                    <span id="sisreu-contador" class="text-xs font-bold text-stone-600 bg-stone-100 px-3 py-1 rounded-full">0 solicitud(es)</span>
+                    <span id="sisreu-estatus-badge" class="text-xs font-extrabold uppercase px-3 py-1 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200/80">
+                        ${escaparHtml_(estatusInicial)}
+                    </span>
                 </div>
 
                 <div id="sisreu-detalle-solicitud-header"></div>
@@ -480,9 +559,9 @@
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Tipo</label>
-                        <select id="sisreu-tipo" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            ${construirOpcionesSelect_(window.SisReuCasc.TIPOS_REUNION, (t) => t.id, (t) => t.label, 'ORDINARIA', '')}
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Estado</label>
+                        <select id="sisreu-estado-asunto" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                            ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, estatusInicial, '')}
                         </select>
                     </div>
 
@@ -497,53 +576,29 @@
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Hora fin</label>
-                        <input id="sisreu-hora-fin" type="time"
+                        <label class="block text-xs font-bold text-stone-700 mb-1">Hora fin *</label>
+                        <input id="sisreu-hora-fin" type="time" required
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Regional</label>
-                        <select id="sisreu-regional" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            ${construirOpcionesSelect_(catalogo.regionales, (r) => r.SRIRegId ?? r.regId ?? r.id, (r) => r.SRIRegNom ?? r.regNom ?? r.nombre, '', 'Todas las regionales')}
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Campo / Centro</label>
-                        <select id="sisreu-centro" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            <option value="">Todos / Sin centro específico</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Estatus</label>
-                        <select id="sisreu-estatus" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, esAtendedor ? 'PROGRAMADA' : 'SOLICITADA', '')}
-                        </select>
+                    <div class="md:col-span-3 space-y-2">
+                        <label class="block text-xs font-bold text-stone-700">Participantes / Asistentes</label>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            <input id="sisreu-participante-buscar" type="search" placeholder="Buscar empleado por nombre o número..."
+                                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                            <select id="sisreu-participante-select" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                                <option value="">Selecciona un empleado (orden alfabético)...</option>
+                            </select>
+                        </div>
+                        <div id="sisreu-participantes-chips" class="flex flex-wrap gap-1.5 min-h-[28px] p-2 rounded-xl bg-white border border-stone-200/80"></div>
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Modalidad</label>
-                        <select id="sisreu-modalidad" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            ${construirOpcionesSelect_(window.SisReuCasc.MODALIDADES_REUNION, (m) => m.id, (m) => m.label, 'PRESENCIAL', '')}
-                        </select>
-                    </div>
-                    <div class="md:col-span-2">
-                        <label id="sisreu-lbl-lugar" class="block text-xs font-bold text-stone-700 mb-1">Sala / Lugar presencial</label>
-                        <input id="sisreu-lugar" type="text" placeholder="Ej. Sala de juntas / Centro experimental"
-                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                    </div>
-
-                    <div class="md:col-span-3">
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Participantes / Asistentes</label>
-                        <input id="sisreu-participantes" type="text" placeholder="Nombres o números de empleado separados por coma"
-                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                    </div>
-
+                    ${puedeResponder ? `
                     <div class="md:col-span-3">
                         <label class="block text-xs font-bold text-stone-700 mb-1">Respuesta de solicitud / Acuerdos</label>
                         <textarea id="sisreu-acuerdos" rows="2" placeholder="Escribe los detalles de agenda o acuerdos de la reunión..."
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800"></textarea>
-                    </div>
+                    </div>` : ''}
 
                     <div class="md:col-span-3 flex items-center justify-end gap-2 pt-1">
                         <button type="button" id="sisreu-btn-cancelar" class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-stone-200 text-stone-700 hover:bg-stone-300 cursor-pointer">
@@ -572,10 +627,13 @@
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <input id="sisreu-buscar" type="search" placeholder="Buscar solicitud por folio, asunto, solicitante o participante..."
                                 class="w-full md:w-80 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                                <option value="TODOS">Todos los estatus</option>
-                                ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, 'TODOS', '')}
-                            </select>
+                            <div class="flex items-center gap-2.5">
+                                <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                                    <option value="TODOS">Todos los estatus</option>
+                                    ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, 'TODOS', '')}
+                                </select>
+                                <span id="sisreu-contador-filtro" class="text-xs font-semibold text-stone-500 whitespace-nowrap">0 solicitud(es)</span>
+                            </div>
                         </div>
 
                         <div class="overflow-x-auto rounded-2xl border border-stone-200/80">
@@ -585,7 +643,6 @@
                                         <th class="px-3 py-2.5">Folio</th>
                                         <th class="px-3 py-2.5">Solicitud / Reunión</th>
                                         <th class="px-3 py-2.5">Fecha / Hora</th>
-                                        <th class="px-3 py-2.5">Lugar / Enlace</th>
                                         <th class="px-3 py-2.5">Estatus</th>
                                         <th class="px-3 py-2.5 text-right">Acciones</th>
                                     </tr>
@@ -645,10 +702,13 @@
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <input id="sisreu-buscar" type="search" placeholder="Buscar solicitud por folio, asunto o participante..."
                             class="w-full md:w-80 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                        <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            <option value="TODOS">Todos los estatus</option>
-                            ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, 'TODOS', '')}
-                        </select>
+                        <div class="flex items-center gap-2.5">
+                            <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                                <option value="TODOS">Todos los estatus</option>
+                                ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, 'TODOS', '')}
+                            </select>
+                            <span id="sisreu-contador-filtro" class="text-xs font-semibold text-stone-500 whitespace-nowrap">0 solicitud(es)</span>
+                        </div>
                     </div>
 
                     <div class="overflow-x-auto rounded-2xl border border-stone-200/80">
@@ -658,7 +718,6 @@
                                     <th class="px-3 py-2.5">Folio</th>
                                     <th class="px-3 py-2.5">Solicitud / Reunión</th>
                                     <th class="px-3 py-2.5">Fecha / Hora</th>
-                                    <th class="px-3 py-2.5">Lugar / Enlace</th>
                                     <th class="px-3 py-2.5">Estatus</th>
                                 </tr>
                             </thead>
@@ -670,9 +729,9 @@
             </section>
         `;
 
-        poblarSelectCentros_('', '');
-        actualizarEtiquetaLugar_('PRESENCIAL');
-        enlazarEventos_(esAtendedor);
+        poblarSelectParticipantes_('');
+        renderizarParticipantesSeleccionados_();
+        enlazarEventos_(esAtendedor, puedeResponder);
         if (esAtendedor) {
             iniciarSesionLifesizeAlCargar_();
         }
