@@ -117,13 +117,18 @@
 
     function enfocarFolioSolicitado_() {
         if (!window.SisReuCore) return;
-        const folio = String(window.SisReuCore.state.folioFoco || obtenerFolioDeRegistro_(window.SisReuCore.state.solicitudActiva) || '').trim();
+        const folio = String(
+            window.SisReuCore.state.folioFoco ||
+            obtenerFolioDeRegistro_(window.SisReuCore.state.solicitudActiva) ||
+            ''
+        ).trim();
+
         if (!folio) {
             renderizarEncabezadoSolicitudAbierta_();
             return;
         }
 
-        const registro = (window.SisReuCore.state.reuniones || []).find((r) => obtenerFolioRegistro_(r) === folio);
+        const registro = (window.SisReuCore.state.reuniones || []).find((r) => obtenerFolioDeRegistro_(r) === folio);
         if (registro) {
             window.SisReuCore.state.solicitudActiva = registro;
         }
@@ -140,7 +145,7 @@
         }
 
         if (registro && document.getElementById('sisreu-titulo')) {
-            const idReal = registro.id ?? obtenerFolioRegistro_(registro);
+            const idReal = registro.id ?? obtenerFolioDeRegistro_(registro);
             window.SisReuCore.prepararEdicion_(idReal);
             cargarRegistroEnFormulario_(registro);
             mostrarMensaje_(`Reunión #${folio} cargada para agendar.`, false);
@@ -163,7 +168,7 @@
             estadoBox.textContent = `Sesión configurada para ${LIFESIZE_CREDS.usuario}.`;
         }
 
-        if (iframeLife) {
+        if (iframeLife && !iframeLife.src) {
             iframeLife.src = LIFESIZE_URL;
         }
     }
@@ -234,11 +239,12 @@
                     </td>
                 </tr>
             `;
+            enfocarFolioSolicitado_();
             return;
         }
 
         cuerpo.innerHTML = filas.map((r) => {
-            const folioFila = obtenerFolioRegistro_(r);
+            const folioFila = obtenerFolioDeRegistro_(r);
             const asunto = r.asunto || r.titulo || '';
             const participantes = r.participantesTexto || (Array.isArray(r.participantes)
                 ? r.participantes.map((p) => (typeof p === 'object' ? `${p.empNum} - ${p.nombre || p.empNum}` : p)).join(', ')
@@ -259,6 +265,8 @@
                 </tr>
             `;
         }).join('');
+
+        enfocarFolioSolicitado_();
     }
 
     function renderizarVistaSolicitante_(contenedor, state) {
@@ -529,7 +537,7 @@
         }
 
         cuerpo.innerHTML = filas.map((r) => {
-            const folioFila = obtenerFolioRegistro_(r);
+            const folioFila = obtenerFolioDeRegistro_(r);
             const tituloFila = r.titulo || r.asunto || '';
             const solicitanteFila = r.solicitanteNombre
                 ? `${r.solicitanteNombre}${r.solicitanteEmpNum ? ` (${r.solicitanteEmpNum})` : ''}`
@@ -686,7 +694,7 @@
                 const reg = window.SisReuCore.prepararEdicion_(id);
                 if (reg) {
                     cargarRegistroEnFormulario_(reg);
-                    mostrarMensaje_(`Reunión #${obtenerFolioRegistro_(reg)} cargada para agendar.`, false);
+                    mostrarMensaje_(`Reunión #${obtenerFolioDeRegistro_(reg)} cargada para agendar.`, false);
                     document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
             } else if (accion === 'eliminar') {
