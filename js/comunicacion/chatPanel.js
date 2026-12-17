@@ -117,16 +117,15 @@
         return window.SriSoReuPanel || null;
     }
 
-    function extraerFolio_(texto) {
+    function extraerFolioSubmodulo_(texto) {
         const srp = soReuPanel_();
         if (srp && typeof srp.extraerFolio === 'function') {
             return srp.extraerFolio(texto);
         }
-        const match = String(texto || '').match(/#(\d+)/);
-        return match ? match[1] : '';
+        return '';
     }
 
-    function irAPantallaSolReu_(textoOFolio = '') {
+    function irASubmodulo_(textoOFolio = '') {
         const srp = soReuPanel_();
         if (srp && typeof srp.irASolicitud === 'function') {
             srp.irASolicitud(textoOFolio);
@@ -402,7 +401,7 @@
         const limpioTexto = String(texto || '').trim();
         if (!limpioTexto) return;
 
-        const folioNum = extraerFolio_(limpioTexto);
+        const folioNum = extraerFolioSubmodulo_(limpioTexto);
 
         if (refKey && (estado.avisosNorman || []).some(a => a.refKey === refKey)) {
             recalcularContadorCampanita_();
@@ -431,7 +430,7 @@
                 sonido: 'noti',
                 onClick: async () => {
                     if (folioNum || accion === 'solicitud') {
-                        irAPantallaSolReu_(folioNum || limpioTexto);
+                        irASubmodulo_(folioNum || limpioTexto);
                         return;
                     }
                     if (accion === 'pendientes') {
@@ -458,7 +457,7 @@
 
         let cambio = false;
         estado.avisosNorman = (estado.avisosNorman || []).map((a) => {
-            const folioA = String(a?.folio || extraerFolio_(a?.texto || '') || '').trim();
+            const folioA = String(a?.folio || extraerFolioSubmodulo_(a?.texto || '') || '').trim();
             const coincideRef = refLimpia && String(a?.refKey || '').trim() === refLimpia;
             const coincideFolio = folioLimpio && folioA && folioA === folioLimpio;
             const coincideTexto = textoLimpio && String(a?.texto || '').trim() === textoLimpio;
@@ -825,7 +824,7 @@
     function agregarPendiente_(texto) {
         const limpio = String(texto || '').trim();
         if (!limpio) return;
-        const folio = extraerFolio_(limpio);
+        const folio = extraerFolioSubmodulo_(limpio);
         estado.pendientes.unshift({
             id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
             folio: folio || undefined,
@@ -1185,7 +1184,7 @@
             elegido = abiertos[Math.floor(Math.random() * abiertos.length)];
             frase = `Norman: "${elegido.texto}" (${abiertos.length} abierto${abiertos.length > 1 ? 's' : ''})`;
 
-            const folioRec = elegido.folio || extraerFolio_(elegido.texto);
+            const folioRec = elegido.folio || extraerFolioSubmodulo_(elegido.texto);
             agregarMensajeIASiNoExiste_({
                 id: 'norman_rec_' + String(elegido.id || Date.now()) + '_' + Math.floor(Date.now() / 45000),
                 folio: folioRec || undefined,
@@ -1219,9 +1218,9 @@
             if (elegido) {
                 soReuPanel_()?.marcarLeidoPorPendiente?.(elegido);
             }
-            const folioHint = elegido ? (elegido.folio || extraerFolio_(elegido.texto)) : '';
+            const folioHint = elegido ? (elegido.folio || extraerFolioSubmodulo_(elegido.texto)) : '';
             if (folioHint) {
-                irAPantallaSolReu_(folioHint);
+                irASubmodulo_(folioHint);
             } else {
                 mostrarCentroComunicacion('pendientes');
             }
@@ -1960,7 +1959,7 @@
             ? estado.pendientes.map(p => {
                 const cardClass = 'bg-emerald-50/35 border-stone-200/80 hover:bg-emerald-50/60 hover:border-[#249444]/60';
                 const puntoEstado = '<span class="w-2 h-2 rounded-full bg-[#249444] shrink-0"></span>';
-                const folioItem = p.folio || extraerFolio_(p.texto);
+                const folioItem = p.folio || extraerFolioSubmodulo_(p.texto);
                 const linkIrSolicitud = folioItem
                     ? `<button type="button" data-pendiente-ir="${escapHtml_(folioItem)}" title="Ir a la solicitud #${escapHtml_(folioItem)}"
                         class="inline-block mt-1.5 pl-4 text-[10px] font-bold text-[#249444] hover:underline cursor-pointer bg-transparent border-0 p-0">
@@ -2045,9 +2044,9 @@
 
             soReuPanel_()?.marcarLeidoPorPendiente?.(item);
 
-            const folioDet = item.folio || extraerFolio_(item.texto);
+            const folioDet = item.folio || extraerFolioSubmodulo_(item.texto);
             if (folioDet) {
-                irAPantallaSolReu_(folioDet);
+                irASubmodulo_(folioDet);
             }
         };
 
@@ -2070,12 +2069,12 @@
                 e.stopPropagation();
                 const folioIr = btnIr.getAttribute('data-pendiente-ir');
                 const item = (estado.pendientes || []).find(
-                    p => String(p.folio || extraerFolio_(p.texto) || '') === String(folioIr || '')
+                    p => String(p.folio || extraerFolioSubmodulo_(p.texto) || '') === String(folioIr || '')
                 );
                 if (item) {
                     soReuPanel_()?.marcarLeidoPorPendiente?.(item);
                 }
-                irAPantallaSolReu_(folioIr);
+                irASubmodulo_(folioIr);
             });
         });
 
@@ -2340,7 +2339,7 @@
                 ? 'ml-auto bg-[#249444] text-white rounded-2xl rounded-br-xs'
                 : 'mr-auto bg-emerald-50/95 border border-emerald-200/80 text-stone-800 rounded-2xl rounded-bl-xs';
             const claseHora = m.esMio ? 'text-emerald-100' : 'text-stone-400';
-            const folioMsg = !m.esMio ? (m.folio || extraerFolio_(m.texto)) : '';
+            const folioMsg = !m.esMio ? (m.folio || extraerFolioSubmodulo_(m.texto)) : '';
             const accionSolicitudHtml = folioMsg
                 ? `<div class="mt-2 pt-1.5 border-t border-emerald-200/80 flex justify-end">
                     <button type="button" data-ia-ir-solicitud="${escapHtml_(folioMsg)}"
@@ -2362,7 +2361,7 @@
         cont.querySelectorAll('[data-ia-ir-solicitud]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                irAPantallaSolReu_(btn.getAttribute('data-ia-ir-solicitud'));
+                irASubmodulo_(btn.getAttribute('data-ia-ir-solicitud'));
             });
         });
 
@@ -2818,3 +2817,4 @@
         iniciar_();
     }
 })();
+
