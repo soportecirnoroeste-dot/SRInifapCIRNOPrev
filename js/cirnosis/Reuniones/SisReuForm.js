@@ -90,22 +90,34 @@
         `).join('');
     }
 
-    function poblarSelectParticipantes_(filtro = '') {
-        const sel = document.getElementById('sisreu-participante-select');
-        if (!sel || !window.SisReuCore) return;
+    function poblarDatalistParticipantes_(filtro = '') {
+        const dl = document.getElementById('sisreu-participantes-lista');
+        if (!dl || !window.SisReuCore) return;
 
         const base = window.SisReuCore.state.catalogoParticipantes || [];
         const filtrados = window.SisReuCasc
             ? window.SisReuCasc.filtrarParticipantesPorTexto_(base, filtro)
             : base;
 
-        sel.innerHTML = construirOpcionesSelect_(
-            filtrados,
-            (p) => p.empNum,
-            (p) => `${p.nombre} (${p.empNum})`,
-            '',
-            'Selecciona un empleado (orden alfabético)...'
-        );
+        dl.innerHTML = filtrados.map((p) => {
+            const etiqueta = `${p.empNum} - ${p.nombre}`;
+            return `<option value="${escaparHtml_(etiqueta)}">${escaparHtml_(p.nombre)}</option>`;
+        }).join('');
+    }
+
+    function intentarAgregarParticipanteDesdeInput_() {
+        const inp = document.getElementById('sisreu-participante-input');
+        if (!inp || !window.SisReuCore) return false;
+        const val = String(inp.value || '').trim();
+        if (!val) return false;
+
+        const agregado = window.SisReuCore.agregarParticipante_(val);
+        if (!agregado) return false;
+
+        inp.value = '';
+        poblarDatalistParticipantes_('');
+        renderizarParticipantesSeleccionados_();
+        return true;
     }
 
     function cargarParticipantesDesdeTexto_(texto) {
@@ -374,8 +386,8 @@
     }
 
     function enlazarEventos_(esAtendedor, puedeResponder) {
-        const inpPartBuscar = document.getElementById('sisreu-participante-buscar');
-        const selPart = document.getElementById('sisreu-participante-select');
+        const inpPart = document.getElementById('sisreu-participante-input');
+        const btnAddPart = document.getElementById('sisreu-btn-agregar-part');
         const chipsPart = document.getElementById('sisreu-participantes-chips');
         const form = document.getElementById('sisreu-form');
         const btnCancelar = document.getElementById('sisreu-btn-cancelar');
@@ -383,12 +395,22 @@
         const selectFiltroEst = document.getElementById('sisreu-filtro-estatus');
         const cuerpoTabla = document.getElementById('sisreu-tabla-body');
 
-        inpPartBuscar?.addEventListener('input', () => poblarSelectParticipantes_(inpPartBuscar.value));
-        selPart?.addEventListener('change', () => {
-            if (!selPart.value) return;
-            window.SisReuCore.agregarParticipante_(selPart.value);
-            selPart.value = '';
-            renderizarParticipantesSeleccionados_();
+        inpPart?.addEventListener('input', () => {
+            poblarDatalistParticipantes_(inpPart.value);
+            intentarAgregarParticipanteDesdeInput_();
+        });
+        inpPart?.addEventListener('change', () => intentarAgregarParticipanteDesdeInput_());
+        inpPart?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                intentarAgregarParticipanteDesdeInput_();
+            }
+        });
+
+        btnAddPart?.addEventListener('click', () => {
+            if (!intentarAgregarParticipanteDesdeInput_()) {
+                mostrarMensaje_('Selecciona un empleado válido del listado.', true);
+            }
         });
 
         chipsPart?.addEventListener('click', (e) => {
@@ -406,6 +428,7 @@
 
         form?.addEventListener('submit', async (e) => {
             e.preventDefault();
+            intentarAgregarParticipanteDesdeInput_();
             const participantes = (window.SisReuCore.state.participantesSeleccionados || []).map((p) => p.empNum);
 
             if (!esAtendedor) {
@@ -548,12 +571,15 @@
 
                     <div class="md:col-span-3 space-y-2">
                         <label class="block text-xs font-bold text-stone-700">Participantes / Asistentes</label>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                            <input id="sisreu-participante-buscar" type="search" placeholder="Buscar empleado por nombre o número..."
-                                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            <select id="sisreu-participante-select" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                                <option value="">Selecciona un empleado (orden alfabético)...</option>
-                            </select>
+                        <div class="flex items-center gap-2">
+                            <input id="sisreu-participante-input" list="sisreu-participantes-lista" type="text" autocomplete="off"
+                                placeholder="Escribe o selecciona un empleado (orden alfabético)..."
+                                class="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                            <datalist id="sisreu-participantes-lista"></datalist>
+                            <button type="button" id="sisreu-btn-agregar-part"
+                                class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 text-[#249444] border border-emerald-200 hover:bg-emerald-100 cursor-pointer shrink-0">
+                                + Agregar
+                            </button>
                         </div>
                         <div id="sisreu-participantes-chips" class="flex flex-wrap gap-1.5 min-h-[28px] p-2 rounded-xl bg-white border border-stone-200/80"></div>
                     </div>
@@ -694,7 +720,7 @@
             </section>
         `;
 
-        poblarSelectParticipantes_('');
+        poblarDatalistParticipantes_('');
         renderizarParticipantesSeleccionados_();
         enlazarEventos_(esAtendedor, puedeResponder);
         if (esAtendedor) {
