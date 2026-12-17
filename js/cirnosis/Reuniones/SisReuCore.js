@@ -14,8 +14,9 @@
             regId: '',
             cenId: '',
             modoVista: 'AUTO',
+            nivelAcceso: 2,
+            esAtendedor: false,
             esSolicitante: true,
-            esAtendedorNivel4: false,
             permisos: { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, puedeGuardar: true }
         },
         catalogoParticipantes: [],
@@ -64,7 +65,7 @@
 
     function normalizarRegistro_(r) {
         if (!r || typeof r !== 'object') return r;
-        const idNorm = r.SRISReuId ?? r.id ?? '';
+        const idNorm = r.SRISReuId ?? r.reuId ?? r.folio ?? r.id ?? '';
         return {
             ...r,
             id: idNorm,
@@ -94,7 +95,7 @@
 
     function obtenerFolioRegistro_(reg) {
         if (!reg || typeof reg !== 'object') return '';
-        const raw = reg.SRISReuId ?? reg.reuId ?? reg.id ?? '';
+        const raw = reg.SRISReuId ?? reg.reuId ?? reg.folio ?? reg.id ?? '';
         return String(raw).trim().replace(/^#/, '');
     }
 
@@ -114,6 +115,23 @@
             state.editandoId = encontrada.id ?? obtenerFolioRegistro_(encontrada);
         }
         return encontrada;
+    }
+
+    function resolverNivelSubmodulo_(opts = {}, permNorm = {}) {
+        const nivelDirecto = Number(
+            opts.permisos?.nivper ??
+            opts.permisos?.nivPer ??
+            opts.permisos?.nivel ??
+            permNorm.nivel ??
+            0
+        ) || 0;
+
+        if (nivelDirecto > 0) return nivelDirecto;
+        if (permNorm.eliminar || permNorm.editar) return 3;
+        if (window.SisReuCasc && typeof window.SisReuCasc.esDepartamentoSistemas_ === 'function' && window.SisReuCasc.esDepartamentoSistemas_(opts)) {
+            return 3;
+        }
+        return 2;
     }
 
     function resolverParticipanteDesdeEntrada_(entrada) {
@@ -188,20 +206,10 @@
         const titulo = String(datos.titulo || datos.asunto || '').trim();
         const fecha = String(datos.fecha || '').trim();
         const horaInicio = String(datos.horaInicio || '').trim();
-        const modalidad = String(datos.modalidad || 'PRESENCIAL').trim().toUpperCase();
-        const sedeOLugar = String(datos.sedeOLugar || '').trim();
 
         if (!titulo) return { valido: false, mensaje: 'Ingresa el asunto o título de la reunión.' };
         if (!fecha) return { valido: false, mensaje: 'Selecciona la fecha de la reunión.' };
         if (!horaInicio) return { valido: false, mensaje: 'Indica la hora de inicio.' };
-
-        const reglasLugar = window.SisReuCasc
-            ? window.SisReuCasc.resolverCamposRequeridos_(modalidad)
-            : { requiereSede: true, requiereEnlace: false };
-
-        if ((reglasLugar.requiereSede || reglasLugar.requiereEnlace) && !sedeOLugar) {
-            return { valido: false, mensaje: 'Especifica la sala, sede o enlace de la reunión.' };
-        }
 
         return { valido: true, mensaje: '' };
     }
@@ -223,8 +231,8 @@
             ).trim().replace(/^#/, '');
         }
 
-        const nivelNum = Number(permNorm.nivel ?? opts.permisos?.nivper ?? opts.permisos?.nivel ?? 0) || 0;
-        const esNivel4 = nivelNum >= 4 || Boolean(permNorm.eliminar) || String(opts.modoVista || '').toUpperCase() === 'SISTEMAS';
+        const nivelResuelto = resolverNivelSubmodulo_(opts, permNorm);
+        const esAtendedor = nivelResuelto >= 3 || Boolean(folioDetectado);
 
         const contextoBase = {
             subId: String(opts.subId || '').trim(),
@@ -235,16 +243,17 @@
             nombreEmp: String(opts.nombreEmp || '').trim(),
             regId: String(opts.regId || '').trim(),
             cenId: String(opts.cenId || '').trim(),
-            modoVista: esNivel4 ? 'SISTEMAS' : 'SOLICITANTE',
-            esSolicitante: !esNivel4,
-            esAtendedorNivel4: esNivel4,
+            modoVista: esAtendedor ? 'ATENCION' : 'SOLICITANTE',
+            nivelAcceso: nivelResuelto,
+            esAtendedor,
+            esSolicitante: !esAtendedor,
             permisos: {
                 ...permNorm,
-                nivel: esNivel4 ? Math.max(nivelNum, 4) : Math.max(nivelNum, 2),
+                nivel: nivelResuelto,
                 ver: true,
                 agregar: true,
-                editar: esNivel4,
-                eliminar: esNivel4,
+                editar: esAtendedor,
+                eliminar: nivelResuelto >= 4 || Boolean(permNorm.eliminar),
                 puedeGuardar: true
             }
         };
@@ -256,11 +265,19 @@
         state.participantesSeleccionados = [];
         state.reuniones = cargarCacheLocal_().map(normalizarRegistro_);
 
+        if (window.SisReuCasc && typeof window.SisReuCasc.obtenerParticipantesRegional_ === 'function') {
+            state.catalogoParticipantes = await window.SisReuCasc.obtenerParticipantesRegional_(
+                state.contexto.regId,
+                state.contexto.noEmp
+            ).catch(() => []);
+        } else {
+            state.catalogoParticipantes = [];
+        }
+
         const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
         const regIdInt = parseInt(state.contexto.regId, 10) || 0;
 
-        if (state.contexto.esAtendedorNivel4) {
-            state.catalogoParticipantes = [];
+        if (state.contexto.esAtendedor) {
             const respLista = await llamarApiReuniones_({
                 accion: 'LISTAR_SISTEMAS',
                 empNum: empNumInt,
@@ -269,20 +286,11 @@
             }).catch(() => null);
 
             const arrLista = extraerArregloSolicitudes_(respLista);
-            if (arrLista) {
+            if (arrLista && arrLista.length > 0) {
                 state.reuniones = arrLista;
                 guardarCacheLocal_();
             }
         } else {
-            if (window.SisReuCasc) {
-                state.catalogoParticipantes = await window.SisReuCasc.obtenerParticipantesRegional_(
-                    state.contexto.regId,
-                    state.contexto.noEmp
-                ).catch(() => []);
-            } else {
-                state.catalogoParticipantes = [];
-            }
-
             const respLista = await llamarApiReuniones_({
                 accion: 'LISTAR_SOLICITANTE',
                 empNum: empNumInt,
@@ -291,7 +299,7 @@
             }).catch(() => null);
 
             const arrLista = extraerArregloSolicitudes_(respLista);
-            if (arrLista) {
+            if (arrLista && arrLista.length > 0) {
                 state.reuniones = arrLista;
                 guardarCacheLocal_();
             }
@@ -367,7 +375,7 @@
     }
 
     async function guardarReunion_(payload) {
-        if (!state.contexto.esAtendedorNivel4) {
+        if (!state.contexto.esAtendedor) {
             return solicitarReunion_(payload);
         }
 
@@ -456,14 +464,8 @@
     function obtenerReunionesFiltradas_() {
         const txt = String(state.filtroTexto || '').trim().toLowerCase();
         const est = String(state.filtroEstatus || 'TODOS').trim().toUpperCase();
-        const empActual = String(state.contexto.noEmp || '').trim();
 
         return state.reuniones.filter((r) => {
-            if (!state.contexto.esAtendedorNivel4 && empActual) {
-                const dueno = String(r.solicitanteEmpNum ?? r.responsableEmp ?? empActual).trim();
-                if (dueno !== empActual) return false;
-            }
-
             const cumpleEst = est === 'TODOS' || String(r.estatus || '').toUpperCase() === est;
             if (!cumpleEst) return false;
             if (!txt) return true;
