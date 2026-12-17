@@ -69,9 +69,13 @@
         return Number(window.SisReuCore?.state?.contexto?.nivelAcceso ?? 0) || 0;
     }
 
-    function esNivelAtencion_() {
-        const niv = obtenerNivelAcceso_();
-        return niv >= 3 && niv <= 5;
+    function puedeRechazar_() {
+        return obtenerNivelAcceso_() > 3;
+    }
+
+    function estaEnModoAtencion_() {
+        const state = window.SisReuCore?.state;
+        return Boolean(state?.solicitudActiva || state?.editandoId);
     }
 
     function actualizarEstatusSuperiorDerecha_(estatus, folio = '') {
@@ -86,6 +90,7 @@
         const cont = document.getElementById('sisreu-participantes-chips');
         if (!cont || !window.SisReuCore) return;
 
+        const bloqueado = estaEnModoAtencion_();
         const lista = window.SisReuCore.state.participantesSeleccionados || [];
         if (lista.length === 0) {
             cont.innerHTML = '';
@@ -98,7 +103,7 @@
                 <span class="px-1.5 py-0.5 rounded-full bg-white text-[#249444] border border-emerald-200/80 text-[10px] font-extrabold font-mono leading-none">
                     ${escaparHtml_(p.empNum)}
                 </span>
-                <button type="button" data-quitar-part="${escaparHtml_(p.empNum)}" class="text-emerald-700 hover:text-red-600 font-black cursor-pointer leading-none">&times;</button>
+                ${bloqueado ? '' : `<button type="button" data-quitar-part="${escaparHtml_(p.empNum)}" class="text-emerald-700 hover:text-red-600 font-black cursor-pointer leading-none">&times;</button>`}
             </span>
         `).join('');
     }
@@ -131,6 +136,7 @@
     }
 
     function abrirDropdownParticipantes_(filtro = '') {
+        if (estaEnModoAtencion_()) return;
         const listaEl = document.getElementById('sisreu-participantes-dropdown');
         if (!listaEl) return;
         poblarListaParticipantes_(filtro);
@@ -143,7 +149,7 @@
     }
 
     function agregarParticipantePorId_(empNum) {
-        if (!empNum || !window.SisReuCore) return false;
+        if (estaEnModoAtencion_() || !empNum || !window.SisReuCore) return false;
         const agregado = window.SisReuCore.agregarParticipante_(String(empNum).trim());
         if (!agregado) return false;
 
@@ -156,6 +162,7 @@
     }
 
     function intentarAgregarParticipanteDesdeInput_() {
+        if (estaEnModoAtencion_()) return false;
         const inp = document.getElementById('sisreu-participante-input');
         if (!inp || !window.SisReuCore) return false;
         const val = String(inp.value || '').trim();
@@ -188,19 +195,37 @@
         renderizarParticipantesSeleccionados_();
     }
 
-    function habilitarTodosLosCampos_() {
-        const ids = [
+    function aplicarEstadoCamposPorModo_() {
+        const soloRespuesta = estaEnModoAtencion_();
+        cerrarDropdownParticipantes_();
+
+        const bloqueados = [
             'sisreu-titulo',
             'sisreu-fecha',
             'sisreu-hora-ini',
             'sisreu-hora-fin',
-            'sisreu-participante-input',
-            'sisreu-acuerdos'
+            'sisreu-participante-input'
         ];
-        ids.forEach((id) => {
+
+        bloqueados.forEach((id) => {
             const el = document.getElementById(id);
-            if (el) el.disabled = false;
+            if (!el) return;
+            el.disabled = soloRespuesta;
+            el.classList.toggle('bg-stone-100', soloRespuesta);
+            el.classList.toggle('text-stone-500', soloRespuesta);
+            el.classList.toggle('cursor-not-allowed', soloRespuesta);
+            el.classList.toggle('bg-white', !soloRespuesta);
+            el.classList.toggle('text-stone-800', !soloRespuesta);
         });
+
+        const txtAcuerdos = document.getElementById('sisreu-acuerdos');
+        if (txtAcuerdos) {
+            txtAcuerdos.disabled = false;
+            txtAcuerdos.classList.remove('bg-stone-100', 'text-stone-500', 'cursor-not-allowed');
+            txtAcuerdos.classList.add('bg-white', 'text-stone-800');
+        }
+
+        renderizarParticipantesSeleccionados_();
     }
 
     function cargarDetalleEnFormulario_(reg) {
@@ -212,7 +237,6 @@
         const folio = obtenerFolioDeRegistro_(reg);
         const estatusVal = reg.estatus ? String(reg.estatus).toUpperCase() : 'SOLICITADA';
 
-        habilitarTodosLosCampos_();
         tituloEl.value = reg.titulo || reg.asunto || '';
         actualizarEstatusSuperiorDerecha_(estatusVal, folio);
 
@@ -224,8 +248,9 @@
             cargarParticipantesDesdeTexto_(reg.participantesTexto);
         } else if (window.SisReuCore) {
             window.SisReuCore.limpiarParticipantes_();
-            renderizarParticipantesSeleccionados_();
         }
+
+        aplicarEstadoCamposPorModo_();
 
         const txtAcuerdos = document.getElementById('sisreu-acuerdos');
         if (txtAcuerdos) {
@@ -395,7 +420,9 @@
     }
 
     async function guardarConEstatus_(estatusObjetivo) {
-        intentarAgregarParticipanteDesdeInput_();
+        if (!estaEnModoAtencion_()) {
+            intentarAgregarParticipanteDesdeInput_();
+        }
         const participantes = (window.SisReuCore.state.participantesSeleccionados || []).map((p) => p.empNum);
         const respuestaVal = document.getElementById('sisreu-acuerdos')?.value || '';
         const folioActual = obtenerFolioDeRegistro_(window.SisReuCore.state.solicitudActiva);
@@ -423,7 +450,7 @@
         mostrarMensaje_(resp.mensaje, false);
     }
 
-    function enlazarEventos_() {
+    function enlazarEventos_(puedeRechazar) {
         const inpPart = document.getElementById('sisreu-participante-input');
         const dropdownPart = document.getElementById('sisreu-participantes-dropdown');
         const wrapperPart = document.getElementById('sisreu-participantes-wrapper');
@@ -459,6 +486,7 @@
         });
 
         chipsPart?.addEventListener('click', (e) => {
+            if (estaEnModoAtencion_()) return;
             const btnQuitar = e.target.closest('button[data-quitar-part]');
             if (!btnQuitar) return;
             window.SisReuCore.quitarParticipante_(btnQuitar.getAttribute('data-quitar-part'));
@@ -471,16 +499,17 @@
             form?.reset();
             window.SisReuCore.limpiarParticipantes_();
             poblarListaParticipantes_('');
-            renderizarParticipantesSeleccionados_();
             actualizarEstatusSuperiorDerecha_('SOLICITADA', '');
             btnCancelar.classList.add('hidden');
-            habilitarTodosLosCampos_();
+            aplicarEstadoCamposPorModo_();
             mostrarMensaje_('Selección limpiada.');
         });
 
-        btnRechazar?.addEventListener('click', async () => {
-            await guardarConEstatus_('CANCELADA');
-        });
+        if (puedeRechazar) {
+            btnRechazar?.addEventListener('click', async () => {
+                await guardarConEstatus_('CANCELADA');
+            });
+        }
 
         form?.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -539,6 +568,7 @@
         const state = await window.SisReuCore.inicializar_(opts);
         const folioInicial = obtenerFolioDeRegistro_(state.solicitudActiva) || String(state.folioFoco || '').trim();
         const estatusInicial = String(state.solicitudActiva?.estatus || 'SOLICITADA').toUpperCase();
+        const puedeRechazar = puedeRechazar_();
 
         contenedor.innerHTML = `
             <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-stone-200/70 space-y-6">
@@ -597,9 +627,10 @@
                         <button type="button" id="sisreu-btn-cancelar" class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-stone-200 text-stone-700 hover:bg-stone-300 cursor-pointer">
                             Cancelar
                         </button>
+                        ${puedeRechazar ? `
                         <button type="button" id="sisreu-btn-rechazar" class="px-4 py-2 rounded-xl text-xs font-bold uppercase bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer">
                             RECHAZAR
-                        </button>
+                        </button>` : ''}
                         <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
                             SOLICITUD AGENDADA
                         </button>
@@ -697,9 +728,8 @@
         `;
 
         poblarListaParticipantes_('');
-        renderizarParticipantesSeleccionados_();
-        habilitarTodosLosCampos_();
-        enlazarEventos_();
+        aplicarEstadoCamposPorModo_();
+        enlazarEventos_(puedeRechazar);
         iniciarSesionLifesizeAlCargar_();
         renderizarTablaReuniones_();
     }
