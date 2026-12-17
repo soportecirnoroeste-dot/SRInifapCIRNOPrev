@@ -78,7 +78,7 @@
 
         const lista = window.SisReuCore.state.participantesSeleccionados || [];
         if (lista.length === 0) {
-            cont.innerHTML = '<span class="text-[11px] text-stone-400">Sin participantes seleccionados.</span>';
+            cont.innerHTML = '';
             return;
         }
 
@@ -101,7 +101,7 @@
 
         dl.innerHTML = filtrados.map((p) => {
             const etiqueta = `${p.nombre} — #${p.empNum}`;
-            return `<option value="${escaparHtml_(etiqueta)}">${escaparHtml_(p.empNum)}</option>`;
+            return `<option value="${escaparHtml_(etiqueta)}"></option>`;
         }).join('');
     }
 
@@ -573,13 +573,13 @@
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                     </div>
 
-                    <div class="md:col-span-3 space-y-2">
+                    <div class="md:col-span-3 space-y-1.5">
                         <label class="block text-xs font-bold text-stone-700">Participantes / Asistentes</label>
                         <input id="sisreu-participante-input" list="sisreu-participantes-lista" type="text" autocomplete="off"
                             placeholder="Selecciona o escribe un empleado (orden alfabético)..."
                             class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
                         <datalist id="sisreu-participantes-lista"></datalist>
-                        <div id="sisreu-participantes-chips" class="flex flex-wrap gap-1.5 min-h-[28px] p-2 rounded-xl bg-white border border-stone-200/80"></div>
+                        <div id="sisreu-participantes-chips" class="flex flex-wrap gap-1.5"></div>
                     </div>
 
                     ${puedeResponder ? `
@@ -735,4 +735,3 @@
     };
     window.iniciarSubmoduloReunionesSis = iniciarSubmoduloReunionesSis;
 })(window);
-
