@@ -468,6 +468,33 @@
         actualizarBadges_();
     }
 
+    function marcarAvisoNormanLeidoPorPendiente_(item) {
+        if (!item) return;
+        const folioItem = String(item.folio || extraerFolioReunion_(item.texto) || '').trim();
+        const refKeyItem = String(item.refKey || (folioItem ? `reu_${folioItem}` : '')).trim();
+        const textoItem = String(item.texto || '').trim();
+
+        let cambio = false;
+        estado.avisosNorman = (estado.avisosNorman || []).map((a) => {
+            const folioA = String(a?.folio || extraerFolioReunion_(a?.texto || '') || '').trim();
+            const coincideRef = refKeyItem && String(a?.refKey || '').trim() === refKeyItem;
+            const coincideFolio = folioItem && folioA && folioA === folioItem;
+            const coincideTexto = textoItem && String(a?.texto || '').trim() === textoItem;
+
+            if ((coincideRef || coincideFolio || coincideTexto) && !a.leido) {
+                cambio = true;
+                return { ...a, leido: true };
+            }
+            return a;
+        });
+
+        if (cambio) {
+            guardarAvisosNorman_();
+            recalcularContadorCampanita_();
+            actualizarBadges_();
+        }
+    }
+
     function eliminarAvisoNorman_(idOrIdx) {
         if (typeof idOrIdx === 'number' && !Number.isNaN(idOrIdx)) {
             estado.avisosNorman = (estado.avisosNorman || []).filter((_, i) => i !== idOrIdx);
@@ -829,22 +856,8 @@
         renderizarCentro_();
     }
 
-    function alternarPendiente_(id) {
-        estado.pendientes = estado.pendientes.map(p =>
-            String(p.id) === String(id) ? { ...p, hecho: !p.hecho } : p
-        );
-        guardarPendientes_();
-        renderizarCentro_();
-    }
-
     function eliminarPendiente_(id) {
         estado.pendientes = estado.pendientes.filter(p => String(p.id) !== String(id));
-        guardarPendientes_();
-        renderizarCentro_();
-    }
-
-    function limpiarPendientesCompletados_() {
-        estado.pendientes = estado.pendientes.filter(p => !p.hecho);
         guardarPendientes_();
         renderizarCentro_();
     }
@@ -1244,6 +1257,7 @@
             e.stopPropagation();
             estado.hintAsistenteVisible = false;
             actualizarHintAsistente_();
+            if (elegido) marcarAvisoNormanLeidoPorPendiente_(elegido);
             const folioHint = elegido ? (elegido.folio || extraerFolioReunion_(elegido.texto)) : '';
             if (folioHint) {
                 irAPantallaSolicitudReunion_(folioHint);
@@ -1983,40 +1997,30 @@
     function renderizarPendientesCentro_(cuerpo) {
         const itemsHtml = (estado.pendientes && estado.pendientes.length > 0)
             ? estado.pendientes.map(p => {
-                const tachado = p.hecho ? 'line-through text-stone-400' : 'text-stone-800 font-semibold';
-                const cardClass = p.hecho
-                    ? 'bg-white opacity-80 border-stone-200/70'
-                    : 'bg-emerald-50/35 border-stone-200/80 hover:bg-emerald-50/60 hover:border-[#249444]/60';
-                const puntoEstado = p.hecho
-                    ? '<span class="w-2 h-2 rounded-full bg-stone-300 shrink-0"></span>'
-                    : '<span class="w-2 h-2 rounded-full bg-[#249444] shrink-0"></span>';
+                const cardClass = 'bg-emerald-50/35 border-stone-200/80 hover:bg-emerald-50/60 hover:border-[#249444]/60';
+                const puntoEstado = '<span class="w-2 h-2 rounded-full bg-[#249444] shrink-0"></span>';
                 const folioItem = p.folio || extraerFolioReunion_(p.texto);
                 const linkIrSolicitud = folioItem
                     ? `<button type="button" data-pendiente-ir="${escapHtml_(folioItem)}" title="Ir a la solicitud #${escapHtml_(folioItem)}"
-                        class="inline-block mt-1.5 pl-6 text-[10px] font-bold text-[#249444] hover:underline cursor-pointer bg-transparent border-0 p-0">
+                        class="inline-block mt-1.5 pl-4 text-[10px] font-bold text-[#249444] hover:underline cursor-pointer bg-transparent border-0 p-0">
                         Ir a solicitud #${escapHtml_(folioItem)} &rarr;
                     </button>`
                     : '';
 
                 return `
                     <div class="flex items-start justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition-colors ${cardClass}">
-                        <div class="flex items-start gap-2 min-w-0 flex-1">
-                            <input type="checkbox" data-pendiente-toggle="${escapHtml_(p.id)}" ${p.hecho ? 'checked' : ''}
-                                title="Marcar como realizado"
-                                class="mt-1 w-3.5 h-3.5 rounded accent-[#249444] cursor-pointer shrink-0">
-                            <div class="min-w-0 flex-1">
-                                <div data-pendiente-detalle="${escapHtml_(p.id)}"
-                                    role="button"
-                                    tabindex="0"
-                                    title="${folioItem ? `Ver detalle de solicitud #${escapHtml_(folioItem)}` : 'Ver detalle del pendiente'}"
-                                    class="flex items-center gap-2 min-w-0 cursor-pointer group">
-                                    ${puntoEstado}
-                                    <p class="text-xs leading-snug break-words normal-case group-hover:text-[#249444] ${tachado}" style="text-transform:none;">
-                                        ${escapHtml_(p.texto)}
-                                    </p>
-                                </div>
-                                ${linkIrSolicitud}
+                        <div class="min-w-0 flex-1">
+                            <div data-pendiente-detalle="${escapHtml_(p.id)}"
+                                role="button"
+                                tabindex="0"
+                                title="${folioItem ? `Ver detalle de solicitud #${escapHtml_(folioItem)}` : 'Ver detalle del pendiente'}"
+                                class="flex items-center gap-2 min-w-0 cursor-pointer group">
+                                ${puntoEstado}
+                                <p class="text-xs leading-snug break-words normal-case font-semibold text-stone-800 group-hover:text-[#249444]" style="text-transform:none;">
+                                    ${escapHtml_(p.texto)}
+                                </p>
                             </div>
+                            ${linkIrSolicitud}
                         </div>
                         <button type="button" data-pendiente-borrar="${escapHtml_(p.id)}" title="Eliminar pendiente"
                             class="w-6 h-6 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-sm font-bold leading-none cursor-pointer shrink-0">&times;</button>
@@ -2030,7 +2034,6 @@
             `;
 
         const hayPendientes = estado.pendientes.length > 0;
-        const hayHechos = estado.pendientes.some(p => p.hecho);
         const abiertosCount = estado.pendientes.filter(p => !p.hecho).length;
 
         cuerpo.innerHTML = `
@@ -2052,10 +2055,6 @@
                         <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black ${abiertosCount > 0 ? 'bg-[#249444] text-white' : 'bg-stone-200 text-stone-600'}">${abiertosCount}</span>
                     </div>
                     <div class="flex items-center gap-3">
-                        ${hayHechos
-                ? `<button type="button" id="btn-limpiar-pendientes-hechos" class="text-[11px] font-semibold text-[#249444] hover:underline cursor-pointer">Limpiar hechos</button>`
-                : ''
-            }
                         ${hayPendientes
                 ? `<button type="button" id="btn-eliminar-todos-pendientes" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">Eliminar todas</button>`
                 : ''
@@ -2078,22 +2077,16 @@
             agregarPendiente_(val);
         });
 
-        cuerpo.querySelectorAll('[data-pendiente-toggle]').forEach(chk => {
-            chk.addEventListener('change', (e) => {
-                e.stopPropagation();
-                alternarPendiente_(chk.getAttribute('data-pendiente-toggle'));
-            });
-        });
-
         const activarDetallePendiente_ = (elDet) => {
             const idPend = elDet.getAttribute('data-pendiente-detalle');
             const item = (estado.pendientes || []).find(p => String(p.id) === String(idPend));
             if (!item) return;
+
+            marcarAvisoNormanLeidoPorPendiente_(item);
+
             const folioDet = item.folio || extraerFolioReunion_(item.texto);
             if (folioDet) {
                 irAPantallaSolicitudReunion_(folioDet);
-            } else {
-                alternarPendiente_(item.id);
             }
         };
 
@@ -2114,7 +2107,12 @@
         cuerpo.querySelectorAll('[data-pendiente-ir]').forEach(btnIr => {
             btnIr.addEventListener('click', (e) => {
                 e.stopPropagation();
-                irAPantallaSolicitudReunion_(btnIr.getAttribute('data-pendiente-ir'));
+                const folioIr = btnIr.getAttribute('data-pendiente-ir');
+                const item = (estado.pendientes || []).find(
+                    p => String(p.folio || extraerFolioReunion_(p.texto) || '') === String(folioIr || '')
+                );
+                if (item) marcarAvisoNormanLeidoPorPendiente_(item);
+                irAPantallaSolicitudReunion_(folioIr);
             });
         });
 
@@ -2123,11 +2121,6 @@
                 e.stopPropagation();
                 eliminarPendiente_(btn.getAttribute('data-pendiente-borrar'));
             });
-        });
-
-        document.getElementById('btn-limpiar-pendientes-hechos')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            limpiarPendientesCompletados_();
         });
 
         document.getElementById('btn-eliminar-todos-pendientes')?.addEventListener('click', (e) => {
@@ -2837,6 +2830,7 @@
         },
         irASolicitudReunion: irAPantallaSolicitudReunion_,
         marcarLeidosNorman: marcarAvisosNormanLeidos_,
+        marcarAvisoNormanLeidoPorPendiente: marcarAvisoNormanLeidoPorPendiente_,
         eliminarAvisoNorman: eliminarAvisoNorman_,
         limpiarAvisosNorman: limpiarAvisosNorman_,
         registrarAvisoNorman: registrarAvisoNorman_,
