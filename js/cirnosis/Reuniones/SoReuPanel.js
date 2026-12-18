@@ -167,3 +167,24 @@
         marcarLeidoPorPendiente
     };
 })();
+
+function extraerMetaSolicitud_(fuente = '') {
+        if (fuente && typeof fuente === 'object') {
+            return {
+                folio: obtenerFolioLimpio(fuente.folio || fuente.reuId || fuente.SRISReuId || fuente.texto || ''),
+                depto: String(fuente.depto || fuente.departamento || fuente.modulo || '').trim(),
+                claveDep: String(fuente.claveDep || fuente.SRIModId || '').trim(),
+                subId: String(fuente.subId || fuente.submodulo || fuente.SModClave || '').trim()
+            };
+        }
+        const txt = String(fuente || '');
+        const mDepto = txt.match(/\b(?:depto|departamento|modulo)\s*[:=]\s*([a-z0-9_-]+)/i);
+        const mClave = txt.match(/\b(?:clavedep|modid)\s*[:=]\s*([a-z0-9_-]+)/i);
+        const mSub = txt.match(/\b(?:sub|submodulo)\s*[:=]\s*([a-z0-9_-]+)/i);
+        return {
+            folio: obtenerFolioLimpio(txt),
+            depto: mDepto ? mDepto[1].trim() : '',
+            claveDep: mClave ? mClave[1].trim() : '',
+            subId: mSub ? mSub[1].trim() : ''
+        };
+    }
