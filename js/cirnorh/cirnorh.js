@@ -36,23 +36,6 @@ function construirUrlProtegidaRh_(subId = '') {
     return `main.html#${cifrarRutaInternaRh_(claveDepRh, subId)}`;
 }
 
-function tieneFocoReunionPendienteRh_() {
-    try {
-        const params = new URLSearchParams(window.location.search || '');
-        const hashMatch = String(window.location.hash || '').match(/^#reu-(\d+)$/);
-        const folio = String(
-            params.get('reuId') ||
-            params.get('folio') ||
-            (hashMatch ? hashMatch[1] : '') ||
-            sessionStorage.getItem('sri_reu_foco_id') ||
-            ''
-        ).trim();
-        return sessionStorage.getItem('sri_reu_abrir_modulo') === '1' || Boolean(folio);
-    } catch (_) {
-        return false;
-    }
-}
-
 function leerEstadoRutaRh_(event) {
     const claveDepRh = String(window.cirnorhConfig?.claveDep || '5').trim();
 
@@ -75,10 +58,8 @@ function leerEstadoRutaRh_(event) {
 
     const params = new URLSearchParams(window.location.search);
     const deptoQuery = (params.get('depto') || sessionStorage.getItem('depto_activo') || '').toLowerCase().trim();
-    const fallbackDepto = tieneFocoReunionPendienteRh_() ? '' : 'cirnorh';
-
     return {
-        depto: deptoQuery || fallbackDepto,
+        depto: deptoQuery || 'cirnorh',
         claveDep: claveDepRh,
         seccion: (params.get('seccion') || '').trim()
     };
@@ -430,7 +411,6 @@ window.restaurarMenuDepto = function () {
 async function procesarCargaInicialSeccionRh(event) {
     const estado = leerEstadoRutaRh_(event);
     if (estado.depto !== 'cirnorh') return;
-    if (tieneFocoReunionPendienteRh_() && !new URLSearchParams(window.location.search).get('depto')) return;
 
     const seccion = estado.seccion || '';
     const contenedor = obtenerContenedorRh_();
@@ -475,7 +455,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const estado = leerEstadoRutaRh_(null);
     if (estado.depto !== 'cirnorh') return;
-    if (tieneFocoReunionPendienteRh_() && !new URLSearchParams(window.location.search).get('depto')) return;
 
     const urlMenu = construirUrlProtegidaRh_('');
     const urlInicial = construirUrlProtegidaRh_(estado.seccion);

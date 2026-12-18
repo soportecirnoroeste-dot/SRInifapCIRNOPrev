@@ -958,30 +958,3 @@
 
     window.API = API;
 })();
-
-let manejandoSesionExpirada_ = false;
-
-    function esMensajeTokenInvalido_(payloadJson) {
-        if (!payloadJson || typeof payloadJson !== "object") return false;
-        const msg = String(payloadJson.message || payloadJson.error || "");
-        return Boolean(payloadJson.unauthorized) ||
-            /token.*inv[aá]lido|token.*expirad|sesi[oó]n.*expirad|no autorizado/i.test(msg);
-    }
-
-    function manejarSesionExpiradaSiAplica_(statusCode, payloadJson) {
-        if (statusCode !== 401 && !esMensajeTokenInvalido_(payloadJson)) return;
-        if (manejandoSesionExpirada_) return;
-        manejandoSesionExpirada_ = true;
-
-        limpiarStorageSesionLocal_();
-        try { localStorage.removeItem("sri_session_id"); } catch (_) { }
-        try { sessionStorage.removeItem("sri_session_id"); } catch (_) { }
-
-        window.dispatchEvent(new CustomEvent("sri:sesion-expirada", {
-            detail: { status: statusCode, payload: payloadJson || null }
-        }));
-
-        if (!window.location.pathname.toLowerCase().includes("login.html")) {
-            window.location.href = "login.html";
-        }
-    }

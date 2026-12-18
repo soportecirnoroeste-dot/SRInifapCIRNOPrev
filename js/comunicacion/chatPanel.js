@@ -188,12 +188,7 @@
 
     function esRespuestaNoAutorizada_(res) {
         if (!res || typeof res !== 'object') return false;
-        const msg = String(res.error || res.message || '');
-        return (
-            Boolean(res.unauthorized) ||
-            Number(res.status) === 401 ||
-            /401|no autorizado|token.*inv[aá]lido|token.*expirad|sesi[oó]n.*expirad/i.test(msg)
-        );
+        return Boolean(res.unauthorized) || Number(res.status) === 401 || /401|no autorizado/i.test(String(res.error || res.message || ''));
     }
 
     function detenerSondeoPorNoAutorizado_(ms = COOLDOWN_UNAUTHORIZED_MS) {
