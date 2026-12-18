@@ -730,12 +730,29 @@ function arrancarAppGlobal_() {
     if (deptoParam === 'sistemas' || deptoParam === 'cirnosis' || abrirReuFlag) {
         sessionStorage.setItem('depto_activo', 'cirnosis');
         localStorage.setItem('depto_activo_actual', 'cirnosis');
+
+        if (abrirReuFlag) {
+            try {
+                sessionStorage.removeItem('submoduloActivoId');
+                sessionStorage.removeItem('seccion_activa_actual');
+                localStorage.removeItem('submoduloActivoId');
+                Object.keys(sessionStorage).forEach((clave) => {
+                    if (clave.startsWith('submodulo_activo_')) {
+                        sessionStorage.removeItem(clave);
+                    }
+                });
+            } catch (_) {}
+
+            if (window.location.hash) {
+                window.history.replaceState({}, '', `${window.location.pathname}?depto=cirnosis`);
+            }
+        }
     }
 
     AuthGuard.verificarAcceso();
 
     const deptoGuardado = sessionStorage.getItem('depto_activo');
-    if (!urlParams.get('depto') && deptoGuardado && window.location.pathname.includes('main.html')) {
+    if (window.location.pathname.includes('main.html') && deptoGuardado && (abrirReuFlag || !urlParams.get('depto'))) {
         window.history.replaceState({}, '', `main.html?depto=${deptoGuardado}`);
     }
 }
