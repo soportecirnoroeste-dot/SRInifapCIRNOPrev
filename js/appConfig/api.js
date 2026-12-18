@@ -34,16 +34,49 @@
         }
     };
 
+    function storageNs_() {
+        return window.SriAislamiento || null;
+    }
+
+    function leerNs_(clave) {
+        const A = storageNs_();
+        if (A) return A.getItem(clave, { allowLegacyFallback: false });
+        try { return sessionStorage.getItem(clave); } catch (_) { return null; }
+    }
+
+    function escribirNs_(clave, valor) {
+        const A = storageNs_();
+        if (A) {
+            A.setItem(clave, valor);
+            return;
+        }
+        try { sessionStorage.setItem(clave, valor); } catch (_) { }
+    }
+
+    function borrarNs_(clave) {
+        const A = storageNs_();
+        if (A) {
+            A.removeItem(clave, { removeLegacy: false });
+            return;
+        }
+        try { sessionStorage.removeItem(clave); } catch (_) { }
+    }
+
+    function leerJsonSeguro_(raw) {
+        if (!raw) return null;
+        try { return JSON.parse(raw); } catch (_) { return null; }
+    }
+
     function detectarClaveAmbienteApi_() {
         const amb = window.SRIAmbiente;
         if (amb && typeof amb === "object") {
-            if (amb.esPrevio === true || String(amb.codigo || "").trim().toUpperCase() === "PREV") {
+            if (amb.esPrevio === true || String(amb.codigo || amb.nombre || "").trim().toUpperCase() === "PREV") {
                 return "PREV";
             }
             if (String(amb.database || "").trim().toLowerCase() === "prevsrinifapcirno") {
                 return "PREV";
             }
-            if (String(amb.codigo || "").trim().toUpperCase() === "PROD") {
+            if (String(amb.codigo || amb.nombre || "").trim().toUpperCase() === "PROD") {
                 return "PROD";
             }
         }
@@ -72,11 +105,8 @@
         if (directo && String(directo).trim()) {
             return String(directo).trim();
         }
-        try {
-            const enStorage = sessionStorage.getItem("sri_api_token") || localStorage.getItem("sri_api_token") || "";
-            if (enStorage && String(enStorage).trim()) return String(enStorage).trim();
-        } catch (_) { }
-        return "";
+        const enNs = leerNs_("sri_api_token");
+        return (enNs && String(enNs).trim()) ? String(enNs).trim() : "";
     }
 
     function obtenerUrlLoginActual_() {
@@ -193,51 +223,33 @@
     }
 
     function obtenerTokenSesionActual_() {
-        const storages = [sessionStorage, localStorage];
-        for (const st of storages) {
-            if (!st) continue;
-            const tok = st.getItem("sri_session_token");
-            if (tok && String(tok).trim()) {
-                return String(tok).trim();
-            }
-            const rawActivo = st.getItem("usuarioActivo");
-            if (rawActivo) {
-                try {
-                    const obj = JSON.parse(rawActivo);
-                    if (obj && obj.sessionToken) return String(obj.sessionToken).trim();
-                } catch (_) { }
-            }
+        const tok = leerNs_("sri_session_token");
+        if (tok && String(tok).trim()) {
+            return String(tok).trim();
         }
+        const obj = leerJsonSeguro_(leerNs_("usuarioActivo"));
+        if (obj && obj.sessionToken) return String(obj.sessionToken).trim();
         return "";
     }
 
     function guardarTokenSesionActual_(token) {
         if (!token) return;
-        const limpio = String(token).trim();
-        try { sessionStorage.setItem("sri_session_token", limpio); } catch (_) { }
-        try { localStorage.setItem("sri_session_token", limpio); } catch (_) { }
+        escribirNs_("sri_session_token", String(token).trim());
     }
 
     function limpiarTokenSesionActual_() {
-        try { sessionStorage.removeItem("sri_session_token"); } catch (_) { }
-        try { localStorage.removeItem("sri_session_token"); } catch (_) { }
+        borrarNs_("sri_session_token");
     }
 
     function limpiarStorageSesionLocal_() {
         limpiarTokenSesionActual_();
-        try {
-            localStorage.removeItem("usuario_sesion");
-            localStorage.removeItem("session_userName");
-            localStorage.removeItem("session_noEmp");
-            localStorage.removeItem("session_regId");
-            localStorage.removeItem("session_area");
-            localStorage.removeItem("isLoggedIn");
-            localStorage.removeItem("usuarioActivo");
-            sessionStorage.removeItem("session_noEmp");
-            sessionStorage.removeItem("session_regId");
-            sessionStorage.removeItem("usuarioActivo");
-            sessionStorage.removeItem("sri_chats_abiertos_v1");
-        } catch (_) { }
+        const A = storageNs_();
+        if (A) {
+            A.limpiarEntornoActual({ incluirLegacy: false });
+            A.removeItem("sri_chats_abiertos_v1", { removeLegacy: false });
+            return;
+        }
+        try { sessionStorage.clear(); } catch (_) { }
     }
 
     function manejarSesionDesplazadaSiAplica_(payloadJson) {
@@ -321,65 +333,29 @@
         }
 
         const database = window.SRIAmbiente && window.SRIAmbiente.database;
-        const ambiente = (window.SRIAmbiente && window.SRIAmbiente.nombre) || detectarClaveAmbienteApi_();
+        const ambiente = (window.SRIAmbiente && (window.SRIAmbiente.nombre || window.SRIAmbiente.codigo)) || detectarClaveAmbienteApi_();
 
         return { headers, database, ambiente };
     }
 
     function obtenerEmpSesionActual() {
-        const storages = [sessionStorage, localStorage];
-
-        for (const st of storages) {
-            if (!st) continue;
-
-            const noEmpDirecto = st.getItem("session_noEmp");
-            if (noEmpDirecto && /^\d+$/.test(String(noEmpDirecto).trim())) {
-                return String(noEmpDirecto).trim();
-            }
-
-            const rawActivo = st.getItem("usuarioActivo");
-            if (rawActivo) {
-                try {
-                    const obj = JSON.parse(rawActivo);
-                    const cand = obj?.SRIEmpNum || obj?.noEmpleado || obj?.numEmp;
-                    if (cand && /^\d+$/.test(String(cand).trim())) {
-                        return String(cand).trim();
-                    }
-                } catch (_) { }
-            }
+        const noEmpDirecto = leerNs_("session_noEmp");
+        if (noEmpDirecto && /^\d+$/.test(String(noEmpDirecto).trim())) {
+            return String(noEmpDirecto).trim();
         }
-        return "";
+        const obj = leerJsonSeguro_(leerNs_("usuarioActivo"));
+        const cand = obj?.SRIEmpNum || obj?.noEmpleado || obj?.numEmp || obj?.noEmp;
+        return (cand && /^\d+$/.test(String(cand).trim())) ? String(cand).trim() : "";
     }
 
     function obtenerRegIdSesionActual_() {
-        const storages = [sessionStorage, localStorage];
-
-        for (const st of storages) {
-            if (!st) continue;
-
-            const regDirecto = st.getItem("session_regId") || st.getItem("sri_regId");
-            if (regDirecto && /^\d+$/.test(String(regDirecto).trim())) {
-                return parseInt(String(regDirecto).trim(), 10);
-            }
-
-            const rawActivo = st.getItem("usuarioActivo");
-            if (rawActivo) {
-                try {
-                    const obj = JSON.parse(rawActivo);
-                    const cand =
-                        obj?.SRIRegId ??
-                        obj?.regId ??
-                        obj?.usuario?.SRIRegId ??
-                        obj?.usuario?.regId ??
-                        obj?.perfil?.SRIRegId ??
-                        obj?.perfil?.regId;
-                    if (cand !== undefined && cand !== null && /^\d+$/.test(String(cand).trim())) {
-                        return parseInt(String(cand).trim(), 10);
-                    }
-                } catch (_) { }
-            }
+        const regDirecto = leerNs_("session_regId") || leerNs_("sri_regId");
+        if (regDirecto && /^\d+$/.test(String(regDirecto).trim())) {
+            return parseInt(String(regDirecto).trim(), 10);
         }
-        return 0;
+        const obj = leerJsonSeguro_(leerNs_("usuarioActivo"));
+        const cand = obj?.SRIRegId ?? obj?.regId ?? obj?.usuario?.SRIRegId ?? obj?.usuario?.regId;
+        return (cand !== undefined && cand !== null && /^\d+$/.test(String(cand).trim())) ? parseInt(String(cand).trim(), 10) : 0;
     }
 
     async function callPuenteOperacion(modo, { sqlTexto = null, ambiente = null, database = null } = {}) {
