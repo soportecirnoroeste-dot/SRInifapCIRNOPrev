@@ -1,5 +1,27 @@
-// js/router.js
 (function () {
+    const A = window.SriAislamiento || null;
+
+    function leerNs(clave, fallbackSession = null) {
+        if (A) return A.getItem(clave, { allowLegacyFallback: false });
+        try { return fallbackSession ? sessionStorage.getItem(clave) : null; } catch (_) { return null; }
+    }
+
+    function escribirNs(clave, valor) {
+        if (A) {
+            A.setItem(clave, valor);
+            return;
+        }
+        try { sessionStorage.setItem(clave, valor); } catch (_) { }
+    }
+
+    function borrarNs(clave) {
+        if (A) {
+            A.removeItem(clave, { removeLegacy: false });
+            return;
+        }
+        try { sessionStorage.removeItem(clave); } catch (_) { }
+    }
+
     function normalizarTexto(txt) {
         return String(txt || '')
             .toLowerCase()
@@ -12,10 +34,10 @@
         try {
             if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerClaveCache_ === 'function') {
                 const clave = window.SistemaGlobal.obtenerClaveCache_();
-                const rawConClave = localStorage.getItem(`sistema_cache_datos_${clave}`);
+                const rawConClave = leerNs(`sistema_cache_datos_${clave}`, true);
                 if (rawConClave) return JSON.parse(rawConClave);
             }
-            const rawBase = localStorage.getItem('sistema_cache_datos');
+            const rawBase = leerNs('sistema_cache_datos', false);
             if (rawBase) return JSON.parse(rawBase);
         } catch (e) { }
         return null;
@@ -26,15 +48,14 @@
         if (!labelRegional) return;
 
         let usuarioActivoObjTemp = {};
-        try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || sessionStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
+        try { usuarioActivoObjTemp = JSON.parse(leerNs('usuarioActivo', true) || '{}'); } catch (e) { }
 
         let claveRegUser = String(
             usuarioActivoObjTemp.SRIRegId ||
             usuarioActivoObjTemp.sriregid ||
             usuarioActivoObjTemp.claveReg ||
             usuarioActivoObjTemp.regId ||
-            sessionStorage.getItem('session_regId') ||
-            localStorage.getItem('session_regId') ||
+            leerNs('session_regId', true) ||
             ''
         ).trim();
 
@@ -74,7 +95,7 @@
     let seccionUrl = tieneSeccionEnUrl ? normalizarTexto(params.get('seccion')) : '';
 
     if (!nombreCortoUrl) {
-        nombreCortoUrl = (localStorage.getItem('depto_activo_actual') || '').toLowerCase().trim();
+        nombreCortoUrl = String(leerNs('depto_activo_actual', true) || '').toLowerCase().trim();
     }
 
     if (!nombreCortoUrl) {
@@ -83,12 +104,12 @@
         return;
     }
 
-    localStorage.setItem('depto_activo_actual', nombreCortoUrl);
+    escribirNs('depto_activo_actual', nombreCortoUrl);
 
     if (tieneSeccionEnUrl) {
-        sessionStorage.setItem('seccion_activa_actual', seccionUrl);
+        escribirNs('seccion_activa_actual', seccionUrl);
     } else {
-        sessionStorage.removeItem('seccion_activa_actual');
+        borrarNs('seccion_activa_actual');
     }
 
     let nombreOficialDep = nombreCortoUrl;
@@ -206,7 +227,7 @@
                 const idParaValidar = opcionEncontrada ? normalizarTexto(opcionEncontrada.id) : seccionUrl;
 
                 if (!validarPermisoSeccionRouter(deptoData, idParaValidar, mapaResuelto)) {
-                    sessionStorage.removeItem('seccion_activa_actual');
+                    borrarNs('seccion_activa_actual');
                     contenedorApp.innerHTML = `<div class="p-6 text-center text-stone-500 text-xs font-bold">No tienes permisos para acceder a este submódulo.</div>`;
                     if (typeof window.actualizarBotonRegresar === 'function') {
                         window.actualizarBotonRegresar('principal', nombreCortoUrl);
@@ -270,11 +291,12 @@
 })();
 
 window.restaurarMenuDepto = function (nombreCortoUrl) {
+    const A = window.SriAislamiento || null;
     if (!nombreCortoUrl) {
-        nombreCortoUrl = localStorage.getItem('depto_activo_actual') || '';
+        nombreCortoUrl = (A ? A.getItem('depto_activo_actual', { allowLegacyFallback: false }) : '') || '';
     }
 
-    sessionStorage.removeItem('seccion_activa_actual');
+    if (A) A.removeItem('seccion_activa_actual', { removeLegacy: false });
 
     const urlClean = new URL(window.location);
     urlClean.searchParams.delete('seccion');
