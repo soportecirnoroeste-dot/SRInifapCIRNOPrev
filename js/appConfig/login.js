@@ -1,6 +1,132 @@
 // ========================================================
 // MÓDULO DE AUTENTICACIÓN - SISTEMA INIFAP
 // ========================================================
+window.SriAislamiento = window.SriAislamiento || (function () {
+    const CLAVES_SESION = [
+        'usuario_sesion',
+        'session_userName',
+        'session_noEmp',
+        'session_regId',
+        'session_area',
+        'centro_activo_actual',
+        'sri_session_id',
+        'isLoggedIn',
+        'usuarioActivo',
+        'ultima_seccion',
+        'nombre_usuario'
+    ];
+
+    function detectarEntorno() {
+        const host = String(window.location.hostname || 'local').toLowerCase().replace(/[^a-z0-9.-]/g, '_');
+        const partes = String(window.location.pathname || '/')
+            .toLowerCase()
+            .split('/')
+            .filter(Boolean)
+            .filter((p) => !p.endsWith('.html'));
+
+        const raiz = partes[0] || 'root';
+        const ambGlobal = window.SRIAmbiente;
+        const etiquetaAmb = String(
+            (typeof ambGlobal === 'string' ? ambGlobal : (ambGlobal?.nombre || ambGlobal?.modo || ambGlobal?.env || ''))
+        ).toLowerCase();
+
+        let canal = 'env';
+        if (etiquetaAmb.includes('prev') || raiz.includes('prev')) canal = 'prev';
+        else if (etiquetaAmb.includes('prod') || raiz === 'srinifap') canal = 'prod';
+        else if (host.includes('localhost') || host === '127.0.0.1') canal = 'local';
+
+        const slug = `${canal}_${host}_${raiz}`.replace(/[^a-z0-9_]/g, '_');
+        return { canal, host, raiz, slug, ns: `sri_ns_${slug}::` };
+    }
+
+    const ENV = detectarEntorno();
+
+    function keyNs(baseKey) {
+        return `${ENV.ns}${String(baseKey || '').trim()}`;
+    }
+
+    function getStorage(tipo) {
+        try {
+            return tipo === 'local' ? window.localStorage : window.sessionStorage;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function getItem(baseKey, { allowLegacyFallback = true } = {}) {
+        const k = keyNs(baseKey);
+        const ss = getStorage('session');
+        if (ss) {
+            const v = ss.getItem(k);
+            if (v !== null && v !== undefined) return v;
+        }
+        if (allowLegacyFallback) {
+            const ls = getStorage('local');
+            if (ls) {
+                const vNs = ls.getItem(k);
+                if (vNs !== null && vNs !== undefined) return vNs;
+                const vLeg = ls.getItem(baseKey);
+                if (vLeg !== null && vLeg !== undefined) return vLeg;
+            }
+        }
+        return null;
+    }
+
+    function setItem(baseKey, value, { mirrorLocalNs = false } = {}) {
+        const k = keyNs(baseKey);
+        const val = String(value ?? '');
+        const ss = getStorage('session');
+        if (ss) {
+            try { ss.setItem(k, val); } catch (_) { }
+        }
+        if (mirrorLocalNs) {
+            const ls = getStorage('local');
+            if (ls) {
+                try { ls.setItem(k, val); } catch (_) { }
+            }
+        }
+    }
+
+    function removeItem(baseKey, { removeLegacy = false } = {}) {
+        const k = keyNs(baseKey);
+        const ss = getStorage('session');
+        const ls = getStorage('local');
+        try { ss && ss.removeItem(k); } catch (_) { }
+        try { ls && ls.removeItem(k); } catch (_) { }
+        if (removeLegacy) {
+            try { ss && ss.removeItem(baseKey); } catch (_) { }
+            try { ls && ls.removeItem(baseKey); } catch (_) { }
+        }
+    }
+
+    function limpiarEntornoActual({ incluirLegacy = false } = {}) {
+        CLAVES_SESION.forEach((k) => removeItem(k, { removeLegacy: incluirLegacy }));
+        removeItem('sri_permisos_usuario', { removeLegacy: incluirLegacy });
+        removeItem('depto_activo', { removeLegacy: incluirLegacy });
+        removeItem('submoduloActivoId', { removeLegacy: incluirLegacy });
+        removeItem('seccion_activa_actual', { removeLegacy: incluirLegacy });
+        removeItem('sri_route_nonce', { removeLegacy: incluirLegacy });
+
+        [getStorage('session'), getStorage('local')].forEach((st) => {
+            if (!st) return;
+            try {
+                Object.keys(st).forEach((k) => {
+                    if (k.startsWith(ENV.ns)) st.removeItem(k);
+                });
+            } catch (_) { }
+        });
+    }
+
+    return {
+        env: ENV,
+        keyNs,
+        getItem,
+        setItem,
+        removeItem,
+        limpiarEntornoActual
+    };
+})();
+
 const CLAVE_PERMISOS_SESION = 'sri_permisos_usuario';
 const FLAG_PRESENCIA_DIRTY = 'sri_presencia_dirty_v1';
 let _geoCacheLogin = '';
@@ -12,8 +138,40 @@ const SEDES_REFERENCIA_LOGIN_ = [
 
 function marcarPresenciaDirtyLogin_() {
     try {
-        localStorage.setItem(FLAG_PRESENCIA_DIRTY, String(Date.now()));
+        localStorage.setItem(window.SriAislamiento.keyNs(FLAG_PRESENCIA_DIRTY), String(Date.now()));
     } catch (e) { }
+}
+
+function persistirSesionEntorno_({
+    usuarioId,
+    nombreReal,
+    noEmp,
+    area,
+    regId,
+    cenId,
+    sessionId,
+    usuarioObj,
+    incluirUltimaSeccion = false
+}) {
+    const A = window.SriAislamiento;
+    const setIf = (k, v) => {
+        if (v !== undefined && v !== null && String(v) !== '') {
+            A.setItem(k, String(v));
+        }
+    };
+
+    setIf('usuario_sesion', usuarioId);
+    setIf('session_userName', nombreReal);
+    setIf('session_noEmp', noEmp);
+    setIf('session_area', area);
+    setIf('session_regId', regId);
+    setIf('centro_activo_actual', cenId);
+    setIf('sri_session_id', sessionId);
+    A.setItem('isLoggedIn', 'true');
+    try { A.setItem('usuarioActivo', JSON.stringify(usuarioObj || {})); } catch (_) { }
+    if (incluirUltimaSeccion) {
+        A.setItem('ultima_seccion', 'home');
+    }
 }
 
 function obtenerEtiquetaDispositivoLogin_() {
@@ -270,7 +428,7 @@ async function registrarPresenciaLoginChat_(noEmp, regId) {
     if (!empLimpio) return;
 
     try {
-        sessionStorage.removeItem(`sri_ingreso_registrado_${empLimpio}`);
+        window.SriAislamiento.removeItem(`sri_ingreso_registrado_${empLimpio}`);
     } catch (e) { }
 
     marcarPresenciaDirtyLogin_();
@@ -330,8 +488,7 @@ function guardarPermisosEnSesion(mapaPermisos) {
     window.userPermisosCache = mapaLimpio;
 
     try {
-        sessionStorage.setItem(CLAVE_PERMISOS_SESION, JSON.stringify(mapaLimpio));
-        localStorage.setItem(CLAVE_PERMISOS_SESION, JSON.stringify(mapaLimpio));
+        window.SriAislamiento.setItem(CLAVE_PERMISOS_SESION, JSON.stringify(mapaLimpio));
     } catch (e) {
         console.warn("No se pudieron persistir los permisos en storage:", e);
     }
@@ -347,8 +504,7 @@ function limpiarPermisosEnSesion() {
     window.userPermisosCache = {};
 
     try {
-        sessionStorage.removeItem(CLAVE_PERMISOS_SESION);
-        localStorage.removeItem(CLAVE_PERMISOS_SESION);
+        window.SriAislamiento.removeItem(CLAVE_PERMISOS_SESION);
     } catch (e) { }
 
     if (window.AppPermisos && typeof window.AppPermisos.limpiar === 'function') {
@@ -357,36 +513,32 @@ function limpiarPermisosEnSesion() {
 }
 
 function limpiarCacheSistemaAnterior() {
+    const A = window.SriAislamiento;
+    const prefijoCache = `${A.env.slug}_`;
     try {
-        localStorage.removeItem('sistema_cache_datos');
-        localStorage.removeItem('sistema_cache_tiempo');
-        localStorage.removeItem('centro_activo_actual');
-        localStorage.removeItem('depto_activo_actual');
-        localStorage.removeItem('submoduloActivoId');
-        sessionStorage.removeItem('depto_activo');
-        sessionStorage.removeItem('submoduloActivoId');
-        sessionStorage.removeItem('seccion_activa_actual');
-        sessionStorage.removeItem('sri_route_nonce');
-
-        const llavesLocal = Object.keys(localStorage);
-        llavesLocal.forEach((k) => {
-            if (k.startsWith('sistema_cache_datos_') || k.startsWith('sistema_cache_tiempo_')) {
-                localStorage.removeItem(k);
-            }
+        [sessionStorage, localStorage].forEach((st) => {
+            Object.keys(st).forEach((k) => {
+                if (
+                    k.includes('sistema_cache_datos_') && k.includes(prefijoCache) ||
+                    k.includes('sistema_cache_tiempo_') && k.includes(prefijoCache) ||
+                    k.startsWith(A.env.ns + 'submodulo_activo_') ||
+                    k.startsWith(A.env.ns + 'sri_resumen_chat_v1_')
+                ) {
+                    st.removeItem(k);
+                }
+            });
         });
-
-        const llavesSession = Object.keys(sessionStorage);
-        llavesSession.forEach((k) => {
-            if (k.startsWith('submodulo_activo_') || k.startsWith('sri_resumen_chat_v1_')) {
-                sessionStorage.removeItem(k);
-            }
-        });
+        A.removeItem('depto_activo');
+        A.removeItem('submoduloActivoId');
+        A.removeItem('seccion_activa_actual');
+        A.removeItem('sri_route_nonce');
     } catch (e) { }
 }
 
 async function precargarDatosSistemaEnLogin(noEmp = '', regId = '') {
     if (!window.API || typeof window.API.obtenerCatalogoGral !== 'function') return;
     try {
+        const A = window.SriAislamiento;
         const empLimpio = String(noEmp || '').trim();
         const regLimpio = String(regId || '').trim();
         const respuestaRed = await window.API.obtenerCatalogoGral({
@@ -408,9 +560,9 @@ async function precargarDatosSistemaEnLogin(noEmp = '', regId = '') {
                     campos: respuestaRed.campos || [],
                     submodulos: subs
                 };
-                const claveCache = `${empLimpio || 'anon'}_${regLimpio || 'sinreg'}`;
-                localStorage.setItem(`sistema_cache_datos_${claveCache}`, JSON.stringify(datosReales));
-                localStorage.setItem(`sistema_cache_tiempo_${claveCache}`, String(new Date().getTime()));
+                const claveCache = `${A.env.slug}_${empLimpio || 'anon'}_${regLimpio || 'sinreg'}`;
+                A.setItem(`sistema_cache_datos_${claveCache}`, JSON.stringify(datosReales));
+                A.setItem(`sistema_cache_tiempo_${claveCache}`, String(new Date().getTime()));
             }
         }
     } catch (err) {
@@ -473,7 +625,7 @@ async function registrarSalidaChat_(noEmp, regId) {
     if (!empLimpio) return;
 
     try {
-        sessionStorage.removeItem(`sri_ingreso_registrado_${empLimpio}`);
+        window.SriAislamiento.removeItem(`sri_ingreso_registrado_${empLimpio}`);
     } catch (e) { }
 
     marcarPresenciaDirtyLogin_();
@@ -499,20 +651,19 @@ async function registrarSalidaChat_(noEmp, regId) {
 }
 
 async function logout() {
+    const A = window.SriAislamiento;
     const empActual = String(
-        sessionStorage.getItem('session_noEmp') ||
-        localStorage.getItem('session_noEmp') ||
-        localStorage.getItem('usuario_sesion') ||
+        A.getItem('session_noEmp') ||
+        A.getItem('usuario_sesion') ||
         ''
     ).trim();
 
     const regActual = String(
-        sessionStorage.getItem('session_regId') ||
-        localStorage.getItem('session_regId') ||
+        A.getItem('session_regId') ||
         ''
     ).trim();
 
-    try { sessionStorage.removeItem('sri_chats_abiertos_v1'); } catch (e) { }
+    try { A.removeItem('sri_chats_abiertos_v1'); } catch (e) { }
 
     await registrarSalidaChat_(empActual, regActual);
 
@@ -520,18 +671,9 @@ async function logout() {
         window.API.limpiarSesionToken();
     }
 
-    localStorage.removeItem('usuario_sesion');
-    localStorage.removeItem('session_userName');
-    localStorage.removeItem('session_noEmp');
-    localStorage.removeItem('session_regId');
-    localStorage.removeItem('session_area');
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('usuarioActivo');
-    sessionStorage.removeItem('session_noEmp');
-    sessionStorage.removeItem('session_regId');
-    sessionStorage.removeItem('usuarioActivo');
     limpiarPermisosEnSesion();
     limpiarCacheSistemaAnterior();
+    A.limpiarEntornoActual({ incluirLegacy: false });
     window.location.href = 'login.html';
 }
 
@@ -629,24 +771,19 @@ var AuthModule = {
                 const regId = (usuarioObj.SRIRegId !== undefined && usuarioObj.SRIRegId !== null) ? String(usuarioObj.SRIRegId).trim() : '';
                 const cenId = (usuarioObj.SRICenId !== undefined && usuarioObj.SRICenId !== null) ? String(usuarioObj.SRICenId).trim() : '';
                 const sessionId = res.sessionId ? String(res.sessionId).trim() : '';
+                const area = usuarioObj.area || res.area || "CIRNODIR";
 
-                localStorage.setItem('usuario_sesion', usuarioId);
-                localStorage.setItem('session_userName', nombreReal);
-                localStorage.setItem('session_noEmp', noEmp);
-                localStorage.setItem('session_area', usuarioObj.area || res.area || "CIRNODIR");
-                if (regId) localStorage.setItem('session_regId', regId);
-                if (cenId) localStorage.setItem('centro_activo_actual', cenId);
-                if (sessionId) localStorage.setItem('sri_session_id', sessionId);
-                localStorage.setItem('isLoggedIn', 'true');
-                localStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
-                localStorage.setItem('ultima_seccion', 'home');
-
-                try {
-                    sessionStorage.setItem('session_noEmp', noEmp);
-                    if (regId) sessionStorage.setItem('session_regId', regId);
-                    if (sessionId) sessionStorage.setItem('sri_session_id', sessionId);
-                    sessionStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
-                } catch (e) { }
+                persistirSesionEntorno_({
+                    usuarioId,
+                    nombreReal,
+                    noEmp,
+                    area,
+                    regId,
+                    cenId,
+                    sessionId,
+                    usuarioObj,
+                    incluirUltimaSeccion: true
+                });
 
                 const permisosDirectos = extraerMapaPermisos(res);
                 if (permisosDirectos && Object.keys(permisosDirectos).length > 0) {
@@ -717,19 +854,23 @@ async function procesarAccesoExitoso(respuestaServidor) {
         : (respuestaServidor || {});
     const noEmp = String(usuarioObj.noEmp || usuarioObj.numEmpleado || usuarioObj.SRIEmpNum || '').trim();
     const usuarioId = String(usuarioObj.usuario || noEmp || '').trim();
+    const nombreReal = usuarioObj.userName || usuarioObj.nombre || usuarioObj.SRIEmpNom || respuestaServidor?.userName || respuestaServidor?.nombre || usuarioId;
     const regId = (usuarioObj.SRIRegId !== undefined && usuarioObj.SRIRegId !== null) ? String(usuarioObj.SRIRegId).trim() : '';
+    const cenId = (usuarioObj.SRICenId !== undefined && usuarioObj.SRICenId !== null) ? String(usuarioObj.SRICenId).trim() : '';
+    const sessionId = respuestaServidor?.sessionId ? String(respuestaServidor.sessionId).trim() : '';
+    const area = usuarioObj.area || respuestaServidor?.area || 'CIRNODIR';
 
-    localStorage.setItem('usuario_sesion', usuarioId);
-    localStorage.setItem('session_noEmp', noEmp);
-    if (regId) localStorage.setItem('session_regId', regId);
-    localStorage.setItem('isLoggedIn', 'true');
-    localStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
-
-    try {
-        sessionStorage.setItem('session_noEmp', noEmp);
-        if (regId) sessionStorage.setItem('session_regId', regId);
-        sessionStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
-    } catch (e) { }
+    persistirSesionEntorno_({
+        usuarioId,
+        nombreReal,
+        noEmp,
+        area,
+        regId,
+        cenId,
+        sessionId,
+        usuarioObj,
+        incluirUltimaSeccion: false
+    });
 
     const [mapaPermisos] = await Promise.all([
         obtenerPermisosPostLogin(respuestaServidor, usuarioId, noEmp),
