@@ -8,6 +8,30 @@
     const CLAVE_MODULO_DESTINO = 'sri_reu_modulo_destino';
     const CLAVE_SUB_DESTINO = 'sri_reu_sub_destino';
     const CLAVE_MODO_VISTA = 'sri_reu_modo_vista';
+    const CLAVE_TESTIGO_NAV = 'sri_testigo_nav_reu';
+
+    function registrarTestigoNav_(paso, extra = {}) {
+        const registro = {
+            ts: new Date().toISOString(),
+            paso,
+            desdeUrl: window.location.href,
+            ...extra
+        };
+        try {
+            sessionStorage.setItem(CLAVE_TESTIGO_NAV, JSON.stringify(registro));
+            localStorage.setItem(CLAVE_TESTIGO_NAV, JSON.stringify(registro));
+        } catch (_) { }
+        console.log('[TESTIGO_NAV_REU]', registro);
+    }
+
+    function obtenerUltimoTestigoNav() {
+        try {
+            const raw = sessionStorage.getItem(CLAVE_TESTIGO_NAV) || localStorage.getItem(CLAVE_TESTIGO_NAV);
+            return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+            return null;
+        }
+    }
 
     function extraerFolio(texto) {
         const match = String(texto || '').match(/#(\d+)/);
@@ -116,6 +140,13 @@
             }
         } catch (e) { }
 
+        registrarTestigoNav_('prepararFocoSolicitud', {
+            entrada: textoOFolio,
+            opts,
+            meta,
+            modoVista
+        });
+
         return meta.folio;
     }
 
@@ -135,7 +166,7 @@
             sessionStorage.removeItem(CLAVE_SUB_DESTINO);
             sessionStorage.removeItem(CLAVE_MODO_VISTA);
 
-            return {
+            const resultado = {
                 abrir,
                 folio,
                 depto: normalizarSlugDepto_(modulo || claveDep),
@@ -144,6 +175,9 @@
                 subId,
                 modoVista
             };
+
+            registrarTestigoNav_('consumirFocoSolicitud', { resultado });
+            return resultado;
         } catch (e) {
             return {
                 abrir: false,
@@ -171,6 +205,21 @@
 
         const query = params.toString();
         const destino = query ? `./main.html?${query}` : './main.html';
+        let destinoResuelto = destino;
+        try {
+            destinoResuelto = new URL(destino, window.location.href).href;
+        } catch (_) { }
+
+        registrarTestigoNav_('irASolicitud_destino', {
+            entrada: textoOFolio,
+            opts,
+            meta,
+            destino,
+            destinoResuelto,
+            deptoSessionDespues: sessionStorage.getItem('depto_activo'),
+            subSessionDespues: sessionStorage.getItem('submoduloActivoId')
+        });
+
         window.location.href = destino;
     }
 
@@ -238,6 +287,7 @@
         irASolicitud,
         esAvisoSolReu,
         incorporarAviso,
-        marcarLeidoPorPendiente
+        marcarLeidoPorPendiente,
+        obtenerUltimoTestigoNav
     };
 })();
