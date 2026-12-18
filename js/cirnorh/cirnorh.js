@@ -491,4 +491,3 @@ document.addEventListener('DOMContentLoaded', () => {
         procesarCargaInicialSeccionRh({ state: { depto: 'cirnorh', seccion: estado.seccion || null } });
     }, 120);
 });
-```[cite: 17]
