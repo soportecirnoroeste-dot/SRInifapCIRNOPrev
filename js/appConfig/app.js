@@ -1,4 +1,133 @@
 // ==========================================
+// AISLAMIENTO AUTOMÁTICO POR AMBIENTE (IDEMPOTENTE)
+// ==========================================
+window.SriAislamiento = window.SriAislamiento || (function () {
+    const CLAVES_SESION = [
+        'usuario_sesion',
+        'session_userName',
+        'session_noEmp',
+        'session_regId',
+        'session_area',
+        'centro_activo_actual',
+        'sri_session_id',
+        'isLoggedIn',
+        'usuarioActivo',
+        'ultima_seccion',
+        'nombre_usuario'
+    ];
+
+    function detectarEntorno() {
+        const host = String(window.location.hostname || 'local').toLowerCase().replace(/[^a-z0-9.-]/g, '_');
+        const partes = String(window.location.pathname || '/')
+            .toLowerCase()
+            .split('/')
+            .filter(Boolean)
+            .filter((p) => !p.endsWith('.html'));
+
+        const raiz = partes[0] || 'root';
+        const ambGlobal = window.SRIAmbiente;
+        const etiquetaAmb = String(
+            (typeof ambGlobal === 'string' ? ambGlobal : (ambGlobal?.nombre || ambGlobal?.modo || ambGlobal?.env || ''))
+        ).toLowerCase();
+
+        let canal = 'env';
+        if (etiquetaAmb.includes('prev') || raiz.includes('prev')) canal = 'prev';
+        else if (etiquetaAmb.includes('prod') || raiz === 'srinifap') canal = 'prod';
+        else if (host.includes('localhost') || host === '127.0.0.1') canal = 'local';
+
+        const slug = `${canal}_${host}_${raiz}`.replace(/[^a-z0-9_]/g, '_');
+        return { canal, host, raiz, slug, ns: `sri_ns_${slug}::` };
+    }
+
+    const ENV = detectarEntorno();
+
+    function keyNs(baseKey) {
+        return `${ENV.ns}${String(baseKey || '').trim()}`;
+    }
+
+    function getStorage(tipo) {
+        try {
+            return tipo === 'local' ? window.localStorage : window.sessionStorage;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function getItem(baseKey, { allowLegacyFallback = true } = {}) {
+        const k = keyNs(baseKey);
+        const ss = getStorage('session');
+        if (ss) {
+            const v = ss.getItem(k);
+            if (v !== null && v !== undefined) return v;
+        }
+        if (allowLegacyFallback) {
+            const ls = getStorage('local');
+            if (ls) {
+                const vNs = ls.getItem(k);
+                if (vNs !== null && vNs !== undefined) return vNs;
+                const vLeg = ls.getItem(baseKey);
+                if (vLeg !== null && vLeg !== undefined) return vLeg;
+            }
+        }
+        return null;
+    }
+
+    function setItem(baseKey, value, { mirrorLocalNs = false } = {}) {
+        const k = keyNs(baseKey);
+        const val = String(value ?? '');
+        const ss = getStorage('session');
+        if (ss) {
+            try { ss.setItem(k, val); } catch (_) { }
+        }
+        if (mirrorLocalNs) {
+            const ls = getStorage('local');
+            if (ls) {
+                try { ls.setItem(k, val); } catch (_) { }
+            }
+        }
+    }
+
+    function removeItem(baseKey, { removeLegacy = false } = {}) {
+        const k = keyNs(baseKey);
+        const ss = getStorage('session');
+        const ls = getStorage('local');
+        try { ss && ss.removeItem(k); } catch (_) { }
+        try { ls && ls.removeItem(k); } catch (_) { }
+        if (removeLegacy) {
+            try { ss && ss.removeItem(baseKey); } catch (_) { }
+            try { ls && ls.removeItem(baseKey); } catch (_) { }
+        }
+    }
+
+    function limpiarEntornoActual({ incluirLegacy = false } = {}) {
+        CLAVES_SESION.forEach((k) => removeItem(k, { removeLegacy: incluirLegacy }));
+        removeItem('sri_permisos_usuario', { removeLegacy: incluirLegacy });
+        removeItem('depto_activo', { removeLegacy: incluirLegacy });
+        removeItem('submoduloActivoId', { removeLegacy: incluirLegacy });
+        removeItem('seccion_activa_actual', { removeLegacy: incluirLegacy });
+        removeItem('sri_route_nonce', { removeLegacy: incluirLegacy });
+
+        [getStorage('session'), getStorage('local')].forEach((st) => {
+            if (!st) return;
+            try {
+                Object.keys(st).forEach((k) => {
+                    if (k.startsWith(ENV.ns)) st.removeItem(k);
+                });
+            } catch (_) { }
+        });
+    }
+
+    return {
+        env: ENV,
+        keyNs,
+        getItem,
+        setItem,
+        removeItem,
+        limpiarEntornoActual
+    };
+})();
+
+// ==========================================
 // CONTROL DE SPINNER / OVERLAY DE CARGA
 // ==========================================
 window.mostrarAlertaSistema = function(mensaje, titulo = 'SISTEMA REGIONAL INTERNO', onAceptar = null) {
@@ -59,7 +188,8 @@ function convertirObjetoAMayusculas(datos) {
 // ==========================================
 const AuthGuard = {
     verificarAcceso: () => {
-        const usuarioSesion = localStorage.getItem('usuario_sesion');
+        const A = window.SriAislamiento;
+        const usuarioSesion = A.getItem('usuario_sesion');
         const paginaActual = window.location.pathname;
         const queryActual = window.location.search;
         const rutaCompletaActual = paginaActual + queryActual;
@@ -75,22 +205,22 @@ const AuthGuard = {
             if (labelUser) {
                 let nombreReal = 'Usuario';
                 try {
-                    const usuarioActivoObj = JSON.parse(localStorage.getItem('usuarioActivo') || '{}');
-                    nombreReal = localStorage.getItem('session_userName') ||
+                    const usuarioActivoObj = JSON.parse(A.getItem('usuarioActivo') || '{}');
+                    nombreReal = A.getItem('session_userName') ||
                         usuarioActivoObj.userName ||
                         usuarioActivoObj.nombre ||
                         usuarioActivoObj.usuario ||
-                        localStorage.getItem('nombre_usuario') ||
-                        localStorage.getItem('usuario_sesion') ||
+                        A.getItem('nombre_usuario') ||
+                        A.getItem('usuario_sesion') ||
                         'Usuario';
                 } catch (e) {
-                    nombreReal = localStorage.getItem('session_userName') || localStorage.getItem('usuario_sesion') || 'Usuario';
+                    nombreReal = A.getItem('session_userName') || A.getItem('usuario_sesion') || 'Usuario';
                 }
                 labelUser.textContent = nombreReal;
             }
 
             if (!paginaActual.includes('login.html')) {
-                sessionStorage.setItem('ultima_ruta_completa', rutaCompletaActual);
+                A.setItem('ultima_ruta_completa', rutaCompletaActual);
 
                 if (paginaActual.includes('index.html') || paginaActual.endsWith('/')) {
                     SistemaGlobal.init();
@@ -109,41 +239,42 @@ const SistemaGlobal = {
     datos: null,
 
     obtenerNumeroEmpleadoActual() {
+        const A = window.SriAislamiento;
         let usuarioActivoObj = {};
-        try { usuarioActivoObj = JSON.parse(localStorage.getItem('usuarioActivo') || sessionStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
+        try { usuarioActivoObj = JSON.parse(A.getItem('usuarioActivo') || '{}'); } catch (e) { }
 
         return String(
-            sessionStorage.getItem('session_noEmp') ||
-            localStorage.getItem('session_noEmp') ||
+            A.getItem('session_noEmp') ||
             usuarioActivoObj.noEmp ||
             usuarioActivoObj.noEmpleado ||
             usuarioActivoObj.SRIEmpNum ||
             usuarioActivoObj.SRIPerNumE ||
             usuarioActivoObj.numEmp ||
-            localStorage.getItem('usuario_sesion') ||
+            A.getItem('usuario_sesion') ||
             ''
         ).trim();
     },
 
     obtenerRegionActual() {
+        const A = window.SriAislamiento;
         let usuarioActivoObj = {};
-        try { usuarioActivoObj = JSON.parse(localStorage.getItem('usuarioActivo') || sessionStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
+        try { usuarioActivoObj = JSON.parse(A.getItem('usuarioActivo') || '{}'); } catch (e) { }
 
         return String(
             usuarioActivoObj.SRIRegId ||
             usuarioActivoObj.sriregid ||
             usuarioActivoObj.claveReg ||
             usuarioActivoObj.regId ||
-            sessionStorage.getItem('session_regId') ||
-            localStorage.getItem('session_regId') ||
+            A.getItem('session_regId') ||
             ''
         ).trim();
     },
 
     obtenerClaveCache_() {
+        const A = window.SriAislamiento;
         const emp = this.obtenerNumeroEmpleadoActual() || 'anon';
         const reg = this.obtenerRegionActual() || 'sinreg';
-        return `${emp}_${reg}`;
+        return `${A.env.slug}_${emp}_${reg}`;
     },
 
     esMapaPermisosValido(obj) {
@@ -195,9 +326,10 @@ const SistemaGlobal = {
     },
 
     async asegurarCatalogosCargados(forzarRed = false) {
+        const A = window.SriAislamiento;
         const claveCache = this.obtenerClaveCache_();
-        const datosEnCache = localStorage.getItem(`sistema_cache_datos_${claveCache}`);
-        const tiempoCache = localStorage.getItem(`sistema_cache_tiempo_${claveCache}`);
+        const datosEnCache = A.getItem(`sistema_cache_datos_${claveCache}`, { allowLegacyFallback: false });
+        const tiempoCache = A.getItem(`sistema_cache_tiempo_${claveCache}`, { allowLegacyFallback: false });
         const ahora = new Date().getTime();
 
         if (!forzarRed && datosEnCache && tiempoCache && (ahora - Number(tiempoCache) < 30 * 60 * 1000)) {
@@ -249,6 +381,7 @@ const SistemaGlobal = {
     },
 
     async actualizarEncabezadoRegional() {
+        const A = window.SriAislamiento;
         const labelRegional = document.getElementById('user-regional-display');
         if (!labelRegional) return;
 
@@ -257,7 +390,7 @@ const SistemaGlobal = {
 
         let regionales = [];
         try {
-            const cacheRaw = localStorage.getItem(`sistema_cache_datos_${claveCache}`);
+            const cacheRaw = A.getItem(`sistema_cache_datos_${claveCache}`, { allowLegacyFallback: false });
             if (cacheRaw) {
                 const cacheParsed = JSON.parse(cacheRaw);
                 regionales = cacheParsed?.regionales || [];
@@ -294,6 +427,7 @@ const SistemaGlobal = {
     },
 
     async resolverPermisosUsuario(noEmp, forzarRed = false) {
+        const A = window.SriAislamiento;
         if (!forzarRed) {
             if (window.AppPermisos && typeof window.AppPermisos.obtenerMapa === 'function') {
                 const mapaApp = window.AppPermisos.obtenerMapa();
@@ -303,24 +437,14 @@ const SistemaGlobal = {
             }
 
             try {
-                const rawSession = sessionStorage.getItem('sri_permisos_usuario');
-                if (rawSession) {
-                    const parsedSession = JSON.parse(rawSession);
-                    if (this.esMapaPermisosValido(parsedSession) && Object.keys(parsedSession).length > 0) {
+                const rawPerm = A.getItem('sri_permisos_usuario', { allowLegacyFallback: false });
+                if (rawPerm) {
+                    const parsed = JSON.parse(rawPerm);
+                    if (this.esMapaPermisosValido(parsed) && Object.keys(parsed).length > 0) {
                         if (window.AppPermisos && typeof window.AppPermisos.guardar === 'function') {
-                            window.AppPermisos.guardar(parsedSession);
+                            window.AppPermisos.guardar(parsed);
                         }
-                        return parsedSession;
-                    }
-                }
-                const rawLocal = localStorage.getItem('sri_permisos_usuario');
-                if (rawLocal) {
-                    const parsedLocal = JSON.parse(rawLocal);
-                    if (this.esMapaPermisosValido(parsedLocal) && Object.keys(parsedLocal).length > 0) {
-                        if (window.AppPermisos && typeof window.AppPermisos.guardar === 'function') {
-                            window.AppPermisos.guardar(parsedLocal);
-                        }
-                        return parsedLocal;
+                        return parsed;
                     }
                 }
             } catch (e) { }
@@ -341,10 +465,7 @@ const SistemaGlobal = {
                     if (window.AppPermisos && typeof window.AppPermisos.guardar === 'function') {
                         window.AppPermisos.guardar(mapa);
                     }
-                    try {
-                        sessionStorage.setItem('sri_permisos_usuario', JSON.stringify(mapa));
-                        localStorage.setItem('sri_permisos_usuario', JSON.stringify(mapa));
-                    } catch (e) { }
+                    A.setItem('sri_permisos_usuario', JSON.stringify(mapa));
                     return mapa;
                 }
             } catch (e) { }
@@ -407,6 +528,7 @@ const SistemaGlobal = {
     },
 
     guardarEnCache(respuestaServidor) {
+        const A = window.SriAislamiento;
         const claveCache = this.obtenerClaveCache_();
         const deps = respuestaServidor.departamentos || respuestaServidor.modulos || [];
         const subs = respuestaServidor.submodulos || [];
@@ -418,8 +540,8 @@ const SistemaGlobal = {
             submodulos: subs
         };
 
-        localStorage.setItem(`sistema_cache_datos_${claveCache}`, JSON.stringify(datosReales));
-        localStorage.setItem(`sistema_cache_tiempo_${claveCache}`, String(new Date().getTime()));
+        A.setItem(`sistema_cache_datos_${claveCache}`, JSON.stringify(datosReales));
+        A.setItem(`sistema_cache_tiempo_${claveCache}`, String(new Date().getTime()));
         window.allSubModulosData = subs;
         window.allModulosData = deps;
     },
@@ -578,6 +700,7 @@ const SistemaGlobal = {
     },
 
     renderizarFiltroCampos(campos, claveReg) {
+        const A = window.SriAislamiento;
         const listaCampos = Array.isArray(campos) ? campos : [];
         const camposFiltradosPorReg = claveReg
             ? listaCampos.filter(c => {
@@ -592,10 +715,10 @@ const SistemaGlobal = {
         const labelCampo = document.getElementById('user-campo-display');
 
         let usuarioActivoObjTemp = {};
-        try { usuarioActivoObjTemp = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
+        try { usuarioActivoObjTemp = JSON.parse(A.getItem('usuarioActivo') || '{}'); } catch (e) { }
 
         const claveCentroUser = String(
-            localStorage.getItem('centro_activo_actual') ||
+            A.getItem('centro_activo_actual') ||
             usuarioActivoObjTemp.SRICenId ||
             usuarioActivoObjTemp.sricenid ||
             usuarioActivoObjTemp.claveCentro ||
@@ -669,6 +792,7 @@ const SistemaGlobal = {
     },
 
     seleccionarDepartamento(NomCorDep, elementoBtn) {
+        const A = window.SriAislamiento;
         document.querySelectorAll('.area-btn').forEach(btn => {
             btn.classList.remove('border-[#249444]', 'bg-emerald-50/80', 'shadow-sm');
             btn.classList.add('border-stone-200');
@@ -688,7 +812,7 @@ const SistemaGlobal = {
         }
 
         const deptoKey = NomCorDep.toString().toLowerCase().trim().replace(/\s+/g, '');
-        sessionStorage.setItem('depto_activo', deptoKey);
+        A.setItem('depto_activo', deptoKey);
 
         setTimeout(() => {
             window.location.href = `main.html?depto=${deptoKey}`;
@@ -700,10 +824,11 @@ const SistemaGlobal = {
 // 3. PUENTES GLOBALES PARA EL HTML
 // ==========================================
 function filtrarPorCampoRegional(claveCentro) {
+    const A = window.SriAislamiento;
     if (claveCentro) {
-        localStorage.setItem('centro_activo_actual', String(claveCentro).trim());
+        A.setItem('centro_activo_actual', String(claveCentro).trim());
     } else {
-        localStorage.removeItem('centro_activo_actual');
+        A.removeItem('centro_activo_actual');
     }
     SistemaGlobal.filtrarPorCampo(claveCentro);
 }
@@ -723,18 +848,18 @@ function arrancarAppGlobal_() {
     if (window.__sriAppIniciada) return;
     window.__sriAppIniciada = true;
 
+    const A = window.SriAislamiento;
     const urlParams = new URLSearchParams(window.location.search);
     const deptoParam = String(urlParams.get('depto') || '').trim().toLowerCase();
-    const abrirReuFlag = sessionStorage.getItem('sri_reu_abrir_modulo') === '1';
+    const abrirReuFlag = A.getItem('sri_reu_abrir_modulo', { allowLegacyFallback: false }) === '1';
 
     if (deptoParam === 'sistemas' || deptoParam === 'cirnosis' || abrirReuFlag) {
-        sessionStorage.setItem('depto_activo', 'cirnosis');
-        localStorage.setItem('depto_activo_actual', 'cirnosis');
+        A.setItem('depto_activo', 'cirnosis');
     }
 
     AuthGuard.verificarAcceso();
 
-    const deptoGuardado = sessionStorage.getItem('depto_activo');
+    const deptoGuardado = A.getItem('depto_activo', { allowLegacyFallback: false });
     if (!urlParams.get('depto') && deptoGuardado && window.location.pathname.includes('main.html')) {
         window.history.replaceState({}, '', `main.html?depto=${deptoGuardado}`);
     }
@@ -751,12 +876,13 @@ if (document.readyState === 'loading') {
 // ==========================================
 window.AppConfigUtils = {
     crearOpcionesDinamicas(claveDepDepto, deptoKey) {
+        const A = window.SriAislamiento;
         let fuenteDatos = window.allSubModulosData || (SistemaGlobal.datos && SistemaGlobal.datos.submodulos);
 
         if (!fuenteDatos || !Array.isArray(fuenteDatos)) {
             const claveCache = SistemaGlobal.obtenerClaveCache_();
             try {
-                const cacheRaw = localStorage.getItem(`sistema_cache_datos_${claveCache}`);
+                const cacheRaw = A.getItem(`sistema_cache_datos_${claveCache}`, { allowLegacyFallback: false });
                 if (cacheRaw) {
                     const parsed = JSON.parse(cacheRaw);
                     fuenteDatos = parsed?.submodulos || [];
@@ -1016,14 +1142,15 @@ window.SriRutaSegura = window.SriRutaSegura || (function () {
     const CLAVE_NONCE = 'sri_route_nonce';
 
     function obtenerSemillaSesion() {
+        const A = window.SriAislamiento;
         try {
-            let nonce = sessionStorage.getItem(CLAVE_NONCE);
+            let nonce = A.getItem(CLAVE_NONCE, { allowLegacyFallback: false });
             if (!nonce) {
                 const rand = Math.random().toString(36).slice(2, 10);
                 nonce = `${Date.now().toString(36)}_${rand}`;
-                sessionStorage.setItem(CLAVE_NONCE, nonce);
+                A.setItem(CLAVE_NONCE, nonce);
             }
-            return `${SAL_BASE}:${nonce}`;
+            return `${SAL_BASE}:${A.env.slug}:${nonce}`;
         } catch (e) {
             return SAL_BASE;
         }
@@ -1120,12 +1247,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const irAlMenuPrincipal = (evento) => {
             if (evento) evento.preventDefault();
+            const A = window.SriAislamiento;
             try {
-                sessionStorage.removeItem('submoduloActivoId');
-                sessionStorage.removeItem('seccion_activa_actual');
-                localStorage.removeItem('submoduloActivoId');
+                A.removeItem('submoduloActivoId');
+                A.removeItem('seccion_activa_actual');
                 Object.keys(sessionStorage).forEach((clave) => {
-                    if (clave.startsWith('submodulo_activo_')) {
+                    if (clave.includes('submodulo_activo_')) {
                         sessionStorage.removeItem(clave);
                     }
                 });
