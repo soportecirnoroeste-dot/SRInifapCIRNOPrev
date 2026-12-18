@@ -16,6 +16,54 @@ function marcarPresenciaDirtyLogin_() {
     } catch (e) { }
 }
 
+function persistirSesionPestana_({
+    usuarioId,
+    nombreReal,
+    noEmp,
+    area,
+    regId,
+    cenId,
+    sessionId,
+    usuarioObj,
+    incluirUltimaSeccion = false
+}) {
+    const setSafe = (storage, k, v) => {
+        if (v === undefined || v === null || v === '') return;
+        try { storage.setItem(k, String(v)); } catch (e) { }
+    };
+    const setJsonSafe = (storage, k, obj) => {
+        try { storage.setItem(k, JSON.stringify(obj)); } catch (e) { }
+    };
+
+    // Fuente primaria aislada por pestaña / ventana
+    setSafe(sessionStorage, 'usuario_sesion', usuarioId);
+    setSafe(sessionStorage, 'session_userName', nombreReal);
+    setSafe(sessionStorage, 'session_noEmp', noEmp);
+    setSafe(sessionStorage, 'session_area', area);
+    setSafe(sessionStorage, 'session_regId', regId);
+    setSafe(sessionStorage, 'centro_activo_actual', cenId);
+    setSafe(sessionStorage, 'sri_session_id', sessionId);
+    setSafe(sessionStorage, 'isLoggedIn', 'true');
+    setJsonSafe(sessionStorage, 'usuarioActivo', usuarioObj);
+    if (incluirUltimaSeccion) {
+        setSafe(sessionStorage, 'ultima_seccion', 'home');
+    }
+
+    // Respaldo para módulos heredados (compartido entre pestañas del mismo origen)
+    setSafe(localStorage, 'usuario_sesion', usuarioId);
+    setSafe(localStorage, 'session_userName', nombreReal);
+    setSafe(localStorage, 'session_noEmp', noEmp);
+    setSafe(localStorage, 'session_area', area);
+    setSafe(localStorage, 'session_regId', regId);
+    setSafe(localStorage, 'centro_activo_actual', cenId);
+    setSafe(localStorage, 'sri_session_id', sessionId);
+    setSafe(localStorage, 'isLoggedIn', 'true');
+    setJsonSafe(localStorage, 'usuarioActivo', usuarioObj);
+    if (incluirUltimaSeccion) {
+        setSafe(localStorage, 'ultima_seccion', 'home');
+    }
+}
+
 function obtenerEtiquetaDispositivoLogin_() {
     try {
         const ua = String(navigator.userAgent || '');
@@ -502,6 +550,7 @@ async function logout() {
     const empActual = String(
         sessionStorage.getItem('session_noEmp') ||
         localStorage.getItem('session_noEmp') ||
+        sessionStorage.getItem('usuario_sesion') ||
         localStorage.getItem('usuario_sesion') ||
         ''
     ).trim();
@@ -520,16 +569,23 @@ async function logout() {
         window.API.limpiarSesionToken();
     }
 
-    localStorage.removeItem('usuario_sesion');
-    localStorage.removeItem('session_userName');
-    localStorage.removeItem('session_noEmp');
-    localStorage.removeItem('session_regId');
-    localStorage.removeItem('session_area');
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('usuarioActivo');
-    sessionStorage.removeItem('session_noEmp');
-    sessionStorage.removeItem('session_regId');
-    sessionStorage.removeItem('usuarioActivo');
+    const clavesSesion = [
+        'usuario_sesion',
+        'session_userName',
+        'session_noEmp',
+        'session_regId',
+        'session_area',
+        'centro_activo_actual',
+        'sri_session_id',
+        'isLoggedIn',
+        'usuarioActivo',
+        'ultima_seccion'
+    ];
+    clavesSesion.forEach((k) => {
+        try { sessionStorage.removeItem(k); } catch (e) { }
+        try { localStorage.removeItem(k); } catch (e) { }
+    });
+
     limpiarPermisosEnSesion();
     limpiarCacheSistemaAnterior();
     window.location.href = 'login.html';
@@ -629,24 +685,19 @@ var AuthModule = {
                 const regId = (usuarioObj.SRIRegId !== undefined && usuarioObj.SRIRegId !== null) ? String(usuarioObj.SRIRegId).trim() : '';
                 const cenId = (usuarioObj.SRICenId !== undefined && usuarioObj.SRICenId !== null) ? String(usuarioObj.SRICenId).trim() : '';
                 const sessionId = res.sessionId ? String(res.sessionId).trim() : '';
+                const area = usuarioObj.area || res.area || 'CIRNODIR';
 
-                localStorage.setItem('usuario_sesion', usuarioId);
-                localStorage.setItem('session_userName', nombreReal);
-                localStorage.setItem('session_noEmp', noEmp);
-                localStorage.setItem('session_area', usuarioObj.area || res.area || "CIRNODIR");
-                if (regId) localStorage.setItem('session_regId', regId);
-                if (cenId) localStorage.setItem('centro_activo_actual', cenId);
-                if (sessionId) localStorage.setItem('sri_session_id', sessionId);
-                localStorage.setItem('isLoggedIn', 'true');
-                localStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
-                localStorage.setItem('ultima_seccion', 'home');
-
-                try {
-                    sessionStorage.setItem('session_noEmp', noEmp);
-                    if (regId) sessionStorage.setItem('session_regId', regId);
-                    if (sessionId) sessionStorage.setItem('sri_session_id', sessionId);
-                    sessionStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
-                } catch (e) { }
+                persistirSesionPestana_({
+                    usuarioId,
+                    nombreReal,
+                    noEmp,
+                    area,
+                    regId,
+                    cenId,
+                    sessionId,
+                    usuarioObj,
+                    incluirUltimaSeccion: true
+                });
 
                 const permisosDirectos = extraerMapaPermisos(res);
                 if (permisosDirectos && Object.keys(permisosDirectos).length > 0) {
@@ -717,19 +768,23 @@ async function procesarAccesoExitoso(respuestaServidor) {
         : (respuestaServidor || {});
     const noEmp = String(usuarioObj.noEmp || usuarioObj.numEmpleado || usuarioObj.SRIEmpNum || '').trim();
     const usuarioId = String(usuarioObj.usuario || noEmp || '').trim();
+    const nombreReal = usuarioObj.userName || usuarioObj.nombre || usuarioObj.SRIEmpNom || respuestaServidor?.userName || respuestaServidor?.nombre || usuarioId;
     const regId = (usuarioObj.SRIRegId !== undefined && usuarioObj.SRIRegId !== null) ? String(usuarioObj.SRIRegId).trim() : '';
+    const cenId = (usuarioObj.SRICenId !== undefined && usuarioObj.SRICenId !== null) ? String(usuarioObj.SRICenId).trim() : '';
+    const sessionId = respuestaServidor?.sessionId ? String(respuestaServidor.sessionId).trim() : '';
+    const area = usuarioObj.area || respuestaServidor?.area || 'CIRNODIR';
 
-    localStorage.setItem('usuario_sesion', usuarioId);
-    localStorage.setItem('session_noEmp', noEmp);
-    if (regId) localStorage.setItem('session_regId', regId);
-    localStorage.setItem('isLoggedIn', 'true');
-    localStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
-
-    try {
-        sessionStorage.setItem('session_noEmp', noEmp);
-        if (regId) sessionStorage.setItem('session_regId', regId);
-        sessionStorage.setItem('usuarioActivo', JSON.stringify(usuarioObj));
-    } catch (e) { }
+    persistirSesionPestana_({
+        usuarioId,
+        nombreReal,
+        noEmp,
+        area,
+        regId,
+        cenId,
+        sessionId,
+        usuarioObj,
+        incluirUltimaSeccion: false
+    });
 
     const [mapaPermisos] = await Promise.all([
         obtenerPermisosPostLogin(respuestaServidor, usuarioId, noEmp),
