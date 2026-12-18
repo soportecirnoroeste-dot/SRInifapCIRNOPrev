@@ -86,22 +86,19 @@
     }
 
     function irASolicitud(textoOFolio = '', opts = {}) {
-        prepararFocoSolicitud(textoOFolio, opts);
+        const folio = prepararFocoSolicitud(textoOFolio, opts);
+        const claveDep = String(opts.claveDep || '7').trim() || '7';
 
         if (window.SriNotisPanel && typeof window.SriNotisPanel.cerrarPanel === 'function') {
             window.SriNotisPanel.cerrarPanel();
         }
 
-        const esMain = window.location.pathname.toLowerCase().endsWith('/main.html');
-        if (esMain) {
-            if (window.location.search || window.location.hash) {
-                window.location.href = './main.html';
-            } else {
-                window.location.reload();
-            }
-        } else {
-            window.location.href = './main.html';
-        }
+        const params = new URLSearchParams();
+        params.set('dept', claveDep === '7' ? 'SIS' : String(opts.dept || claveDep));
+        params.set('cd', claveDep);
+        if (folio) params.set('folio', folio);
+
+        window.location.href = `./main.html?${params.toString()}`;
     }
 
     function esAvisoSolReu(texto) {
