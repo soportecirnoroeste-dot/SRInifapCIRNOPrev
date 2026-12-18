@@ -4,6 +4,12 @@
 (function () {
     const CLAVE_ABRIR_MODULO = 'sri_reu_abrir_modulo';
     const CLAVE_FOCO_ID = 'sri_reu_foco_id';
+    const CLAVE_DEP_DESTINO = 'sri_reu_clave_dep';
+    const CLAVE_MODULO_DESTINO = 'sri_reu_modulo_destino';
+    const CLAVE_MODO_VISTA = 'sri_reu_modo_vista';
+
+    const CLAVE_DEP_SISTEMAS = '7';
+    const MODULO_SISTEMAS = 'SISTEMAS';
 
     function extraerFolio(texto) {
         const match = String(texto || '').match(/#(\d+)/);
@@ -16,10 +22,34 @@
         return /^\d+$/.test(val) ? val : extraerFolio(val);
     }
 
-    function prepararFocoSolicitud(textoOFolio = '') {
+    function limpiarContextoNavegacionConflictivo_() {
+        try {
+            localStorage.removeItem('submoduloActivoId');
+            localStorage.removeItem('depto_activo_actual');
+            sessionStorage.removeItem('submoduloActivoId');
+            sessionStorage.removeItem('depto_activo');
+            sessionStorage.removeItem('seccion_activa_actual');
+        } catch (e) { }
+    }
+
+    function prepararFocoSolicitud(textoOFolio = '', opts = {}) {
         const folio = obtenerFolioLimpio(textoOFolio);
+        const claveDep = String(opts.claveDep || CLAVE_DEP_SISTEMAS).trim() || CLAVE_DEP_SISTEMAS;
+        const modulo = String(opts.modulo || MODULO_SISTEMAS).trim().toUpperCase() || MODULO_SISTEMAS;
+        const modoVista = String(opts.modoVista || 'ATENCION').trim().toUpperCase();
+
+        limpiarContextoNavegacionConflictivo_();
+
         try {
             sessionStorage.setItem(CLAVE_ABRIR_MODULO, '1');
+            sessionStorage.setItem(CLAVE_DEP_DESTINO, claveDep);
+            sessionStorage.setItem(CLAVE_MODULO_DESTINO, modulo);
+            sessionStorage.setItem(CLAVE_MODO_VISTA, modoVista);
+
+            // Compatibilidad con cargadores que leen departamento activo
+            sessionStorage.setItem('depto_activo', claveDep);
+            localStorage.setItem('depto_activo_actual', claveDep);
+
             if (folio) {
                 sessionStorage.setItem(CLAVE_FOCO_ID, folio);
             } else {
@@ -33,16 +63,30 @@
         try {
             const abrir = sessionStorage.getItem(CLAVE_ABRIR_MODULO) === '1';
             const folio = String(sessionStorage.getItem(CLAVE_FOCO_ID) || '').trim();
+            const claveDep = String(sessionStorage.getItem(CLAVE_DEP_DESTINO) || CLAVE_DEP_SISTEMAS).trim() || CLAVE_DEP_SISTEMAS;
+            const modulo = String(sessionStorage.getItem(CLAVE_MODULO_DESTINO) || MODULO_SISTEMAS).trim().toUpperCase() || MODULO_SISTEMAS;
+            const modoVista = String(sessionStorage.getItem(CLAVE_MODO_VISTA) || 'ATENCION').trim().toUpperCase();
+
             sessionStorage.removeItem(CLAVE_ABRIR_MODULO);
             sessionStorage.removeItem(CLAVE_FOCO_ID);
-            return { abrir, folio };
+            sessionStorage.removeItem(CLAVE_DEP_DESTINO);
+            sessionStorage.removeItem(CLAVE_MODULO_DESTINO);
+            sessionStorage.removeItem(CLAVE_MODO_VISTA);
+
+            return { abrir, folio, claveDep, modulo, modoVista };
         } catch (e) {
-            return { abrir: false, folio: '' };
+            return {
+                abrir: false,
+                folio: '',
+                claveDep: CLAVE_DEP_SISTEMAS,
+                modulo: MODULO_SISTEMAS,
+                modoVista: 'ATENCION'
+            };
         }
     }
 
-    function irASolicitud(textoOFolio = '') {
-        prepararFocoSolicitud(textoOFolio);
+    function irASolicitud(textoOFolio = '', opts = {}) {
+        prepararFocoSolicitud(textoOFolio, opts);
 
         if (window.SriNotisPanel && typeof window.SriNotisPanel.cerrarPanel === 'function') {
             window.SriNotisPanel.cerrarPanel();
