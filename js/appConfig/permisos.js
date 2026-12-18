@@ -5,6 +5,10 @@ window.AppPermisos = (function () {
     const STORAGE_KEY = 'sri_permisos_usuario';
     let mapaActual = null;
 
+    function storageNs_() {
+        return window.SriAislamiento || null;
+    }
+
     function normalizar(raw) {
         if (!raw) {
             return { ver: 0, agregar: 0, editar: 0, eliminar: 0, esAdmin: 0, poderTotal: 0, nivper: 0 };
@@ -56,7 +60,10 @@ window.AppPermisos = (function () {
 
     function cargarDesdeStorage() {
         try {
-            const raw = sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY);
+            const A = storageNs_();
+            const raw = A
+                ? A.getItem(STORAGE_KEY, { allowLegacyFallback: false })
+                : sessionStorage.getItem(STORAGE_KEY);
             return raw ? JSON.parse(raw) : {};
         } catch (e) {
             return {};
@@ -68,8 +75,13 @@ window.AppPermisos = (function () {
             mapaActual = (mapaPermisos && typeof mapaPermisos === 'object' && !Array.isArray(mapaPermisos)) ? mapaPermisos : {};
             window.permisosUsuario = mapaActual;
             try {
-                sessionStorage.setItem(STORAGE_KEY, JSON.stringify(mapaActual));
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(mapaActual));
+                const A = storageNs_();
+                const json = JSON.stringify(mapaActual);
+                if (A) {
+                    A.setItem(STORAGE_KEY, json);
+                } else {
+                    sessionStorage.setItem(STORAGE_KEY, json);
+                }
             } catch (e) { }
         },
 
@@ -77,8 +89,12 @@ window.AppPermisos = (function () {
             mapaActual = {};
             window.permisosUsuario = {};
             try {
-                sessionStorage.removeItem(STORAGE_KEY);
-                localStorage.removeItem(STORAGE_KEY);
+                const A = storageNs_();
+                if (A) {
+                    A.removeItem(STORAGE_KEY, { removeLegacy: false });
+                } else {
+                    sessionStorage.removeItem(STORAGE_KEY);
+                }
             } catch (e) { }
         },
 
