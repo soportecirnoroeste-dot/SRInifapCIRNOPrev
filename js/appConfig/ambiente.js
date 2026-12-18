@@ -7,6 +7,8 @@
     const CONFIG_AMBIENTES = {
         PREV: {
             codigo: "PREV",
+            nombre: "PREV",
+            claveStorage: "sri_prev",
             esPrevio: true,
             etiquetaCorta: "PREVIO",
             etiquetaFooter: "Previo",
@@ -17,6 +19,8 @@
         },
         PROD: {
             codigo: "PROD",
+            nombre: "PROD",
+            claveStorage: "sri_prod",
             esPrevio: false,
             etiquetaCorta: "",
             etiquetaFooter: "Productivo",
