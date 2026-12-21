@@ -1,6 +1,8 @@
 (function (window) {
     'use strict';
 
+    const LIFESIZE_URL_FALLBACK = 'https://login.lifesizecloud.com/ls/login';
+
     function obtenerContenedor_() {
         return document.getElementById('app-container') || document.querySelector('main') || document.body;
     }
@@ -14,18 +16,23 @@
             .replace(/'/g, '&#39;');
     }
 
-    const LIFESIZE_URL_FORM = 'https://login.lifesizecloud.com/ls/login';
+    function normalizarUrlFallback_(url) {
+        const limpia = String(url || '').trim();
+        if (!limpia) return '';
+        return /^https?:\/\//i.test(limpia) ? limpia : `https://${limpia}`;
+    }
 
     function obtenerUrlLifesize_(urlSala = '') {
         const panel = window.SriSoReuPanel;
         if (panel && typeof panel.obtenerUrlLifesize === 'function') {
-            return panel.obtenerUrlLifesize(urlSala) || LIFESIZE_URL_FORM;
+            return panel.obtenerUrlLifesize(urlSala) || LIFESIZE_URL_FALLBACK;
         }
         if (panel && typeof panel.normalizarUrlLifesize === 'function') {
-            return panel.normalizarUrlLifesize(urlSala) || panel.LIFESIZE_PORTAL_URL || LIFESIZE_URL_FORM;
+            return panel.normalizarUrlLifesize(urlSala) || panel.LIFESIZE_PORTAL_URL || LIFESIZE_URL_FALLBACK;
         }
-        return String(urlSala || '').trim() || panel?.LIFESIZE_PORTAL_URL || LIFESIZE_URL_FORM;
+        return normalizarUrlFallback_(urlSala) || panel?.LIFESIZE_PORTAL_URL || LIFESIZE_URL_FALLBACK;
     }
+
     function construirOpcionesSelect_(items, getVal, getLabel, seleccionado, placeholder = 'Selecciona una opción') {
         const opts = placeholder ? [`<option value="">${escaparHtml_(placeholder)}</option>`] : [];
         for (const item of (items || [])) {
@@ -317,59 +324,21 @@
         window.SisReuCore.state.folioFoco = '';
     }
 
-    function cambiarTabAtencion_(tabKey) {
-        if (!window.SisReuCore) return;
-        const permitidoLife = puedeVerLifesize_();
-        const tabNorm = (tabKey === 'LIFESIZE' && permitidoLife) ? 'LIFESIZE' : 'LISTADO';
-        window.SisReuCore.state.tabAtencion = tabNorm;
-
-        const tabBtnList = document.getElementById('sisreu-tab-listado');
-        const tabBtnLife = document.getElementById('sisreu-tab-lifesize');
-        const panelList = document.getElementById('sisreu-panel-listado');
-        const panelLife = document.getElementById('sisreu-panel-lifesize');
-
-        const esLife = tabNorm === 'LIFESIZE' && permitidoLife;
-
-        if (tabBtnList) {
-            tabBtnList.className = !esLife
-                ? 'px-4 py-2 rounded-xl text-xs font-extrabold uppercase bg-white text-[#249444] shadow-2xs border border-stone-200 cursor-pointer'
-                : 'px-4 py-2 rounded-xl text-xs font-extrabold uppercase text-stone-600 hover:text-stone-800 cursor-pointer';
-        }
-        if (tabBtnLife) {
-            tabBtnLife.className = esLife
-                ? 'px-4 py-2 rounded-xl text-xs font-extrabold uppercase bg-white text-[#249444] shadow-2xs border border-stone-200 cursor-pointer'
-                : 'px-4 py-2 rounded-xl text-xs font-extrabold uppercase text-stone-600 hover:text-stone-800 cursor-pointer';
-        }
-        if (panelList) panelList.classList.toggle('hidden', esLife);
-        if (panelLife) panelLife.classList.toggle('hidden', !esLife);
-        if (esLife) cargarIframeLifesizeAlCargar_();
-    }
-
-    function abrirLifesizeDelegado_(folio = '') {
+    function abrirLifesizeDesdeFila_(folio) {
         if (!puedeVerLifesize_()) return;
-        const activa = window.SisReuCore?.state?.solicitudActiva;
-        const salaReg = String(activa?.salaUrl || activa?.urlLifesize || activa?.enlaceLifesize || '').trim();
-        const folioLimpio = String(folio || obtenerFolioDeRegistro_(activa) || '').trim();
+        const folioLimpio = String(folio || '').trim();
+        const reg = (window.SisReuCore?.state?.reuniones || []).find(
+            (r) => obtenerFolioDeRegistro_(r) === folioLimpio
+        );
+        const salaReg = String(reg?.salaUrl || reg?.urlLifesize || reg?.enlaceLifesize || '').trim();
         const destino = obtenerUrlLifesize_(salaReg);
 
+        let abierta = null;
         if (window.SriSoReuPanel && typeof window.SriSoReuPanel.abrirLifesize === 'function') {
-            window.SriSoReuPanel.abrirLifesize(salaReg, folioLimpio);
-        } else if (destino) {
+            abierta = window.SriSoReuPanel.abrirLifesize(salaReg, folioLimpio);
+        }
+        if (!abierta && destino) {
             window.open(destino, '_blank', 'noopener,noreferrer');
-        }
-
-        const iframeLife = document.getElementById('sisreu-lifesize-iframe');
-        if (iframeLife && destino && iframeLife.src !== destino) {
-            iframeLife.src = destino;
-        }
-    }
-
-    function cargarIframeLifesizeAlCargar_() {
-        if (!puedeVerLifesize_()) return;
-        const iframeLife = document.getElementById('sisreu-lifesize-iframe');
-        const destino = obtenerUrlLifesize_();
-        if (iframeLife && destino && iframeLife.src !== destino) {
-            iframeLife.src = destino;
         }
     }
 
@@ -381,6 +350,7 @@
         const filas = window.SisReuCore.obtenerReunionesFiltradas_();
         const perms = window.SisReuCore.state.contexto.permisos;
         const mostrarColAcciones = puedeAtenderSolicitud_();
+        const mostrarLifesize = puedeVerLifesize_();
         const colspanVacio = mostrarColAcciones ? 6 : 5;
 
         if (contadorFiltro) {
@@ -410,9 +380,18 @@
             const hFin = formatearHoraInput_(r.horaFin);
             const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
 
+            const botonesAccion = [
+                mostrarLifesize
+                    ? `<button type="button" data-accion="lifesize" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#249444] bg-emerald-50 hover:bg-emerald-100 cursor-pointer">Lifesize</button>`
+                    : '',
+                perms.eliminar
+                    ? `<button type="button" data-accion="eliminar" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 cursor-pointer">Eliminar</button>`
+                    : ''
+            ].filter(Boolean).join('');
+
             const celdaAcciones = mostrarColAcciones
                 ? `<td class="px-3 py-2 text-right whitespace-nowrap">
-                    ${perms.eliminar ? `<button type="button" data-accion="eliminar" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 cursor-pointer">Eliminar</button>` : ''}
+                    <div class="inline-flex items-center justify-end gap-1.5">${botonesAccion}</div>
                 </td>`
                 : '';
 
@@ -467,7 +446,7 @@
         mostrarMensaje_(resp.mensaje, false);
     }
 
-    function enlazarEventos_(puedeRechazar, puedeLifesize, puedeResponder) {
+    function enlazarEventos_(puedeRechazar, puedeResponder) {
         const inpPart = document.getElementById('sisreu-participante-input');
         const dropdownPart = document.getElementById('sisreu-participantes-dropdown');
         const wrapperPart = document.getElementById('sisreu-participantes-wrapper');
@@ -544,6 +523,13 @@
         });
 
         cuerpoTabla?.addEventListener('click', (e) => {
+            const btnLife = e.target.closest('button[data-accion="lifesize"]');
+            if (btnLife) {
+                e.stopPropagation();
+                abrirLifesizeDesdeFila_(btnLife.getAttribute('data-id'));
+                return;
+            }
+
             if (puedeResponder) {
                 const btnDel = e.target.closest('button[data-accion="eliminar"]');
                 if (btnDel) {
@@ -568,12 +554,6 @@
                 document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
         });
-
-        document.getElementById('sisreu-tab-listado')?.addEventListener('click', () => cambiarTabAtencion_('LISTADO'));
-        if (puedeLifesize) {
-            document.getElementById('sisreu-tab-lifesize')?.addEventListener('click', () => cambiarTabAtencion_('LIFESIZE'));
-            document.getElementById('sisreu-btn-abrir-lifesize')?.addEventListener('click', () => abrirLifesizeDelegado_());
-        }
     }
 
     async function iniciarSubmoduloReunionesSis(opts = {}) {
@@ -585,12 +565,6 @@
         const estatusInicial = String(state.solicitudActiva?.estatus || 'SOLICITADA').toUpperCase();
         const puedeResponder = puedeAtenderSolicitud_();
         const puedeRechazar = puedeRechazar_();
-        const puedeLifesize = puedeVerLifesize_();
-        const urlLifesize = obtenerUrlLifesize_();
-
-        if (!puedeLifesize) {
-            state.tabAtencion = 'LISTADO';
-        }
 
         contenedor.innerHTML = `
             <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-stone-200/70 space-y-6">
@@ -660,85 +634,41 @@
                     </div>
                 </form>
 
-                <div class="space-y-4">
-                    <div class="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-stone-100 border border-stone-200/80">
-                        <button type="button" id="sisreu-tab-listado"
-                            class="px-4 py-2 rounded-xl text-xs font-extrabold uppercase bg-white text-[#249444] shadow-2xs border border-stone-200 cursor-pointer">
-                            Solicitudes
-                        </button>
-                        ${puedeLifesize ? `
-                        <button type="button" id="sisreu-tab-lifesize"
-                            class="px-4 py-2 rounded-xl text-xs font-extrabold uppercase text-stone-600 hover:text-stone-800 cursor-pointer">
-                            Lifesize
-                        </button>` : ''}
-                    </div>
-
-                    <div id="sisreu-panel-listado" class="space-y-3">
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <input id="sisreu-buscar" type="search" placeholder="Buscar solicitud por folio, solicitante o asunto..."
-                                class="w-full md:w-80 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            <div class="flex items-center gap-2.5">
-                                <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                                    <option value="TODOS">Todos los estatus</option>
-                                    ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, 'TODOS', '')}
-                                </select>
-                                <span id="sisreu-contador-filtro" class="text-xs font-semibold text-stone-500 whitespace-nowrap">0 solicitud(es)</span>
-                            </div>
-                        </div>
-
-                        <div class="max-h-[340px] overflow-y-auto overflow-x-auto rounded-2xl border border-stone-200/80">
-                            <table class="w-full text-left border-collapse table-fixed">
-                                <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600 sticky top-0 z-10">
-                                    <tr>
-                                        <th class="px-3 py-2.5 w-20">Folio</th>
-                                        <th class="px-3 py-2.5 w-52">Solicitante</th>
-                                        <th class="px-3 py-2.5">Asunto / Tema</th>
-                                        <th class="px-3 py-2.5 w-44">Fecha / Hora</th>
-                                        <th class="px-3 py-2.5 w-32">Estatus</th>
-                                        ${puedeResponder ? '<th class="px-3 py-2.5 w-28 text-right">Acciones</th>' : ''}
-                                    </tr>
-                                </thead>
-                                <tbody id="sisreu-tabla-body"></tbody>
-                            </table>
+                <div class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <input id="sisreu-buscar" type="search" placeholder="Buscar solicitud por folio, solicitante o asunto..."
+                            class="w-full md:w-80 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                        <div class="flex items-center gap-2.5">
+                            <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
+                                <option value="TODOS">Todos los estatus</option>
+                                ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, 'TODOS', '')}
+                            </select>
+                            <span id="sisreu-contador-filtro" class="text-xs font-semibold text-stone-500 whitespace-nowrap">0 solicitud(es)</span>
                         </div>
                     </div>
 
-                    ${puedeLifesize ? `
-                    <div id="sisreu-panel-lifesize" class="hidden space-y-4 bg-stone-50/70 p-4 md:p-5 rounded-2xl border border-stone-200/80">
-                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/80 pb-3">
-                            <div>
-                                <h4 class="text-xs font-extrabold uppercase tracking-wide text-stone-800">Conexión Lifesize</h4>
-                                <p id="sisreu-lifesize-estado" class="text-[11px] text-stone-500">
-                                    Acceso directo a <span class="font-mono font-semibold text-stone-700">${escaparHtml_(urlLifesize)}</span>
-                                </p>
-                            </div>
-                            <button type="button" id="sisreu-btn-abrir-lifesize"
-                                class="px-4 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
-                                Abrir Lifesize
-                            </button>
-                        </div>
-
-                        <div class="rounded-xl border border-stone-200 bg-white p-4 flex flex-wrap items-center justify-between gap-3">
-                            <div class="space-y-1">
-                                <p class="text-xs font-bold text-stone-800">Inicio de sesión en pestaña externa</p>
-                                <p class="text-[11px] text-stone-500">
-                                    Lifesize bloquea la carga embebida por políticas de seguridad del servidor. Usa <strong>Abrir Lifesize</strong> para iniciar sesión manualmente.
-                                </p>
-                            </div>
-                            <a href="${escaparHtml_(urlLifesize)}" target="_blank" rel="noopener noreferrer"
-                                class="text-[11px] font-mono font-semibold text-[#249444] hover:underline break-all">
-                                ${escaparHtml_(urlLifesize)}
-                            </a>
-                        </div>
-                    </div>` : ''}
+                    <div class="max-h-[340px] overflow-y-auto overflow-x-auto rounded-2xl border border-stone-200/80">
+                        <table class="w-full text-left border-collapse table-fixed">
+                            <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600 sticky top-0 z-10">
+                                <tr>
+                                    <th class="px-3 py-2.5 w-20">Folio</th>
+                                    <th class="px-3 py-2.5 w-52">Solicitante</th>
+                                    <th class="px-3 py-2.5">Asunto / Tema</th>
+                                    <th class="px-3 py-2.5 w-44">Fecha / Hora</th>
+                                    <th class="px-3 py-2.5 w-32">Estatus</th>
+                                    ${puedeResponder ? '<th class="px-3 py-2.5 w-40 text-right">Acciones</th>' : ''}
+                                </tr>
+                            </thead>
+                            <tbody id="sisreu-tabla-body"></tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
         `;
 
         poblarListaParticipantes_('');
         aplicarEstadoCamposPorModo_();
-        enlazarEventos_(puedeRechazar, puedeLifesize, puedeResponder);
-        cargarIframeLifesizeAlCargar_();
+        enlazarEventos_(puedeRechazar, puedeResponder);
         renderizarTablaReuniones_();
     }
 
