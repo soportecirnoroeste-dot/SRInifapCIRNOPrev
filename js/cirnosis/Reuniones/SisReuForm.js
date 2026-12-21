@@ -43,21 +43,6 @@
                     ? 'bg-amber-50 border-amber-200 text-amber-800'
                     : 'bg-stone-50 border-stone-200 text-stone-700';
 
-        const tabsHtml = `
-            <div class="flex items-center gap-2 border-b border-stone-200 pb-3">
-                <button type="button" data-tab-reu="SOLICITUDES"
-                    class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${tabActiva === 'SOLICITUDES' ? 'bg-[#249444] text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">
-                    Solicitudes
-                </button>
-                ${mostrarTabLifesize ? `
-                    <button type="button" data-tab-reu="LIFESIZE"
-                        class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${tabActiva === 'LIFESIZE' ? 'bg-stone-800 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">
-                        Lifesize
-                    </button>
-                ` : ''}
-            </div>
-        `;
-
         const chipsParticipantes = (participantesSeleccionados || []).map((p) => `
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
                 ${esc_(p.empNum)} - ${esc_(p.nombre)}
@@ -65,18 +50,27 @@
             </span>
         `).join('');
 
-        const filasHtml = lista.length > 0
+        // Lista de solicitudes / empleados en formato de tarjetas compactas (sin tabla nueva)
+        const listaHtml = lista.length > 0
             ? lista.map((r) => {
                 const folio = String(r.SRISReuId ?? r.reuId ?? r.folio ?? r.id ?? '').trim();
                 const esFoco = folioFoco && String(folioFoco) === folio;
                 const salaUrl = String(r.salaUrl || r.urlLifesize || r.enlaceLifesize || '').trim();
+                const participantesTxt = String(r.participantesTexto || '').trim();
                 return `
-                    <tr class="border-b border-stone-100 ${esFoco ? 'bg-amber-50/80' : 'hover:bg-stone-50/70'}">
-                        <td class="py-2.5 px-3 text-xs font-bold text-stone-800">#${esc_(folio)}</td>
-                        <td class="py-2.5 px-3 text-xs text-stone-700">${esc_(r.asunto || r.titulo || '')}</td>
-                        <td class="py-2.5 px-3 text-xs text-stone-600">${esc_(r.fecha || '')} ${esc_(r.horaInicio || '')}${r.horaFin ? ` - ${esc_(r.horaFin)}` : ''}</td>
-                        <td class="py-2.5 px-3 text-xs font-semibold text-[#249444]">${esc_(r.estatus || 'SOLICITADA')}</td>
-                        <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
+                    <div class="p-3.5 rounded-2xl border ${esFoco ? 'bg-amber-50/80 border-amber-300' : 'bg-white border-stone-200/80'} flex flex-wrap items-center justify-between gap-3">
+                        <div class="min-w-0 space-y-0.5">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-black text-stone-800">#${esc_(folio)}</span>
+                                <span class="text-xs font-bold text-stone-900">${esc_(r.asunto || r.titulo || '')}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#249444]">${esc_(r.estatus || 'SOLICITADA')}</span>
+                            </div>
+                            <p class="text-[11px] text-stone-500">
+                                ${esc_(r.fecha || '')} ${esc_(r.horaInicio || '')}${r.horaFin ? ` - ${esc_(r.horaFin)}` : ''}
+                                ${participantesTxt ? ` · ${esc_(participantesTxt)}` : ''}
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
                             ${mostrarTabLifesize ? `
                                 <button type="button" data-abrir-lifesize="${esc_(folio)}" data-sala-url="${esc_(salaUrl)}"
                                     class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-[11px] font-bold text-[#249444] cursor-pointer">
@@ -89,11 +83,11 @@
                                     Atender
                                 </button>
                             ` : ''}
-                        </td>
-                    </tr>
+                        </div>
+                    </div>
                 `;
             }).join('')
-            : `<tr><td colspan="5" class="py-6 text-center text-xs text-stone-400">No hay solicitudes de reunión registradas.</td></tr>`;
+            : `<div class="py-6 text-center text-xs text-stone-400">No hay solicitudes de reunión registradas.</div>`;
 
         const contenidoSolicitudes = `
             <form id="form-solicitar-reunion-sis" class="grid grid-cols-1 md:grid-cols-4 gap-3 bg-stone-50/80 p-4 rounded-2xl border border-stone-200/70">
@@ -121,7 +115,7 @@
                 </div>
 
                 <div class="md:col-span-3">
-                    <label class="block text-[11px] font-bold text-stone-600 mb-1">Participante (empleado o nombre)</label>
+                    <label class="block text-[11px] font-bold text-stone-600 mb-1">Participantes (empleados)</label>
                     <div class="flex gap-2">
                         <input id="reu-participante-input" list="reu-catalogo-participantes" type="text"
                             placeholder="Escribe número o nombre..."
@@ -147,20 +141,7 @@
                 </div>
             </form>
 
-            <div class="overflow-x-auto border border-stone-200/80 rounded-2xl">
-                <table class="w-full text-left border-collapse">
-                    <thead class="bg-stone-50 text-[11px] font-bold uppercase text-stone-500 border-b border-stone-200">
-                        <tr>
-                            <th class="py-2.5 px-3">Folio</th>
-                            <th class="py-2.5 px-3">Asunto</th>
-                            <th class="py-2.5 px-3">Horario</th>
-                            <th class="py-2.5 px-3">Estatus</th>
-                            <th class="py-2.5 px-3 text-right">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>${filasHtml}</tbody>
-                </table>
-            </div>
+            <div class="space-y-2.5">${listaHtml}</div>
         `;
 
         const folioInicial = String(core.state.solicitudActiva?.SRISReuId ?? folioFoco ?? '').trim();
@@ -190,6 +171,21 @@
                         Guardar enlace en folio
                     </button>
                 </div>
+            </div>
+        `;
+
+        const tabsHtml = `
+            <div class="flex items-center gap-2 border-b border-stone-200 pb-3">
+                <button type="button" data-tab-reu="SOLICITUDES"
+                    class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${tabActiva === 'SOLICITUDES' ? 'bg-[#249444] text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">
+                    Solicitudes
+                </button>
+                ${mostrarTabLifesize ? `
+                    <button type="button" data-tab-reu="LIFESIZE"
+                        class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${tabActiva === 'LIFESIZE' ? 'bg-stone-800 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">
+                        Lifesize
+                    </button>
+                ` : ''}
             </div>
         `;
 
