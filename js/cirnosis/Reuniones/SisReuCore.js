@@ -115,9 +115,20 @@
     }
 
     function obtenerFolioRegistro_(reg) {
+        if (window.SisReuCasc && typeof window.SisReuCasc.obtenerFolioRegistro_ === 'function') {
+            return window.SisReuCasc.obtenerFolioRegistro_(reg);
+        }
         if (!reg || typeof reg !== 'object') return '';
         const raw = reg.SRISReuId ?? reg.reuId ?? reg.folio ?? reg.id ?? '';
         return String(raw).trim().replace(/^#/, '');
+    }
+
+    function esRegistroVencido_(reg) {
+        if (!reg) return false;
+        if (window.SisReuCasc && typeof window.SisReuCasc.esRegistroVencido_ === 'function') {
+            return window.SisReuCasc.esRegistroVencido_(reg);
+        }
+        return String(reg.estatus || '').trim().toUpperCase() === 'VENCIDA';
     }
 
     function seleccionarSolicitudPorFolio_(folio) {
@@ -130,6 +141,12 @@
             const idReg = obtenerFolioRegistro_(r);
             return idReg === clave || String(r?.id ?? '').trim() === clave;
         }) || null;
+
+        if (encontrada && esRegistroVencido_(encontrada)) {
+            state.solicitudActiva = null;
+            state.editandoId = null;
+            return null;
+        }
 
         state.solicitudActiva = encontrada;
         if (encontrada) {
@@ -403,6 +420,14 @@
             return solicitarReunion_(payload);
         }
 
+        if (state.solicitudActiva && esRegistroVencido_(state.solicitudActiva)) {
+            const folio = obtenerFolioRegistro_(state.solicitudActiva);
+            return {
+                ok: false,
+                mensaje: `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender.`
+            };
+        }
+
         const validacion = validarDatosReunion_(payload);
         if (!validacion.valido) {
             return { ok: false, mensaje: validacion.mensaje };
@@ -467,6 +492,9 @@
     function prepararEdicion_(id) {
         const clave = String(id || '').trim().replace(/^#/, '');
         const encontrada = state.reuniones.find((r) => obtenerFolioRegistro_(r) === clave || String(r.id) === clave) || null;
+        if (encontrada && esRegistroVencido_(encontrada)) {
+            return { bloqueada: true, estatus: 'VENCIDA', registro: encontrada };
+        }
         state.solicitudActiva = encontrada;
         state.editandoId = encontrada ? (encontrada.id ?? obtenerFolioRegistro_(encontrada)) : null;
         return encontrada;
@@ -493,14 +521,27 @@
     function obtenerReunionesFiltradas_() {
         const txt = String(state.filtroTexto || '').trim().toLowerCase();
         const est = String(state.filtroEstatus || 'TODOS').trim().toUpperCase();
+        const fechaSis = window.SisReuCasc?.obtenerFechaSistemaIso_
+            ? window.SisReuCasc.obtenerFechaSistemaIso_()
+            : '';
 
         return state.reuniones.filter((r) => {
-            const cumpleEst = est === 'TODOS' || String(r.estatus || '').toUpperCase() === est;
+            const estVisual = window.SisReuCasc?.resolverEstatusVisual_
+                ? window.SisReuCasc.resolverEstatusVisual_(r, fechaSis)
+                : String(r.estatus || '').toUpperCase();
+            const cumpleEst = est === 'TODOS' || estVisual === est || String(r.estatus || '').toUpperCase() === est;
             if (!cumpleEst) return false;
             if (!txt) return true;
             const bolsa = `${obtenerFolioRegistro_(r)} ${r.asunto || ''} ${r.titulo || ''} ${r.solicitanteNombre || ''} ${r.solicitanteEmpNum || ''} ${r.participantesTexto || ''}`.toLowerCase();
             return bolsa.includes(txt);
         });
+    }
+
+    function obtenerReunionesOrdenadas_() {
+        const base = obtenerReunionesFiltradas_();
+        if (!window.SisReuCasc?.compararPorEstatusYCercania_) return base;
+        const fechaSis = window.SisReuCasc.obtenerFechaSistemaIso_();
+        return [...base].sort((a, b) => window.SisReuCasc.compararPorEstatusYCercania_(a, b, fechaSis));
     }
 
     window.SisReuCore = {
@@ -515,6 +556,7 @@
         prepararEdicion_,
         cancelarEdicion_,
         eliminarReunion_,
-        obtenerReunionesFiltradas_
+        obtenerReunionesFiltradas_,
+        obtenerReunionesOrdenadas_
     };
 })(window);

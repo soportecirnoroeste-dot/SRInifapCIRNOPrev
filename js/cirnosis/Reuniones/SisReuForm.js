@@ -2,13 +2,6 @@
     'use strict';
 
     const LIFESIZE_URL_FALLBACK = 'https://login.lifesizecloud.com/ls/login';
-    const ESTATUS_CERRADOS_VENCIMIENTO_ = new Set([
-        'CANCELADA',
-        'RECHAZADA',
-        'COMPLETADA',
-        'FINALIZADA',
-        'ATENDIDA'
-    ]);
 
     function obtenerContenedor_() {
         return document.getElementById('app-container') || document.querySelector('main') || document.body;
@@ -62,40 +55,23 @@
     }
 
     function obtenerFolioDeRegistro_(r) {
+        if (window.SisReuCasc && typeof window.SisReuCasc.obtenerFolioRegistro_ === 'function') {
+            return window.SisReuCasc.obtenerFolioRegistro_(r);
+        }
         if (!r || typeof r !== 'object') return '';
         const raw = r.SRISReuId ?? r.reuId ?? r.folio ?? r.id ?? '';
         return String(raw).trim().replace(/^#/, '');
     }
 
-    function compararFolios_(a, b) {
-        const fa = obtenerFolioDeRegistro_(a);
-        const fb = obtenerFolioDeRegistro_(b);
-        const na = Number(fa);
-        const nb = Number(fb);
-        const aEsNum = fa !== '' && Number.isFinite(na);
-        const bEsNum = fb !== '' && Number.isFinite(nb);
-
-        if (aEsNum && bEsNum) return na - nb;
-        return fa.localeCompare(fb, 'es', { numeric: true, sensitivity: 'base' });
-    }
-
-    function obtenerFechaSistemaIso_() {
-        const hoy = new Date();
-        const y = hoy.getFullYear();
-        const m = String(hoy.getMonth() + 1).padStart(2, '0');
-        const d = String(hoy.getDate()).padStart(2, '0');
-        return `${y}-${m}-${d}`;
-    }
-
     function formatearFechaInput_(rawFecha) {
+        if (window.SisReuCasc && typeof window.SisReuCasc.normalizarFechaIso_ === 'function') {
+            return window.SisReuCasc.normalizarFechaIso_(rawFecha);
+        }
         const txt = String(rawFecha || '').trim();
         if (!txt) return '';
         if (/^\d{4}-\d{2}-\d{2}/.test(txt)) return txt.slice(0, 10);
         const d = new Date(txt);
-        if (!isNaN(d.getTime())) {
-            return d.toISOString().slice(0, 10);
-        }
-        return txt;
+        return isNaN(d.getTime()) ? txt : d.toISOString().slice(0, 10);
     }
 
     function formatearHoraInput_(rawHora) {
@@ -105,75 +81,11 @@
         return match ? match[1] : txt;
     }
 
-    function fechaIsoADias_(fechaIso) {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaIso)) return null;
-        const [y, m, d] = fechaIso.split('-').map(Number);
-        return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
-    }
-
-    function resolverEstatusVisual_(registro, fechaSistemaIso) {
-        const base = String(registro?.estatus || 'SOLICITADA').trim().toUpperCase();
-        const fechaIso = formatearFechaInput_(registro?.fecha);
-        if (
-            base !== 'VENCIDA' &&
-            !ESTATUS_CERRADOS_VENCIMIENTO_.has(base) &&
-            fechaIso &&
-            /^\d{4}-\d{2}-\d{2}$/.test(fechaIso) &&
-            fechaIso < fechaSistemaIso
-        ) {
-            return 'VENCIDA';
+    function resolverEstatusVisual_(registro) {
+        if (window.SisReuCasc && typeof window.SisReuCasc.resolverEstatusVisual_ === 'function') {
+            return window.SisReuCasc.resolverEstatusVisual_(registro);
         }
-        return base;
-    }
-
-    function grupoPrioridadEstatus_(estatusVisual) {
-        if (estatusVisual === 'VENCIDA') return 1;
-        if (ESTATUS_CERRADOS_VENCIMIENTO_.has(estatusVisual)) return 2;
-        return 0; // Activas / pendientes de atender
-    }
-
-    function compararPorEstatusYCercania_(a, b, fechaSistemaIso) {
-        const estA = resolverEstatusVisual_(a, fechaSistemaIso);
-        const estB = resolverEstatusVisual_(b, fechaSistemaIso);
-
-        const prioA = grupoPrioridadEstatus_(estA);
-        const prioB = grupoPrioridadEstatus_(estB);
-        if (prioA !== prioB) return prioA - prioB;
-
-        const fechaA = formatearFechaInput_(a?.fecha);
-        const fechaB = formatearFechaInput_(b?.fecha);
-        const diasSis = fechaIsoADias_(fechaSistemaIso);
-        const diasA = fechaIsoADias_(fechaA);
-        const diasB = fechaIsoADias_(fechaB);
-
-        if (prioA === 0) {
-            // Activas: más cercanas a la fecha del sistema primero (hoy = 0, mañana = 1, ...)
-            const distA = (diasSis !== null && diasA !== null) ? Math.abs(diasA - diasSis) : Number.MAX_SAFE_INTEGER;
-            const distB = (diasSis !== null && diasB !== null) ? Math.abs(diasB - diasSis) : Number.MAX_SAFE_INTEGER;
-            if (distA !== distB) return distA - distB;
-            if (fechaA !== fechaB) return fechaA.localeCompare(fechaB);
-
-            const horaA = formatearHoraInput_(a?.horaInicio) || '99:99';
-            const horaB = formatearHoraInput_(b?.horaInicio) || '99:99';
-            if (horaA !== horaB) return horaA.localeCompare(horaB);
-        } else if (prioA === 1) {
-            // Vencidas: la que venció más recientemente primero
-            if (fechaA !== fechaB) return fechaB.localeCompare(fechaA);
-        } else {
-            // Cerradas: más cercanas a la fecha del sistema primero
-            const distA = (diasSis !== null && diasA !== null) ? Math.abs(diasA - diasSis) : Number.MAX_SAFE_INTEGER;
-            const distB = (diasSis !== null && diasB !== null) ? Math.abs(diasB - diasSis) : Number.MAX_SAFE_INTEGER;
-            if (distA !== distB) return distA - distB;
-            if (fechaA !== fechaB) return fechaB.localeCompare(fechaA);
-        }
-
-        if (estA !== estB) return estA.localeCompare(estB, 'es');
-        return compararFolios_(a, b);
-    }
-
-    function esRegistroVencido_(registro) {
-        if (!registro) return false;
-        return resolverEstatusVisual_(registro, obtenerFechaSistemaIso_()) === 'VENCIDA';
+        return String(registro?.estatus || 'SOLICITADA').trim().toUpperCase();
     }
 
     function clasesBadgeEstatus_(estatus) {
@@ -377,10 +289,8 @@
         if (!reg) return;
 
         const folio = obtenerFolioDeRegistro_(reg);
-        if (esRegistroVencido_(reg)) {
-            if (window.SisReuCore && typeof window.SisReuCore.cancelarEdicion_ === 'function') {
-                window.SisReuCore.cancelarEdicion_();
-            }
+        if (reg.bloqueada || resolverEstatusVisual_(reg) === 'VENCIDA') {
+            window.SisReuCore?.cancelarEdicion_?.();
             mostrarMensaje_(
                 `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
                 true
@@ -391,7 +301,7 @@
         const tituloEl = document.getElementById('sisreu-titulo');
         if (!tituloEl) return;
 
-        const estatusVal = resolverEstatusVisual_(reg, obtenerFechaSistemaIso_());
+        const estatusVal = resolverEstatusVisual_(reg);
 
         tituloEl.value = reg.titulo || reg.asunto || '';
         actualizarEstatusSuperiorDerecha_(estatusVal, folio);
@@ -424,13 +334,10 @@
             return;
         }
 
-        const idStr = String(id || '').trim();
-        const regBase = (window.SisReuCore?.state?.reuniones || []).find(
-            (r) => obtenerFolioDeRegistro_(r) === idStr || String(r.id ?? '').trim() === idStr
-        );
-
-        if (regBase && esRegistroVencido_(regBase)) {
-            const folio = obtenerFolioDeRegistro_(regBase);
+        const res = window.SisReuCore.prepararEdicion_(String(id || '').trim());
+        if (!res) return;
+        if (res.bloqueada) {
+            const folio = obtenerFolioDeRegistro_(res.registro) || String(id || '').trim();
             mostrarMensaje_(
                 `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
                 true
@@ -438,19 +345,7 @@
             return;
         }
 
-        const reg = window.SisReuCore.prepararEdicion_(idStr);
-        if (!reg) return;
-        if (esRegistroVencido_(reg)) {
-            const folio = obtenerFolioDeRegistro_(reg);
-            window.SisReuCore.cancelarEdicion_?.();
-            mostrarMensaje_(
-                `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
-                true
-            );
-            return;
-        }
-
-        cargarDetalleEnFormulario_(reg);
+        cargarDetalleEnFormulario_(res);
         document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
@@ -465,10 +360,6 @@
         if (!folio) return;
 
         const registro = (window.SisReuCore.state.reuniones || []).find((r) => obtenerFolioDeRegistro_(r) === folio);
-        if (registro) {
-            window.SisReuCore.state.solicitudActiva = registro;
-        }
-
         const selectorSeguro = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
             ? CSS.escape(folio)
             : folio.replace(/["\\]/g, '\\$&');
@@ -479,12 +370,12 @@
         }
 
         if (registro && document.getElementById('sisreu-titulo')) {
-            if (esRegistroVencido_(registro)) {
+            const idReal = registro.id ?? obtenerFolioDeRegistro_(registro);
+            const res = window.SisReuCore.prepararEdicion_(idReal);
+            if (res?.bloqueada) {
                 mostrarMensaje_(`La solicitud #${folio} está VENCIDA y ya no se puede atender.`, true);
-            } else {
-                const idReal = registro.id ?? obtenerFolioDeRegistro_(registro);
-                window.SisReuCore.prepararEdicion_(idReal);
-                cargarDetalleEnFormulario_(registro);
+            } else if (res) {
+                cargarDetalleEnFormulario_(res);
             }
         }
 
@@ -514,9 +405,9 @@
         const contadorFiltro = document.getElementById('sisreu-contador-filtro');
         if (!cuerpo || !window.SisReuCore) return;
 
-        const fechaSistemaIso = obtenerFechaSistemaIso_();
-        const filasBase = window.SisReuCore.obtenerReunionesFiltradas_() || [];
-        const filas = [...filasBase].sort((a, b) => compararPorEstatusYCercania_(a, b, fechaSistemaIso));
+        const filas = window.SisReuCore.obtenerReunionesOrdenadas_
+            ? window.SisReuCore.obtenerReunionesOrdenadas_()
+            : (window.SisReuCore.obtenerReunionesFiltradas_() || []);
         const perms = window.SisReuCore.state.contexto.permisos || {};
         const mostrarColAcciones = puedeAtenderSolicitud_();
         const puedeEditar = puedeEditarSolicitud_();
@@ -549,7 +440,7 @@
             const hIni = formatearHoraInput_(r.horaInicio);
             const hFin = formatearHoraInput_(r.horaFin);
             const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
-            const estatusVisual = resolverEstatusVisual_(r, fechaSistemaIso);
+            const estatusVisual = resolverEstatusVisual_(r);
             const esVencida = estatusVisual === 'VENCIDA';
             const badgeClases = clasesBadgeEstatus_(estatusVisual);
 
@@ -591,16 +482,6 @@
     }
 
     async function guardarConEstatus_(estatusObjetivo) {
-        const activa = window.SisReuCore?.state?.solicitudActiva;
-        if (activa && esRegistroVencido_(activa)) {
-            const folio = obtenerFolioDeRegistro_(activa);
-            mostrarMensaje_(
-                `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender.`,
-                true
-            );
-            return;
-        }
-
         if (!estaEnModoAtencion_()) {
             intentarAgregarParticipanteDesdeInput_();
         }
@@ -747,6 +628,10 @@
             }
 
             const reg = window.SisReuCore.prepararEdicion_(id);
+            if (reg?.bloqueada) {
+                mostrarMensaje_(`La solicitud #${id} está VENCIDA y ya no se puede atender.`, true);
+                return;
+            }
             if (reg) {
                 cargarDetalleEnFormulario_(reg);
                 document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -760,7 +645,7 @@
 
         const state = await window.SisReuCore.inicializar_(opts);
         const folioInicial = obtenerFolioDeRegistro_(state.solicitudActiva) || String(state.folioFoco || '').trim();
-        const estatusInicial = resolverEstatusVisual_(state.solicitudActiva, obtenerFechaSistemaIso_());
+        const estatusInicial = resolverEstatusVisual_(state.solicitudActiva);
         const puedeResponder = puedeAtenderSolicitud_();
         const puedeRechazar = puedeRechazar_();
 
