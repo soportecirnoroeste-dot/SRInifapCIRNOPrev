@@ -1,6 +1,3 @@
-// ========================================================
-// PANEL SECUNDARIO: SOLICITUDES DE REUNIÓN (SolReu + Lifesize)
-// ========================================================
 (function () {
     const CLAVE_ABRIR_MODULO = 'sri_reu_abrir_modulo';
     const CLAVE_FOCO_ID = 'sri_reu_foco_id';
