@@ -15,15 +15,15 @@
     }
 
     function obtenerUrlLifesize_(urlSala = '') {
-        const panel = window.SriSoReuPanel;
-        if (panel && typeof panel.obtenerUrlLifesize === 'function') {
-            return panel.obtenerUrlLifesize(urlSala);
-        }
-        if (panel && typeof panel.normalizarUrlLifesize === 'function') {
-            return panel.normalizarUrlLifesize(urlSala) || panel.LIFESIZE_PORTAL_URL || '';
-        }
-        return String(urlSala || '').trim() || panel?.LIFESIZE_PORTAL_URL || '';
+    const panel = window.SriSoReuPanel;
+    if (panel && typeof panel.obtenerUrlLifesize === 'function') {
+        return panel.obtenerUrlLifesize(urlSala);
     }
+    if (panel && typeof panel.normalizarUrlLifesize === 'function') {
+        return panel.normalizarUrlLifesize(urlSala) || panel.LIFESIZE_PORTAL_URL || '';
+    }
+    return String(urlSala || '').trim() || panel?.LIFESIZE_PORTAL_URL || '';
+}
 
     function construirOpcionesSelect_(items, getVal, getLabel, seleccionado, placeholder = 'Selecciona una opción') {
         const opts = placeholder ? [`<option value="">${escaparHtml_(placeholder)}</option>`] : [];
