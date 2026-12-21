@@ -15,15 +15,15 @@
     }
 
     function obtenerUrlLifesize_(urlSala = '') {
-    const panel = window.SriSoReuPanel;
-    if (panel && typeof panel.obtenerUrlLifesize === 'function') {
-        return panel.obtenerUrlLifesize(urlSala);
+        const panel = window.SriSoReuPanel;
+        if (panel && typeof panel.obtenerUrlLifesize === 'function') {
+            return panel.obtenerUrlLifesize(urlSala);
+        }
+        if (panel && typeof panel.normalizarUrlLifesize === 'function') {
+            return panel.normalizarUrlLifesize(urlSala) || panel.LIFESIZE_PORTAL_URL || '';
+        }
+        return String(urlSala || '').trim() || panel?.LIFESIZE_PORTAL_URL || '';
     }
-    if (panel && typeof panel.normalizarUrlLifesize === 'function') {
-        return panel.normalizarUrlLifesize(urlSala) || panel.LIFESIZE_PORTAL_URL || '';
-    }
-    return String(urlSala || '').trim() || panel?.LIFESIZE_PORTAL_URL || '';
-}
 
     function construirOpcionesSelect_(items, getVal, getLabel, seleccionado, placeholder = 'Selecciona una opción') {
         const opts = placeholder ? [`<option value="">${escaparHtml_(placeholder)}</option>`] : [];
@@ -341,6 +341,7 @@
         }
         if (panelList) panelList.classList.toggle('hidden', esLife);
         if (panelLife) panelLife.classList.toggle('hidden', !esLife);
+        if (esLife) cargarIframeLifesizeAlCargar_();
     }
 
     function abrirLifesizeDelegado_(folio = '') {
@@ -357,14 +358,16 @@
         }
 
         const iframeLife = document.getElementById('sisreu-lifesize-iframe');
-        if (iframeLife && destino && !iframeLife.src) iframeLife.src = destino;
+        if (iframeLife && destino && iframeLife.src !== destino) {
+            iframeLife.src = destino;
+        }
     }
 
     function cargarIframeLifesizeAlCargar_() {
         if (!puedeVerLifesize_()) return;
         const iframeLife = document.getElementById('sisreu-lifesize-iframe');
         const destino = obtenerUrlLifesize_();
-        if (iframeLife && destino && !iframeLife.src) {
+        if (iframeLife && destino && iframeLife.src !== destino) {
             iframeLife.src = destino;
         }
     }
