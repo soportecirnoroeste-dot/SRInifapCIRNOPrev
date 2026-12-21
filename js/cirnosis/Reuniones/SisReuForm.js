@@ -252,8 +252,11 @@
         renderizarParticipantesSeleccionados_();
     }
 
+    let modoEdicionCampos_ = false;
+
     function aplicarEstadoCamposPorModo_() {
-        const soloRespuesta = estaEnModoAtencion_();
+        const enAtencion = estaEnModoAtencion_();
+        const bloquearCamposBase = enAtencion && !modoEdicionCampos_;
         cerrarDropdownParticipantes_();
 
         const bloqueados = [
@@ -267,12 +270,12 @@
         bloqueados.forEach((id) => {
             const el = document.getElementById(id);
             if (!el) return;
-            el.disabled = soloRespuesta;
-            el.classList.toggle('bg-stone-100', soloRespuesta);
-            el.classList.toggle('text-stone-500', soloRespuesta);
-            el.classList.toggle('cursor-not-allowed', soloRespuesta);
-            el.classList.toggle('bg-white', !soloRespuesta);
-            el.classList.toggle('text-stone-800', !soloRespuesta);
+            el.disabled = bloquearCamposBase;
+            el.classList.toggle('bg-stone-100', bloquearCamposBase);
+            el.classList.toggle('text-stone-500', bloquearCamposBase);
+            el.classList.toggle('cursor-not-allowed', bloquearCamposBase);
+            el.classList.toggle('bg-white', !bloquearCamposBase);
+            el.classList.toggle('text-stone-800', !bloquearCamposBase);
         });
 
         const txtAcuerdos = document.getElementById('sisreu-acuerdos');
