@@ -1,3 +1,4 @@
+// js/router.js
 (function () {
     const A = window.SriAislamiento || null;
 
@@ -94,6 +95,23 @@
     let nombreCortoUrl = (params.get('depto') || '').toLowerCase().trim();
     let seccionUrl = tieneSeccionEnUrl ? normalizarTexto(params.get('seccion')) : '';
 
+    const focoReu = (window.SriSoReuPanel && typeof window.SriSoReuPanel.consumirFocoSolicitud === 'function')
+        ? window.SriSoReuPanel.consumirFocoSolicitud()
+        : { abrir: false, folio: '' };
+
+    const abrirReunionesPorFoco = Boolean(focoReu && focoReu.abrir);
+    if (abrirReunionesPorFoco) {
+        if (!nombreCortoUrl) {
+            nombreCortoUrl = 'cirnosis';
+        }
+        window.__sriReuFocoFolio = focoReu.folio ? String(focoReu.folio).trim() : '';
+        if (!seccionUrl) {
+            seccionUrl = 'reuniones';
+        }
+    } else {
+        window.__sriReuFocoFolio = '';
+    }
+
     if (!nombreCortoUrl) {
         nombreCortoUrl = String(leerNs('depto_activo_actual', true) || '').toLowerCase().trim();
     }
@@ -185,6 +203,35 @@
         return window.AppPermisos.puedeVerSubmodulo(depClave, seccionId);
     }
 
+    function buscarOpcionReuniones_(options) {
+        if (!Array.isArray(options)) return null;
+        return options.find(opt => {
+            const idNorm = normalizarTexto(opt?.id);
+            const titleNorm = normalizarTexto(opt?.title);
+            const actionNorm = normalizarTexto(opt?.action);
+            return (
+                idNorm.includes('reu') ||
+                titleNorm.includes('reunion') ||
+                actionNorm.includes('reu') ||
+                actionNorm.includes('reunion')
+            );
+        }) || null;
+    }
+
+    function aplicarFocoFolioReunionSiExiste_() {
+        const folio = String(window.__sriReuFocoFolio || '').trim();
+        if (!folio) return;
+        try {
+            if (window.cirnosisReuniones && typeof window.cirnosisReuniones.enfocar === 'function') {
+                window.cirnosisReuniones.enfocar(folio);
+            } else if (typeof window.enfocarSolicitudReunion === 'function') {
+                window.enfocarSolicitudReunion(folio);
+            }
+        } catch (err) {
+            console.warn("No se pudo aplicar foco de folio de reunión:", err);
+        }
+    }
+
     const script = document.createElement('script');
     script.src = `js/${nombreCortoUrl}/${nombreCortoUrl}.js`;
     script.onload = async () => {
@@ -215,7 +262,7 @@
             if (!contenedorApp) return;
 
             if (seccionUrl) {
-                const opcionEncontrada = deptoData.options.find(opt => {
+                let opcionEncontrada = deptoData.options.find(opt => {
                     const idNorm = normalizarTexto(opt.id);
                     const titleNorm = normalizarTexto(opt.title);
                     return idNorm === seccionUrl ||
@@ -223,6 +270,10 @@
                         (idNorm && seccionUrl.includes(idNorm)) ||
                         (titleNorm && titleNorm.includes(seccionUrl));
                 });
+
+                if (!opcionEncontrada && abrirReunionesPorFoco) {
+                    opcionEncontrada = buscarOpcionReuniones_(deptoData.options);
+                }
 
                 const idParaValidar = opcionEncontrada ? normalizarTexto(opcionEncontrada.id) : seccionUrl;
 
@@ -261,11 +312,15 @@
                     } else if (typeof window[`renderizarListado${nombrePascalCase}Sis`] === 'function') {
                         window[`renderizarListado${nombrePascalCase}Sis`]();
                         ejecutado = true;
+                    } else if (abrirReunionesPorFoco && typeof window.mostrarVistaReunionesSis === 'function') {
+                        window.mostrarVistaReunionesSis();
+                        ejecutado = true;
                     }
                 }
 
                 if (ejecutado) {
                     setTimeout(() => {
+                        aplicarFocoFolioReunionSiExiste_();
                         if (typeof window.actualizarBotonRegresar === 'function') {
                             window.actualizarBotonRegresar('submodulo', nombreCortoUrl);
                         }
