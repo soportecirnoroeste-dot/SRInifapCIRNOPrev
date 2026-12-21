@@ -19,11 +19,12 @@
 
     function normalizarPermisos_(permisosRaw) {
         const p = permisosRaw && typeof permisosRaw === 'object' ? permisosRaw : {};
-        const nivel = Number(p.nivper ?? p.nivel ?? 0) || 0;
+        const nivel = Number(p.nivper ?? p.nivPer ?? p.nivel ?? 0) || 0;
         const ver = p.ver === 1 || p.ver === true || nivel >= 1;
         const agregar = p.agregar === 1 || p.agregar === true || nivel >= 2 || p.poderTotal === 1;
         const editar = p.editar === 1 || p.editar === true || nivel >= 3 || p.esAdmin === 1 || p.poderTotal === 1;
         const eliminar = p.eliminar === 1 || p.eliminar === true || nivel >= 4 || p.esAdmin === 1 || p.poderTotal === 1;
+        const lifesize = nivel > 3;
 
         return {
             nivel,
@@ -31,6 +32,7 @@
             agregar,
             editar,
             eliminar,
+            lifesize,
             puedeGuardar: agregar || editar
         };
     }
@@ -51,6 +53,11 @@
     function puedeResponderSolicitud_(nivelAcceso) {
         const niv = Number(nivelAcceso) || 0;
         return niv >= 3 && niv <= 5;
+    }
+
+    function puedeVerLifesize_(nivelAcceso) {
+        const niv = Number(nivelAcceso) || 0;
+        return niv > 3;
     }
 
     function ordenarParticipantesAlfabetico_(lista = []) {
@@ -112,6 +119,7 @@
         normalizarPermisos_,
         esDepartamentoSistemas_,
         puedeResponderSolicitud_,
+        puedeVerLifesize_,
         ordenarParticipantesAlfabetico_,
         filtrarParticipantesPorTexto_,
         obtenerParticipantesRegional_
