@@ -16,6 +16,44 @@ window.manejarAccionSeccionCirnosis = function (idOpt) {
     manejarAccionSeccionSis(idOpt);
 };
 
+function storageNsSis_() {
+    return window.SriAislamiento || null;
+}
+
+function leerNsSis_(clave, fallbackSession = false, fallbackLocal = false) {
+    const A = storageNsSis_();
+    if (A) return A.getItem(clave, { allowLegacyFallback: false });
+    try {
+        if (fallbackSession) {
+            const v = sessionStorage.getItem(clave);
+            if (v !== null && v !== undefined) return v;
+        }
+        if (fallbackLocal) {
+            const v = localStorage.getItem(clave);
+            if (v !== null && v !== undefined) return v;
+        }
+    } catch (_) { }
+    return null;
+}
+
+function escribirNsSis_(clave, valor) {
+    const A = storageNsSis_();
+    if (A) {
+        A.setItem(clave, valor);
+        return;
+    }
+    try { sessionStorage.setItem(clave, String(valor ?? '')); } catch (_) { }
+}
+
+function borrarNsSis_(clave) {
+    const A = storageNsSis_();
+    if (A) {
+        A.removeItem(clave, { removeLegacy: false });
+        return;
+    }
+    try { sessionStorage.removeItem(clave); } catch (_) { }
+}
+
 function cifrarRutaInternaSis_(claveDep, subId = '') {
     const depLimpio = String(claveDep || window.cirnosisConfig?.claveDep || '7').trim();
     if (window.SriRutaSegura && typeof window.SriRutaSegura.cifrar === 'function') {
@@ -38,12 +76,15 @@ function construirUrlProtegidaSis_(subId = '') {
 
 function obtenerFolioReunionPendienteSis_() {
     try {
+        if (window.__sriReuFocoFolio) {
+            return String(window.__sriReuFocoFolio).trim();
+        }
         const params = new URLSearchParams(window.location.search || '');
         const hashMatch = String(window.location.hash || '').match(/^#reu-(\d+)$/);
         return String(
             params.get('reuId') ||
             (hashMatch ? hashMatch[1] : '') ||
-            sessionStorage.getItem('sri_reu_foco_id') ||
+            leerNsSis_('sri_reu_foco_id', true, false) ||
             ''
         ).trim();
     } catch (e) {
@@ -53,13 +94,14 @@ function obtenerFolioReunionPendienteSis_() {
 
 function pedirAbrirReunionesSis_() {
     try {
+        if (window.__sriReuFocoFolio) return true;
         const params = new URLSearchParams(window.location.search || '');
         const subParam = String(params.get('sub') || params.get('seccion') || '').trim().toLowerCase();
         const modParam = String(params.get('modulo') || '').trim().toLowerCase();
         return (
             subParam.includes('reun') ||
             modParam.includes('reun') ||
-            sessionStorage.getItem('sri_reu_abrir_modulo') === '1' ||
+            leerNsSis_('sri_reu_abrir_modulo', true, false) === '1' ||
             Boolean(obtenerFolioReunionPendienteSis_())
         );
     } catch (e) {
@@ -72,8 +114,8 @@ function leerEstadoRutaSis_(event) {
     const params = new URLSearchParams(window.location.search || '');
     const deptoQuery = String(
         params.get('depto') ||
-        sessionStorage.getItem('depto_activo') ||
-        localStorage.getItem('depto_activo_actual') ||
+        leerNsSis_('depto_activo', true, false) ||
+        leerNsSis_('depto_activo_actual', false, true) ||
         ''
     ).toLowerCase().trim();
 
@@ -88,7 +130,7 @@ function leerEstadoRutaSis_(event) {
     }
 
     const desdeHash = descifrarRutaInternaSis_(window.location.hash);
-    if (desdeHash && (desdeHash.claveDep === claveDepSis || desdeHash.claveDep.toLowerCase() === 'cirnosis')) {
+    if (desdeHash && (String(desdeHash.claveDep) === claveDepSis || String(desdeHash.claveDep).toLowerCase() === 'cirnosis')) {
         return {
             depto: 'cirnosis',
             claveDep: claveDepSis,
@@ -135,9 +177,9 @@ function obtenerClaveCacheSis_() {
         return window.SistemaGlobal.obtenerClaveCache_();
     }
     let usr = {};
-    try { usr = JSON.parse(localStorage.getItem('usuarioActivo') || '{}'); } catch (e) { }
-    const emp = String(sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || usr.SRIEmpNum || 'anon').trim();
-    const reg = String(usr.SRIRegId || localStorage.getItem('session_regId') || 'sinreg').trim();
+    try { usr = JSON.parse(leerNsSis_('usuarioActivo', false, true) || '{}'); } catch (e) { }
+    const emp = String(leerNsSis_('session_noEmp', true, true) || usr.SRIEmpNum || 'anon').trim();
+    const reg = String(usr.SRIRegId || leerNsSis_('session_regId', false, true) || 'sinreg').trim();
     return `${emp}_${reg}`;
 }
 
@@ -145,7 +187,7 @@ function obtenerEmpSesionSis_() {
     if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerNumeroEmpleadoActual === 'function') {
         return window.SistemaGlobal.obtenerNumeroEmpleadoActual();
     }
-    return String(sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || '').trim();
+    return String(leerNsSis_('session_noEmp', true, true) || '').trim();
 }
 
 // ==========================================
@@ -195,7 +237,7 @@ async function cargarDatosDelSistema(forzarRed = false) {
     let datosCacheados = { success: true, submodulos: [] };
 
     try {
-        const cacheGuardada = localStorage.getItem(`sistema_cache_datos_${claveCache}`) || localStorage.getItem('sistema_cache_datos');
+        const cacheGuardada = leerNsSis_(`sistema_cache_datos_${claveCache}`, false, true) || leerNsSis_('sistema_cache_datos', false, true);
         if (cacheGuardada) {
             datosCacheados = JSON.parse(cacheGuardada);
         }
@@ -220,8 +262,8 @@ async function cargarDatosDelSistema(forzarRed = false) {
                 window.allSubModulosData = respuesta.submodulos;
                 window.datosSistema = respuesta;
                 try {
-                    localStorage.setItem(`sistema_cache_datos_${claveCache}`, JSON.stringify(respuesta));
-                    localStorage.setItem(`sistema_cache_tiempo_${claveCache}`, String(new Date().getTime()));
+                    escribirNsSis_(`sistema_cache_datos_${claveCache}`, JSON.stringify(respuesta));
+                    escribirNsSis_(`sistema_cache_tiempo_${claveCache}`, String(new Date().getTime()));
                 } catch (e) { }
                 return respuesta;
             }
@@ -370,9 +412,8 @@ function manejarAccionSeccionSis(idOpt) {
         return;
     }
 
-    localStorage.setItem('submoduloActivoId', subId);
-    sessionStorage.setItem('submoduloActivoId', subId);
-    sessionStorage.setItem('submodulo_activo_cirnosis', subId);
+    escribirNsSis_('submoduloActivoId', subId);
+    escribirNsSis_('submodulo_activo_cirnosis', subId);
 
     const urlBaseDepto = construirUrlProtegidaSis_('');
     const urlSubmodulo = construirUrlProtegidaSis_(subId);
@@ -402,12 +443,14 @@ function ejecutarCargaSeccionSis(idOpt, folioExtra = '') {
     const idMinus = subId.toLowerCase();
     const reuId = String(folioExtra || obtenerFolioReunionPendienteSis_() || '').trim();
 
-    if (
+    const esModuloReuniones =
+        subId === '3' ||
         idMinus.includes('reun') ||
         tituloOpt.includes('reunión') ||
         tituloOpt.includes('reunion') ||
-        tituloOpt.includes('reuniones')
-    ) {
+        tituloOpt.includes('reuniones');
+
+    if (esModuloReuniones) {
         const paramsReu = {
             subId,
             titulo: optEncontrada ? optEncontrada.title : 'Reuniones',
@@ -416,12 +459,20 @@ function ejecutarCargaSeccionSis(idOpt, folioExtra = '') {
             noEmp: obtenerEmpSesionSis_(),
             reuId
         };
+
         if (typeof window.iniciarSubmoduloReunionesSis === 'function') {
             window.iniciarSubmoduloReunionesSis(paramsReu);
             return;
         }
         if (window.SisReuForm && typeof window.SisReuForm.iniciar === 'function') {
             window.SisReuForm.iniciar(paramsReu);
+            return;
+        }
+        if (window.SisReuCore && typeof window.SisReuCore.inicializar_ === 'function') {
+            window.SisReuCore.inicializar_(paramsReu);
+            if (typeof window.mostrarVistaReunionesSis === 'function') {
+                window.mostrarVistaReunionesSis(paramsReu);
+            }
             return;
         }
     }
@@ -456,8 +507,7 @@ async function procesarCargaInicialSeccionSis(event) {
     const debeAbrirReu = pedirAbrirReunionesSis_();
     const contenedor = obtenerContenedorSis_();
 
-    sessionStorage.setItem('depto_activo', 'cirnosis');
-    localStorage.setItem('depto_activo_actual', 'cirnosis');
+    escribirNsSis_('depto_activo', 'cirnosis');
 
     let mapaPermisos = await asegurarPermisosUsuarioSis();
     for (let i = 0; i < 10 && (!mapaPermisos || Object.keys(mapaPermisos).length === 0); i++) {
@@ -474,9 +524,9 @@ async function procesarCargaInicialSeccionSis(event) {
         const opReu = opciones.find(o => {
             const idM = String(o.id || '').toLowerCase();
             const titM = String(o.title || '').toLowerCase();
-            return idM.includes('reun') || titM.includes('reunión') || titM.includes('reunion') || titM.includes('reuniones');
+            return String(o.id) === '3' || idM.includes('reun') || titM.includes('reunión') || titM.includes('reunion') || titM.includes('reuniones');
         });
-        seccion = opReu ? String(opReu.id) : 'reuniones';
+        seccion = opReu ? String(opReu.id) : '3';
     }
 
     if (seccion) {
@@ -484,12 +534,12 @@ async function procesarCargaInicialSeccionSis(event) {
             mostrarAccesoRestringidoSis();
             return;
         }
-        sessionStorage.setItem('submodulo_activo_cirnosis', seccion);
+        escribirNsSis_('submodulo_activo_cirnosis', seccion);
         configurarBotonRegresarSis_(true);
         ejecutarCargaSeccionSis(seccion, folioPendiente);
     } else {
-        sessionStorage.removeItem('submodulo_activo_cirnosis');
-        sessionStorage.removeItem('submoduloActivoId');
+        borrarNsSis_('submodulo_activo_cirnosis');
+        borrarNsSis_('submoduloActivoId');
         configurarBotonRegresarSis_(false);
 
         if (contenedor) contenedor.innerHTML = '';
