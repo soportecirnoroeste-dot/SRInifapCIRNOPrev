@@ -1,743 +1,196 @@
-(function (window) {
-    'use strict';
+// ========================================================
+// MÓDULO DEDICADO A SOLICITUDES DE REUNIÓN (SolReu + Lifesize)
+// ========================================================
+(function () {
+    const CLAVE_ABRIR_MODULO = 'sri_reu_abrir_modulo';
+    const CLAVE_FOCO_ID = 'sri_reu_foco_id';
+    const LIFESIZE_PORTAL_URL = 'https://webapp.lifesize.com/';
 
-    const LIFESIZE_URL = 'https://login.lifesizecloud.com/ls/login/?source=nucleus.webclient&next=https%3A%2F%2Fwebapp.lifesize.com%2F&lang=en';
-    const LIFESIZE_CREDS = {
-        usuario: 'soporte.cirno@inifap.gob.mx',
-        contrasena: 'Inifap2026-*'
-    };
-
-    function obtenerContenedor_() {
-        return document.getElementById('app-container') || document.querySelector('main') || document.body;
+    function storageNs_() {
+        return window.SriAislamiento || null;
     }
 
-    function escaparHtml_(val) {
-        return String(val ?? '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
+    function leerNs_(clave) {
+        const A = storageNs_();
+        if (A) return A.getItem(clave, { allowLegacyFallback: false });
+        try { return sessionStorage.getItem(clave); } catch (_) { return null; }
     }
 
-    function construirOpcionesSelect_(items, getVal, getLabel, seleccionado, placeholder = 'Selecciona una opción') {
-        const opts = placeholder ? [`<option value="">${escaparHtml_(placeholder)}</option>`] : [];
-        for (const item of (items || [])) {
-            const val = String(getVal(item) ?? '').trim();
-            const lbl = String(getLabel(item) ?? val).trim();
-            if (!val) continue;
-            const sel = val === String(seleccionado ?? '').trim() ? ' selected' : '';
-            opts.push(`<option value="${escaparHtml_(val)}"${sel}>${escaparHtml_(lbl)}</option>`);
-        }
-        return opts.join('');
-    }
-
-    function mostrarMensaje_(texto, esError = false) {
-        const box = document.getElementById('sisreu-alerta');
-        if (!box) return;
-        box.textContent = texto;
-        box.className = esError
-            ? 'mb-4 px-4 py-2.5 rounded-xl text-xs font-semibold bg-red-50 text-red-700 border border-red-200'
-            : 'mb-4 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-50 text-[#16a34a] border border-emerald-200';
-    }
-
-    function obtenerFolioDeRegistro_(r) {
-        if (!r || typeof r !== 'object') return '';
-        const raw = r.SRISReuId ?? r.reuId ?? r.folio ?? r.id ?? '';
-        return String(raw).trim().replace(/^#/, '');
-    }
-
-    function formatearFechaInput_(rawFecha) {
-        const txt = String(rawFecha || '').trim();
-        if (!txt) return '';
-        if (/^\d{4}-\d{2}-\d{2}/.test(txt)) return txt.slice(0, 10);
-        const d = new Date(txt);
-        if (!isNaN(d.getTime())) {
-            return d.toISOString().slice(0, 10);
-        }
-        return txt;
-    }
-
-    function formatearHoraInput_(rawHora) {
-        const txt = String(rawHora || '').trim();
-        if (!txt) return '';
-        const match = txt.match(/(\d{2}:\d{2})/);
-        return match ? match[1] : txt;
-    }
-
-    function obtenerNivelAcceso_() {
-        return Number(window.SisReuCore?.state?.contexto?.nivelAcceso ?? 0) || 0;
-    }
-
-    function puedeRechazar_() {
-        return obtenerNivelAcceso_() > 3;
-    }
-
-    function estaEnModoAtencion_() {
-        const state = window.SisReuCore?.state;
-        return Boolean(state?.solicitudActiva || state?.editandoId);
-    }
-
-    function actualizarEstatusSuperiorDerecha_(estatus, folio = '') {
-        const badge = document.getElementById('sisreu-estatus-badge');
-        if (!badge) return;
-        const val = String(estatus || 'SOLICITADA').trim().toUpperCase();
-        const folioLimpio = String(folio || '').trim().replace(/^#/, '');
-        badge.textContent = `Estatus: ${val} · Folio: ${folioLimpio || '--'}`;
-    }
-
-    function renderizarParticipantesSeleccionados_() {
-        const cont = document.getElementById('sisreu-participantes-chips');
-        if (!cont || !window.SisReuCore) return;
-
-        const bloqueado = estaEnModoAtencion_();
-        const lista = window.SisReuCore.state.participantesSeleccionados || [];
-        if (lista.length === 0) {
-            cont.innerHTML = '';
+    function escribirNs_(clave, valor) {
+        const A = storageNs_();
+        if (A) {
+            A.setItem(clave, valor);
             return;
         }
-
-        cont.innerHTML = lista.map((p) => `
-            <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200/80 text-[11px] font-bold">
-                <span>${escaparHtml_(p.nombre)}</span>
-                <span class="px-1.5 py-0.5 rounded-full bg-white text-[#249444] border border-emerald-200/80 text-[10px] font-extrabold font-mono leading-none">
-                    ${escaparHtml_(p.empNum)}
-                </span>
-                ${bloqueado ? '' : `<button type="button" data-quitar-part="${escaparHtml_(p.empNum)}" class="text-emerald-700 hover:text-red-600 font-black cursor-pointer leading-none">&times;</button>`}
-            </span>
-        `).join('');
+        try { sessionStorage.setItem(clave, String(valor ?? '')); } catch (_) { }
     }
 
-    function poblarListaParticipantes_(filtro = '') {
-        const listaEl = document.getElementById('sisreu-participantes-dropdown');
-        if (!listaEl || !window.SisReuCore) return;
-
-        const base = window.SisReuCore.state.catalogoParticipantes || [];
-        const seleccionados = new Set((window.SisReuCore.state.participantesSeleccionados || []).map((x) => String(x.empNum)));
-        const filtrados = (window.SisReuCasc
-            ? window.SisReuCasc.filtrarParticipantesPorTexto_(base, filtro)
-            : base
-        ).filter((p) => !seleccionados.has(String(p.empNum)));
-
-        if (filtrados.length === 0) {
-            listaEl.innerHTML = `<div class="px-3 py-2.5 text-xs text-stone-400">Sin coincidencias.</div>`;
+    function borrarNs_(clave) {
+        const A = storageNs_();
+        if (A) {
+            A.removeItem(clave, { removeLegacy: false });
             return;
         }
-
-        listaEl.innerHTML = filtrados.map((p) => `
-            <button type="button" data-pick-part="${escaparHtml_(p.empNum)}"
-                class="w-full px-3 py-2 text-left flex items-center justify-between gap-3 hover:bg-emerald-50/80 transition-colors cursor-pointer border-b border-stone-100 last:border-b-0">
-                <span class="text-xs font-semibold text-stone-800 truncate">${escaparHtml_(p.nombre)}</span>
-                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200/80 whitespace-nowrap shrink-0">
-                    No. ${escaparHtml_(p.empNum)}
-                </span>
-            </button>
-        `).join('');
+        try { sessionStorage.removeItem(clave); } catch (_) { }
     }
 
-    function abrirDropdownParticipantes_(filtro = '') {
-        if (estaEnModoAtencion_()) return;
-        const listaEl = document.getElementById('sisreu-participantes-dropdown');
-        if (!listaEl) return;
-        poblarListaParticipantes_(filtro);
-        listaEl.classList.remove('hidden');
+    function extraerFolio(texto) {
+        const match = String(texto || '').match(/#(\d+)/);
+        return match ? match[1] : '';
     }
 
-    function cerrarDropdownParticipantes_() {
-        const listaEl = document.getElementById('sisreu-participantes-dropdown');
-        if (listaEl) listaEl.classList.add('hidden');
+    function obtenerFolioLimpio(textoOFolio = '') {
+        const val = String(textoOFolio || '').trim();
+        if (!val) return '';
+        return /^\d+$/.test(val) ? val : extraerFolio(val);
     }
 
-    function agregarParticipantePorId_(empNum) {
-        if (estaEnModoAtencion_() || !empNum || !window.SisReuCore) return false;
-        const agregado = window.SisReuCore.agregarParticipante_(String(empNum).trim());
-        if (!agregado) return false;
-
-        const inp = document.getElementById('sisreu-participante-input');
-        if (inp) inp.value = '';
-        poblarListaParticipantes_('');
-        cerrarDropdownParticipantes_();
-        renderizarParticipantesSeleccionados_();
-        return true;
+    function prepararFocoSolicitud(textoOFolio = '') {
+        const folio = obtenerFolioLimpio(textoOFolio);
+        escribirNs_(CLAVE_ABRIR_MODULO, '1');
+        if (folio) {
+            escribirNs_(CLAVE_FOCO_ID, folio);
+        } else {
+            borrarNs_(CLAVE_FOCO_ID);
+        }
+        return folio;
     }
 
-    function intentarAgregarParticipanteDesdeInput_() {
-        if (estaEnModoAtencion_()) return false;
-        const inp = document.getElementById('sisreu-participante-input');
-        if (!inp || !window.SisReuCore) return false;
-        const val = String(inp.value || '').trim();
-        if (!val) return false;
-
-        const agregado = window.SisReuCore.agregarParticipante_(val);
-        if (!agregado) return false;
-
-        inp.value = '';
-        poblarListaParticipantes_('');
-        cerrarDropdownParticipantes_();
-        renderizarParticipantesSeleccionados_();
-        return true;
+    function consumirFocoSolicitud() {
+        const abrir = leerNs_(CLAVE_ABRIR_MODULO) === '1';
+        const folio = String(leerNs_(CLAVE_FOCO_ID) || '').trim();
+        borrarNs_(CLAVE_ABRIR_MODULO);
+        borrarNs_(CLAVE_FOCO_ID);
+        return { abrir, folio };
     }
 
-    function cargarParticipantesDesdeTexto_(texto) {
-        if (!window.SisReuCore) return;
-        window.SisReuCore.limpiarParticipantes_();
-        const partes = String(texto || '').split(',').map((s) => s.trim()).filter(Boolean);
-        for (const parte of partes) {
-            const matchNum = parte.match(/^(\d+)/);
-            const clave = matchNum ? matchNum[1] : parte;
-            const encontrado = (window.SisReuCore.state.catalogoParticipantes || []).find(
-                (p) => String(p.empNum).trim() === clave || String(p.nombre).trim().toLowerCase() === parte.toLowerCase()
-            );
-            if (encontrado) {
-                window.SisReuCore.agregarParticipante_(encontrado.empNum);
+    function irASolicitud(textoOFolio = '') {
+        prepararFocoSolicitud(textoOFolio);
+
+        if (window.SriNotisPanel && typeof window.SriNotisPanel.cerrarPanel === 'function') {
+            window.SriNotisPanel.cerrarPanel();
+        }
+
+        const esMain = window.location.pathname.toLowerCase().endsWith('/main.html');
+        if (esMain) {
+            if (window.location.search || window.location.hash) {
+                window.location.href = './main.html';
+            } else {
+                window.location.reload();
             }
+        } else {
+            window.location.href = './main.html';
         }
-        renderizarParticipantesSeleccionados_();
     }
 
-    function aplicarEstadoCamposPorModo_() {
-        const soloRespuesta = estaEnModoAtencion_();
-        cerrarDropdownParticipantes_();
+    // --------------------------------------------------------
+    // Flujo asistido de Lifesize (pestaña segura + persistencia)
+    // --------------------------------------------------------
+    function normalizarUrlSegura_(url) {
+        const limpia = String(url || '').trim();
+        if (!limpia) return '';
+        if (/^https?:\/\//i.test(limpia)) return limpia;
+        return `https://${limpia}`;
+    }
 
-        const bloqueados = [
-            'sisreu-titulo',
-            'sisreu-fecha',
-            'sisreu-hora-ini',
-            'sisreu-hora-fin',
-            'sisreu-participante-input'
-        ];
+    function abrirLifesize(urlSala = '', folio = '') {
+        if (folio) {
+            prepararFocoSolicitud(folio);
+        }
+        const destino = normalizarUrlSegura_(urlSala) || LIFESIZE_PORTAL_URL;
+        window.open(destino, '_blank', 'noopener,noreferrer');
+        return destino;
+    }
 
-        bloqueados.forEach((id) => {
-            const el = document.getElementById(id);
-            if (!el) return;
-            el.disabled = soloRespuesta;
-            el.classList.toggle('bg-stone-100', soloRespuesta);
-            el.classList.toggle('text-stone-500', soloRespuesta);
-            el.classList.toggle('cursor-not-allowed', soloRespuesta);
-            el.classList.toggle('bg-white', !soloRespuesta);
-            el.classList.toggle('text-stone-800', !soloRespuesta);
+    async function guardarEnlaceLifesize(folio, salaUrl, extra = {}) {
+        const folioLimpio = obtenerFolioLimpio(folio);
+        const urlLimpia = normalizarUrlSegura_(salaUrl);
+
+        if (!folioLimpio) {
+            return { success: false, message: 'Folio de solicitud inválido.' };
+        }
+        if (!urlLimpia) {
+            return { success: false, message: 'Ingresa una URL de sala válida de Lifesize.' };
+        }
+        if (!window.API || typeof window.API.reuniones !== 'function') {
+            return { success: false, message: 'El cliente API.reuniones no está disponible.' };
+        }
+
+        return await window.API.reuniones({
+            accion: 'GUARDAR_ENLACE',
+            folio: folioLimpio,
+            proveedor: 'LIFESIZE',
+            salaUrl: urlLimpia,
+            estadoEnlace: 'LISTA_LIFESIZE',
+            ...extra
         });
-
-        const txtAcuerdos = document.getElementById('sisreu-acuerdos');
-        if (txtAcuerdos) {
-            txtAcuerdos.disabled = false;
-            txtAcuerdos.classList.remove('bg-stone-100', 'text-stone-500', 'cursor-not-allowed');
-            txtAcuerdos.classList.add('bg-white', 'text-stone-800');
-        }
-
-        renderizarParticipantesSeleccionados_();
     }
 
-    function cargarDetalleEnFormulario_(reg) {
-        if (!reg) return;
-
-        const tituloEl = document.getElementById('sisreu-titulo');
-        if (!tituloEl) return;
-
-        const folio = obtenerFolioDeRegistro_(reg);
-        const estatusVal = reg.estatus ? String(reg.estatus).toUpperCase() : 'SOLICITADA';
-
-        tituloEl.value = reg.titulo || reg.asunto || '';
-        actualizarEstatusSuperiorDerecha_(estatusVal, folio);
-
-        document.getElementById('sisreu-fecha').value = formatearFechaInput_(reg.fecha);
-        document.getElementById('sisreu-hora-ini').value = formatearHoraInput_(reg.horaInicio);
-        document.getElementById('sisreu-hora-fin').value = formatearHoraInput_(reg.horaFin);
-
-        if (reg.participantesTexto) {
-            cargarParticipantesDesdeTexto_(reg.participantesTexto);
-        } else if (window.SisReuCore) {
-            window.SisReuCore.limpiarParticipantes_();
-        }
-
-        aplicarEstadoCamposPorModo_();
-
-        const txtAcuerdos = document.getElementById('sisreu-acuerdos');
-        if (txtAcuerdos) {
-            txtAcuerdos.value = reg.respuestaSolicitud || reg.acuerdos || '';
-            txtAcuerdos.focus();
-        }
-
-        const btnCancelar = document.getElementById('sisreu-btn-cancelar');
-        if (btnCancelar) btnCancelar.classList.remove('hidden');
+    function esAvisoSolReu(texto) {
+        return String(texto || '').includes('[PENDIENTE_REUNION');
     }
 
-    function enfocarFolioSolicitado_() {
-        if (!window.SisReuCore) return;
-        const folio = String(
-            window.SisReuCore.state.folioFoco ||
-            obtenerFolioDeRegistro_(window.SisReuCore.state.solicitudActiva) ||
-            ''
-        ).trim();
+    function incorporarAviso(textoAviso, { sonar = true } = {}) {
+        const txt = String(textoAviso || '').trim();
+        if (!txt) return;
 
-        if (!folio) return;
+        const comm = window.SriComunicacionPanel;
+        if (!comm) return;
 
-        const registro = (window.SisReuCore.state.reuniones || []).find((r) => obtenerFolioDeRegistro_(r) === folio);
-        if (registro) {
-            window.SisReuCore.state.solicitudActiva = registro;
-        }
+        const folioNum = extraerFolio(txt);
+        const folioKey = folioNum ? `reu_${folioNum}` : '';
 
-        const selectorSeguro = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
-            ? CSS.escape(folio)
-            : folio.replace(/["\\]/g, '\\$&');
-        const fila = document.querySelector(`[data-reu-id="${selectorSeguro}"]`);
-        if (fila) {
-            fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            fila.classList.add('ring-2', 'ring-[#249444]', 'bg-emerald-50/80');
-        }
-
-        if (registro && document.getElementById('sisreu-titulo')) {
-            const idReal = registro.id ?? obtenerFolioDeRegistro_(registro);
-            window.SisReuCore.prepararEdicion_(idReal);
-            cargarDetalleEnFormulario_(registro);
-        }
-
-        window.SisReuCore.state.folioFoco = '';
-    }
-
-    function cambiarTabAtencion_(tabKey) {
-        if (!window.SisReuCore) return;
-        const tabNorm = tabKey === 'LIFESIZE' ? 'LIFESIZE' : 'LISTADO';
-        window.SisReuCore.state.tabAtencion = tabNorm;
-
-        const tabBtnList = document.getElementById('sisreu-tab-listado');
-        const tabBtnLife = document.getElementById('sisreu-tab-lifesize');
-        const panelList = document.getElementById('sisreu-panel-listado');
-        const panelLife = document.getElementById('sisreu-panel-lifesize');
-
-        const esLife = tabNorm === 'LIFESIZE';
-
-        if (tabBtnList) {
-            tabBtnList.className = !esLife
-                ? 'px-4 py-2 rounded-xl text-xs font-extrabold uppercase bg-white text-[#249444] shadow-2xs border border-stone-200 cursor-pointer'
-                : 'px-4 py-2 rounded-xl text-xs font-extrabold uppercase text-stone-600 hover:text-stone-800 cursor-pointer';
-        }
-        if (tabBtnLife) {
-            tabBtnLife.className = esLife
-                ? 'px-4 py-2 rounded-xl text-xs font-extrabold uppercase bg-white text-[#249444] shadow-2xs border border-stone-200 cursor-pointer'
-                : 'px-4 py-2 rounded-xl text-xs font-extrabold uppercase text-stone-600 hover:text-stone-800 cursor-pointer';
-        }
-        if (panelList) panelList.classList.toggle('hidden', esLife);
-        if (panelLife) panelLife.classList.toggle('hidden', !esLife);
-    }
-
-    function iniciarSesionLifesizeAlCargar_() {
-        const iframeLife = document.getElementById('sisreu-lifesize-iframe');
-        const estadoBox = document.getElementById('sisreu-lifesize-estado');
-
-        try {
-            sessionStorage.setItem('sri_lifesize_credenciales', JSON.stringify(LIFESIZE_CREDS));
-        } catch (e) { }
-
-        if (estadoBox) {
-            estadoBox.textContent = `Sesión configurada para ${LIFESIZE_CREDS.usuario}.`;
-        }
-
-        if (iframeLife && !iframeLife.src) {
-            iframeLife.src = LIFESIZE_URL;
-        }
-    }
-
-    async function copiarTextoPortapapeles_(texto, etiqueta = 'Dato') {
-        const valor = String(texto || '');
-        if (!valor) return;
-        try {
-            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-                await navigator.clipboard.writeText(valor);
-                mostrarMensaje_(`${etiqueta} copiado al portapapeles.`, false);
-                return;
-            }
-        } catch (e) { }
-
-        const aux = document.createElement('textarea');
-        aux.value = valor;
-        document.body.appendChild(aux);
-        aux.select();
-        try {
-            document.execCommand('copy');
-            mostrarMensaje_(`${etiqueta} copiado al portapapeles.`, false);
-        } catch (e) {
-            mostrarMensaje_(`No se pudo copiar ${etiqueta.toLowerCase()}.`, true);
-        } finally {
-            document.body.removeChild(aux);
-        }
-    }
-
-    function renderizarTablaReuniones_() {
-        const cuerpo = document.getElementById('sisreu-tabla-body');
-        const contadorFiltro = document.getElementById('sisreu-contador-filtro');
-        if (!cuerpo || !window.SisReuCore) return;
-
-        const filas = window.SisReuCore.obtenerReunionesFiltradas_();
-        const perms = window.SisReuCore.state.contexto.permisos;
-
-        if (contadorFiltro) {
-            contadorFiltro.textContent = `${filas.length} solicitud(es)`;
-        }
-
-        if (filas.length === 0) {
-            cuerpo.innerHTML = `
-                <tr>
-                    <td colspan="6" class="px-4 py-8 text-center text-xs text-stone-400">
-                        No hay solicitudes de reunión registradas.
-                    </td>
-                </tr>
-            `;
-            enfocarFolioSolicitado_();
-            return;
-        }
-
-        cuerpo.innerHTML = filas.map((r) => {
-            const folioFila = obtenerFolioDeRegistro_(r);
-            const tituloFila = r.titulo || r.asunto || '';
-            const solicitanteFila = r.solicitanteNombre
-                ? `${r.solicitanteNombre}${r.solicitanteEmpNum ? ` (${r.solicitanteEmpNum})` : ''}`
-                : (r.solicitanteEmpNum || '—');
-            const fechaTxt = formatearFechaInput_(r.fecha);
-            const hIni = formatearHoraInput_(r.horaInicio);
-            const hFin = formatearHoraInput_(r.horaFin);
-            const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
-
-            return `
-                <tr data-reu-id="${escaparHtml_(folioFila)}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors cursor-pointer">
-                    <td class="px-3 py-2 font-mono text-[11px] font-bold text-stone-600 whitespace-nowrap">${escaparHtml_(folioFila)}</td>
-                    <td class="px-3 py-2 text-stone-700 truncate">${escaparHtml_(solicitanteFila)}</td>
-                    <td class="px-3 py-2 font-bold text-stone-800 truncate">${escaparHtml_(tituloFila)}</td>
-                    <td class="px-3 py-2 whitespace-nowrap font-mono text-[11px] text-stone-600">${escaparHtml_(fechaHoraTxt)}</td>
-                    <td class="px-3 py-2 whitespace-nowrap">
-                        <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#249444] border border-emerald-200/70">
-                            ${escaparHtml_(r.estatus || 'SOLICITADA')}
-                        </span>
-                    </td>
-                    <td class="px-3 py-2 text-right whitespace-nowrap">
-                        ${perms.eliminar ? `<button type="button" data-accion="eliminar" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 cursor-pointer">Eliminar</button>` : ''}
-                    </td>
-                </tr>
-            `;
-        }).join('');
-
-        enfocarFolioSolicitado_();
-    }
-
-    async function guardarConEstatus_(estatusObjetivo) {
-        if (!estaEnModoAtencion_()) {
-            intentarAgregarParticipanteDesdeInput_();
-        }
-        const participantes = (window.SisReuCore.state.participantesSeleccionados || []).map((p) => p.empNum);
-        const respuestaVal = document.getElementById('sisreu-acuerdos')?.value || '';
-        const folioActual = obtenerFolioDeRegistro_(window.SisReuCore.state.solicitudActiva);
-
-        const resp = await window.SisReuCore.guardarReunion_({
-            titulo: document.getElementById('sisreu-titulo')?.value,
-            asunto: document.getElementById('sisreu-titulo')?.value,
-            estatus: estatusObjetivo,
-            fecha: document.getElementById('sisreu-fecha')?.value,
-            horaInicio: document.getElementById('sisreu-hora-ini')?.value,
-            horaFin: document.getElementById('sisreu-hora-fin')?.value,
-            participantes,
-            acuerdos: respuestaVal,
-            respuesta: respuestaVal
-        });
-
-        if (!resp.ok) {
-            mostrarMensaje_(resp.mensaje, true);
-            return;
-        }
-
-        const estatusFinal = window.SisReuCore.state.solicitudActiva?.estatus || estatusObjetivo;
-        actualizarEstatusSuperiorDerecha_(estatusFinal, folioActual);
-        renderizarTablaReuniones_();
-        mostrarMensaje_(resp.mensaje, false);
-    }
-
-    function enlazarEventos_(puedeRechazar) {
-        const inpPart = document.getElementById('sisreu-participante-input');
-        const dropdownPart = document.getElementById('sisreu-participantes-dropdown');
-        const wrapperPart = document.getElementById('sisreu-participantes-wrapper');
-        const chipsPart = document.getElementById('sisreu-participantes-chips');
-        const form = document.getElementById('sisreu-form');
-        const btnRechazar = document.getElementById('sisreu-btn-rechazar');
-        const btnCancelar = document.getElementById('sisreu-btn-cancelar');
-        const inputBuscar = document.getElementById('sisreu-buscar');
-        const selectFiltroEst = document.getElementById('sisreu-filtro-estatus');
-        const cuerpoTabla = document.getElementById('sisreu-tabla-body');
-
-        inpPart?.addEventListener('focus', () => abrirDropdownParticipantes_(inpPart.value));
-        inpPart?.addEventListener('input', () => abrirDropdownParticipantes_(inpPart.value));
-        inpPart?.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                intentarAgregarParticipanteDesdeInput_();
-            } else if (e.key === 'Escape') {
-                cerrarDropdownParticipantes_();
-            }
-        });
-
-        dropdownPart?.addEventListener('click', (e) => {
-            const btn = e.target.closest('button[data-pick-part]');
-            if (!btn) return;
-            agregarParticipantePorId_(btn.getAttribute('data-pick-part'));
-        });
-
-        document.addEventListener('click', (e) => {
-            if (wrapperPart && !wrapperPart.contains(e.target)) {
-                cerrarDropdownParticipantes_();
-            }
-        });
-
-        chipsPart?.addEventListener('click', (e) => {
-            if (estaEnModoAtencion_()) return;
-            const btnQuitar = e.target.closest('button[data-quitar-part]');
-            if (!btnQuitar) return;
-            window.SisReuCore.quitarParticipante_(btnQuitar.getAttribute('data-quitar-part'));
-            poblarListaParticipantes_(inpPart?.value || '');
-            renderizarParticipantesSeleccionados_();
-        });
-
-        btnCancelar?.addEventListener('click', () => {
-            window.SisReuCore.cancelarEdicion_();
-            form?.reset();
-            window.SisReuCore.limpiarParticipantes_();
-            poblarListaParticipantes_('');
-            actualizarEstatusSuperiorDerecha_('SOLICITADA', '');
-            btnCancelar.classList.add('hidden');
-            aplicarEstadoCamposPorModo_();
-            mostrarMensaje_('Selección limpiada.');
-        });
-
-        if (puedeRechazar) {
-            btnRechazar?.addEventListener('click', async () => {
-                await guardarConEstatus_('CANCELADA');
+        if (typeof comm.agregarPendienteSiNoExiste === 'function') {
+            comm.agregarPendienteSiNoExiste({
+                refKey: folioKey || undefined,
+                folio: folioNum || undefined,
+                texto: txt
             });
         }
 
-        form?.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            await guardarConEstatus_('PROGRAMADA');
-        });
+        if (typeof comm.agregarMensajeIASiNoExiste === 'function') {
+            comm.agregarMensajeIASiNoExiste({
+                id: 'norman_reu_' + (folioKey || Date.now()),
+                folio: folioNum || undefined,
+                texto: txt
+            });
+        }
 
-        inputBuscar?.addEventListener('input', () => {
-            window.SisReuCore.state.filtroTexto = inputBuscar.value;
-            renderizarTablaReuniones_();
-        });
+        if (typeof comm.registrarAvisoNorman === 'function') {
+            comm.registrarAvisoNorman('Norman • Nueva solicitud de reunión', txt, 'solicitud', sonar, folioKey);
+        }
 
-        selectFiltroEst?.addEventListener('change', () => {
-            window.SisReuCore.state.filtroEstatus = selectFiltroEst.value;
-            renderizarTablaReuniones_();
-        });
+        if (typeof comm.pulsarAlertaNorman === 'function') {
+            comm.pulsarAlertaNorman(4000);
+        }
+    }
 
-        cuerpoTabla?.addEventListener('click', (e) => {
-            const btnDel = e.target.closest('button[data-accion="eliminar"]');
-            if (btnDel) {
-                e.stopPropagation();
-                const idDel = btnDel.getAttribute('data-id');
-                if (!idDel) return;
-                const resp = window.SisReuCore.eliminarReunion_(idDel);
-                renderizarTablaReuniones_();
-                mostrarMensaje_(resp.mensaje, !resp.ok);
-                return;
-            }
+    function marcarLeidoPorPendiente(item) {
+        if (!item) return;
+        const comm = window.SriComunicacionPanel;
+        if (!comm || typeof comm.marcarAvisosNormanPorCriterio !== 'function') return;
 
-            const fila = e.target.closest('tr[data-reu-id]');
-            if (!fila) return;
-            const id = fila.getAttribute('data-reu-id');
-            if (!id) return;
+        const folioItem = obtenerFolioLimpio(item.folio || item.texto || '');
+        const refKeyItem = String(item.refKey || (folioItem ? `reu_${folioItem}` : '')).trim();
+        const textoItem = String(item.texto || '').trim();
 
-            const reg = window.SisReuCore.prepararEdicion_(id);
-            if (reg) {
-                cargarDetalleEnFormulario_(reg);
-                document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }
-        });
-
-        document.getElementById('sisreu-tab-listado')?.addEventListener('click', () => cambiarTabAtencion_('LISTADO'));
-        document.getElementById('sisreu-tab-lifesize')?.addEventListener('click', () => cambiarTabAtencion_('LIFESIZE'));
-        document.getElementById('sisreu-btn-copiar-usr')?.addEventListener('click', () => copiarTextoPortapapeles_(LIFESIZE_CREDS.usuario, 'Usuario Lifesize'));
-        document.getElementById('sisreu-btn-copiar-pwd')?.addEventListener('click', () => copiarTextoPortapapeles_(LIFESIZE_CREDS.contrasena, 'Contraseña Lifesize'));
-        document.getElementById('sisreu-btn-abrir-lifesize')?.addEventListener('click', () => {
-            window.open(LIFESIZE_URL, '_blank', 'noopener,noreferrer');
-            const iframeLife = document.getElementById('sisreu-lifesize-iframe');
-            if (iframeLife && !iframeLife.src) iframeLife.src = LIFESIZE_URL;
+        comm.marcarAvisosNormanPorCriterio({
+            folio: folioItem,
+            refKey: refKeyItem,
+            texto: textoItem
         });
     }
 
-    async function iniciarSubmoduloReunionesSis(opts = {}) {
-        const contenedor = obtenerContenedor_();
-        if (!contenedor || !window.SisReuCore || !window.SisReuCasc) return;
-
-        const state = await window.SisReuCore.inicializar_(opts);
-        const folioInicial = obtenerFolioDeRegistro_(state.solicitudActiva) || String(state.folioFoco || '').trim();
-        const estatusInicial = String(state.solicitudActiva?.estatus || 'SOLICITADA').toUpperCase();
-        const puedeRechazar = puedeRechazar_();
-
-        contenedor.innerHTML = `
-            <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-stone-200/70 space-y-6">
-                <div class="border-b border-stone-100 pb-4 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h3 class="font-extrabold text-[#16a34a] text-xl uppercase tracking-wide">${escaparHtml_(state.contexto.titulo)}</h3>
-                    </div>
-                    <span id="sisreu-estatus-badge" class="text-xs font-extrabold uppercase px-3 py-1 rounded-full bg-emerald-50 text-[#249444] border border-emerald-200/80">
-                        Estatus: ${escaparHtml_(estatusInicial)} · Folio: ${escaparHtml_(folioInicial || '--')}
-                    </span>
-                </div>
-
-                <div id="sisreu-alerta" class="hidden"></div>
-
-                <form id="sisreu-form" class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-stone-50/70 p-4 rounded-2xl border border-stone-200/70">
-                    <div class="md:col-span-3">
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Asunto / Tema de la reunión *</label>
-                        <input id="sisreu-titulo" type="text" required placeholder="Ej. Revisión de infraestructura y redes"
-                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Fecha *</label>
-                        <input id="sisreu-fecha" type="date" required
-                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Hora inicio *</label>
-                        <input id="sisreu-hora-ini" type="time" required
-                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Hora fin *</label>
-                        <input id="sisreu-hora-fin" type="time" required
-                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                    </div>
-
-                    <div id="sisreu-participantes-wrapper" class="md:col-span-3 space-y-1.5 relative">
-                        <label class="block text-xs font-bold text-stone-700">Participantes / Asistentes</label>
-                        <input id="sisreu-participante-input" type="text" autocomplete="off"
-                            placeholder="Selecciona o escribe un empleado (orden alfabético)..."
-                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                        <div id="sisreu-participantes-dropdown"
-                            class="hidden absolute left-0 right-0 top-[62px] z-40 max-h-56 overflow-y-auto rounded-xl bg-white border border-stone-200 shadow-lg">
-                        </div>
-                        <div id="sisreu-participantes-chips" class="flex flex-wrap gap-1.5"></div>
-                    </div>
-
-                    <div class="md:col-span-3">
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Respuesta de solicitud</label>
-                        <textarea id="sisreu-acuerdos" rows="2" placeholder="Escribe la respuesta o acuerdos de la reunión..."
-                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800"></textarea>
-                    </div>
-
-                    <div class="md:col-span-3 flex flex-wrap items-center justify-end gap-2 pt-1">
-                        <button type="button" id="sisreu-btn-cancelar" class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-stone-200 text-stone-700 hover:bg-stone-300 cursor-pointer">
-                            Cancelar
-                        </button>
-                        ${puedeRechazar ? `
-                        <button type="button" id="sisreu-btn-rechazar" class="px-4 py-2 rounded-xl text-xs font-bold uppercase bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer">
-                            RECHAZAR
-                        </button>` : ''}
-                        <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
-                            SOLICITUD AGENDADA
-                        </button>
-                    </div>
-                </form>
-
-                <div class="space-y-4">
-                    <div class="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-stone-100 border border-stone-200/80">
-                        <button type="button" id="sisreu-tab-listado"
-                            class="px-4 py-2 rounded-xl text-xs font-extrabold uppercase bg-white text-[#249444] shadow-2xs border border-stone-200 cursor-pointer">
-                            Solicitudes
-                        </button>
-                        <button type="button" id="sisreu-tab-lifesize"
-                            class="px-4 py-2 rounded-xl text-xs font-extrabold uppercase text-stone-600 hover:text-stone-800 cursor-pointer">
-                            Lifesize
-                        </button>
-                    </div>
-
-                    <div id="sisreu-panel-listado" class="space-y-3">
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <input id="sisreu-buscar" type="search" placeholder="Buscar solicitud por folio, solicitante o asunto..."
-                                class="w-full md:w-80 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                            <div class="flex items-center gap-2.5">
-                                <select id="sisreu-filtro-estatus" class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800">
-                                    <option value="TODOS">Todos los estatus</option>
-                                    ${construirOpcionesSelect_(window.SisReuCasc.ESTATUS_REUNION, (e) => e.id, (e) => e.label, 'TODOS', '')}
-                                </select>
-                                <span id="sisreu-contador-filtro" class="text-xs font-semibold text-stone-500 whitespace-nowrap">0 solicitud(es)</span>
-                            </div>
-                        </div>
-
-                        <div class="max-h-[340px] overflow-y-auto overflow-x-auto rounded-2xl border border-stone-200/80">
-                            <table class="w-full text-left border-collapse table-fixed">
-                                <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600 sticky top-0 z-10">
-                                    <tr>
-                                        <th class="px-3 py-2.5 w-20">Folio</th>
-                                        <th class="px-3 py-2.5 w-52">Solicitante</th>
-                                        <th class="px-3 py-2.5">Asunto / Tema</th>
-                                        <th class="px-3 py-2.5 w-44">Fecha / Hora</th>
-                                        <th class="px-3 py-2.5 w-32">Estatus</th>
-                                        <th class="px-3 py-2.5 w-28 text-right">Acciones</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="sisreu-tabla-body"></tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <div id="sisreu-panel-lifesize" class="hidden space-y-4 bg-stone-50/70 p-4 md:p-5 rounded-2xl border border-stone-200/80">
-                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/80 pb-3">
-                            <div>
-                                <h4 class="text-xs font-extrabold uppercase tracking-wide text-stone-800">Conexión Lifesize</h4>
-                                <p id="sisreu-lifesize-estado" class="text-[11px] text-stone-500">Acceso directo a <span class="font-mono font-semibold text-stone-700">${escaparHtml_(LIFESIZE_URL)}</span></p>
-                            </div>
-                            <button type="button" id="sisreu-btn-abrir-lifesize"
-                                class="px-4 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
-                                Abrir Lifesize
-                            </button>
-                        </div>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                            <div class="bg-white rounded-xl border border-stone-200 p-3 flex items-center justify-between gap-2">
-                                <div class="min-w-0">
-                                    <span class="block text-[10px] font-bold uppercase text-stone-400">Usuario</span>
-                                    <span id="sisreu-lifesize-usr" class="font-mono font-bold text-stone-800 break-all">${escaparHtml_(LIFESIZE_CREDS.usuario)}</span>
-                                </div>
-                                <button type="button" id="sisreu-btn-copiar-usr"
-                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer shrink-0">
-                                    Copiar
-                                </button>
-                            </div>
-
-                            <div class="bg-white rounded-xl border border-stone-200 p-3 flex items-center justify-between gap-2">
-                                <div class="min-w-0">
-                                    <span class="block text-[10px] font-bold uppercase text-stone-400">Contraseña</span>
-                                    <span id="sisreu-lifesize-pwd" class="font-mono font-bold text-stone-800 break-all">${escaparHtml_(LIFESIZE_CREDS.contrasena)}</span>
-                                </div>
-                                <button type="button" id="sisreu-btn-copiar-pwd"
-                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer shrink-0">
-                                    Copiar
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="rounded-xl border border-stone-200 bg-white overflow-hidden">
-                            <iframe id="sisreu-lifesize-iframe" title="Lifesize WebApp"
-                                class="w-full h-[420px] border-0"></iframe>
-                            <p class="px-3 py-2 text-[11px] text-stone-500 bg-stone-50 border-t border-stone-200">
-                                Si Lifesize bloquea el inicio de sesión automático dentro del marco por seguridad del navegador, usa el botón <strong>Abrir Lifesize</strong> y pega las credenciales con <strong>Copiar</strong>.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        `;
-
-        poblarListaParticipantes_('');
-        aplicarEstadoCamposPorModo_();
-        enlazarEventos_(puedeRechazar);
-        iniciarSesionLifesizeAlCargar_();
-        renderizarTablaReuniones_();
-    }
-
-    window.SisReuForm = {
-        iniciar: iniciarSubmoduloReunionesSis,
-        renderizarTabla: renderizarTablaReuniones_,
-        renderizarTablaSolicitante: renderizarTablaReuniones_
+    window.SriSoReuPanel = {
+        extraerFolio,
+        obtenerFolioLimpio,
+        prepararFocoSolicitud,
+        consumirFocoSolicitud,
+        irASolicitud,
+        abrirLifesize,
+        guardarEnlaceLifesize,
+        esAvisoSolReu,
+        incorporarAviso,
+        marcarLeidoPorPendiente
     };
-    window.iniciarSubmoduloReunionesSis = iniciarSubmoduloReunionesSis;
-})(window);
+})();
