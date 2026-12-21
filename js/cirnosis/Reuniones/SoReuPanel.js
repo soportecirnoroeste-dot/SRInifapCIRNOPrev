@@ -1,7 +1,7 @@
 (function () {
     const CLAVE_ABRIR_MODULO = 'sri_reu_abrir_modulo';
     const CLAVE_FOCO_ID = 'sri_reu_foco_id';
-    const LIFESIZE_PORTAL_URL = 'https://webapp.lifesize.com/';
+    const LIFESIZE_PORTAL_URL = 'https://login.lifesizecloud.com/ls/login/?source=nucleus.webclient&next=https%3A%2F%2Fwebapp.lifesize.com%2F&lang=en';
 
     function storageNs_() {
         return window.SriAislamiento || null;
@@ -86,11 +86,15 @@
         return /^https?:\/\//i.test(limpia) ? limpia : `https://${limpia}`;
     }
 
+    function obtenerUrlLifesize(urlSala = '') {
+        return normalizarUrlLifesize(urlSala) || LIFESIZE_PORTAL_URL;
+    }
+
     function abrirLifesize(urlSala = '', folio = '') {
         if (folio) {
             prepararFoco(folio);
         }
-        const destino = normalizarUrlLifesize(urlSala) || LIFESIZE_PORTAL_URL;
+        const destino = obtenerUrlLifesize(urlSala);
         window.open(destino, '_blank', 'noopener,noreferrer');
         return destino;
     }
@@ -187,6 +191,7 @@
         irA,
         irASolicitud: irA,
         normalizarUrlLifesize,
+        obtenerUrlLifesize,
         abrirLifesize,
         guardarEnlaceLifesize,
         incorporarAviso,
@@ -196,3 +201,4 @@
     window.SriSoReuPanel = apiPanel;
     window.SriNotisPanel?.registrarPanelSubmodulo?.('reuniones', apiPanel);
 })();
+
