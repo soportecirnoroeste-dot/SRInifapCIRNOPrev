@@ -14,6 +14,7 @@
     let usuarioInteractuo_ = false;
     let ultimoSonidoTs_ = 0;
     let avisosCampanita_ = [];
+    const panelesSubmodulos_ = {};
 
     let config_ = {
         pantallaActiva: true,
@@ -21,9 +22,51 @@
         volumen: 80
     };
 
+    function storageNs_() {
+        return window.SriAislamiento || null;
+    }
+
+    function leerNs_(clave, fallbackLocal = false) {
+        const A = storageNs_();
+        if (A) return A.getItem(clave, { allowLegacyFallback: false });
+        try { return fallbackLocal ? localStorage.getItem(clave) : null; } catch (_) { return null; }
+    }
+
+    function escribirNs_(clave, valor, fallbackLocal = false) {
+        const A = storageNs_();
+        if (A) {
+            A.setItem(clave, valor);
+            return;
+        }
+        try { if (fallbackLocal) localStorage.setItem(clave, String(valor ?? '')); } catch (_) { }
+    }
+
+    function registrarPanelSubmodulo_(clave, panel) {
+        const k = String(clave || '').trim().toLowerCase();
+        if (k && panel && typeof panel === 'object') {
+            panelesSubmodulos_[k] = panel;
+        }
+    }
+
+    function resolverPanelPorAviso_(aviso) {
+        const acc = String(aviso?.accion || '').trim().toLowerCase();
+        const texto = String(aviso?.texto || '');
+        if (panelesSubmodulos_[acc]) return panelesSubmodulos_[acc];
+
+        const registrado = Object.values(panelesSubmodulos_).find((p) => {
+            try { return typeof p.esAviso === 'function' && p.esAviso(texto); } catch (_) { return false; }
+        });
+        if (registrado) return registrado;
+
+        if (window.SriSoReuPanel && (acc === 'solicitud' || window.SriSoReuPanel.esAviso?.(texto))) {
+            return window.SriSoReuPanel;
+        }
+        return null;
+    }
+
     function cargarConfig_() {
         try {
-            const raw = localStorage.getItem(STORAGE_KEY);
+            const raw = leerNs_(STORAGE_KEY, true);
             if (!raw) return;
             const parsed = JSON.parse(raw);
             if (typeof parsed.pantallaActiva === 'boolean') config_.pantallaActiva = parsed.pantallaActiva;
@@ -36,7 +79,7 @@
 
     function guardarConfig_() {
         try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(config_));
+            escribirNs_(STORAGE_KEY, JSON.stringify(config_), true);
         } catch (e) { }
     }
 
@@ -199,21 +242,25 @@
     }
 
     function extraerFolioSubmodulo_(texto) {
-        if (window.SriSoReuPanel && typeof window.SriSoReuPanel.extraerFolio === 'function') {
-            return window.SriSoReuPanel.extraerFolio(texto);
+        const panel = resolverPanelPorAviso_({ texto });
+        if (panel && typeof panel.extraerFolio === 'function') {
+            return panel.extraerFolio(texto);
         }
         const match = String(texto || '').match(/#(\d+)/);
         return match ? match[1] : '';
     }
 
     function despacharAccionSubmodulo_(aviso) {
-        const acc = String(aviso?.accion || '').trim().toLowerCase();
         const folio = String(aviso?.folio || extraerFolioSubmodulo_(aviso?.texto || '') || '').trim();
-
         cerrarPanel_();
 
-        if ((acc === 'solicitud' || folio) && window.SriSoReuPanel && typeof window.SriSoReuPanel.irASolicitud === 'function') {
-            window.SriSoReuPanel.irASolicitud(folio || aviso?.texto || '');
+        const panel = resolverPanelPorAviso_(aviso);
+        if (panel && typeof panel.irA === 'function') {
+            panel.irA(folio || aviso?.texto || '');
+            return true;
+        }
+        if (panel && typeof panel.irASolicitud === 'function') {
+            panel.irASolicitud(folio || aviso?.texto || '');
             return true;
         }
         return false;
@@ -221,7 +268,7 @@
 
     function obtenerClaveStorageAvisos_() {
         try {
-            const emp = sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || localStorage.getItem('usuario_sesion');
+            const emp = leerNs_('session_noEmp', true) || localStorage.getItem('usuario_sesion');
             if (emp && String(emp).trim()) return AVISOS_PREFIX + String(emp).trim();
             const keys = Object.keys(localStorage).filter(k => k.startsWith(AVISOS_PREFIX));
             return keys[0] || (AVISOS_PREFIX + 'general');
@@ -232,7 +279,7 @@
 
     function persistirAvisosLocal_(lista) {
         try {
-            localStorage.setItem(obtenerClaveStorageAvisos_(), JSON.stringify(lista.slice(0, 30)));
+            escribirNs_(obtenerClaveStorageAvisos_(), JSON.stringify(lista.slice(0, 30)), true);
         } catch (e) { }
         const badge = document.getElementById('badge-btn-notis');
         if (badge) {
@@ -252,7 +299,7 @@
             return avisosCampanita_;
         }
         try {
-            const raw = localStorage.getItem(obtenerClaveStorageAvisos_());
+            const raw = leerNs_(obtenerClaveStorageAvisos_(), true);
             const arr = raw ? JSON.parse(raw) : [];
             if (Array.isArray(arr) && arr.length > 0) {
                 avisosCampanita_ = arr.map(a => ({
@@ -530,6 +577,7 @@
     }, { passive: true });
 
     window.SriNotisPanel = Object.assign(window.SriNotisPanel || {}, {
+        registrarPanelSubmodulo: registrarPanelSubmodulo_,
         preparar: preparar_,
         solicitarPermiso: solicitarPermisoEscritorio_,
         reproducirNoti: reproducirNoti_,
