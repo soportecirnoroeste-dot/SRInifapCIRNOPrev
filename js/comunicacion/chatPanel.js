@@ -17,6 +17,44 @@
     const STORAGE_AVISOS_NORMAN_PREFIX = 'sri_avisos_norman_v1_';
     const FLAG_PRESENCIA_DIRTY = 'sri_presencia_dirty_v1';
 
+    function storageNs_() {
+        return window.SriAislamiento || null;
+    }
+
+    function leerNs_(clave, fallbackLocal = false) {
+        const A = storageNs_();
+        if (A) return A.getItem(clave, { allowLegacyFallback: false });
+        try {
+            const vSs = sessionStorage.getItem(clave);
+            if (vSs !== null && vSs !== undefined) return vSs;
+            return fallbackLocal ? localStorage.getItem(clave) : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function escribirNs_(clave, valor, { mirrorLocalNs = false } = {}) {
+        const A = storageNs_();
+        if (A) {
+            A.setItem(clave, valor, { mirrorLocalNs });
+            return;
+        }
+        try { sessionStorage.setItem(clave, valor); } catch (_) { }
+        if (mirrorLocalNs) {
+            try { localStorage.setItem(clave, valor); } catch (_) { }
+        }
+    }
+
+    function borrarNs_(clave) {
+        const A = storageNs_();
+        if (A) {
+            A.removeItem(clave, { removeLegacy: false });
+            return;
+        }
+        try { sessionStorage.removeItem(clave); } catch (_) { }
+        try { localStorage.removeItem(clave); } catch (_) { }
+    }
+
     const ESTADOS_DIA = {
         DISPONIBLE: {
             label: 'Disponible',
@@ -343,9 +381,13 @@
     }
 
     function obtenerIdUsuarioActual_() {
+        if (window.API && typeof window.API.obtenerEmpSesionActual === 'function') {
+            const empApi = String(window.API.obtenerEmpSesionActual() || '').trim();
+            if (empApi) return empApi;
+        }
         const emp = (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerNumeroEmpleadoActual === 'function')
             ? window.SistemaGlobal.obtenerNumeroEmpleadoActual()
-            : (sessionStorage.getItem('session_noEmp') || localStorage.getItem('session_noEmp') || localStorage.getItem('usuario_sesion') || '');
+            : (leerNs_('session_noEmp') || leerNs_('usuario_sesion') || '');
         return String(emp || '').trim();
     }
 
@@ -375,7 +417,7 @@
 
     function cargarAvisosNorman_() {
         try {
-            const raw = localStorage.getItem(claveAvisosNorman_());
+            const raw = leerNs_(claveAvisosNorman_());
             const arr = raw ? JSON.parse(raw) : [];
             estado.avisosNorman = Array.isArray(arr) ? arr : [];
         } catch (e) {
@@ -387,7 +429,7 @@
 
     function guardarAvisosNorman_() {
         try {
-            localStorage.setItem(claveAvisosNorman_(), JSON.stringify((estado.avisosNorman || []).slice(0, 30)));
+            escribirNs_(claveAvisosNorman_(), JSON.stringify((estado.avisosNorman || []).slice(0, 30)));
         } catch (e) { }
         sincronizarAvisosConCampanita_();
     }
@@ -553,7 +595,7 @@
     function cargarChatIdsStorage_() {
         try {
             const mio = obtenerIdUsuarioActual_() || 'anon';
-            const raw = sessionStorage.getItem(STORAGE_CHAT_IDS_PREFIX + mio);
+            const raw = leerNs_(STORAGE_CHAT_IDS_PREFIX + mio);
             const parsed = raw ? JSON.parse(raw) : {};
             estado.chatIdsPorEmp = parsed?.porEmp || {};
             estado.chatIdIA = parsed?.ia || null;
@@ -566,7 +608,7 @@
     function guardarChatIdsStorage_() {
         try {
             const mio = obtenerIdUsuarioActual_() || 'anon';
-            sessionStorage.setItem(STORAGE_CHAT_IDS_PREFIX + mio, JSON.stringify({
+            escribirNs_(STORAGE_CHAT_IDS_PREFIX + mio, JSON.stringify({
                 porEmp: estado.chatIdsPorEmp,
                 ia: estado.chatIdIA
             }));
@@ -597,7 +639,7 @@
         try {
             const marca = String(Date.now());
             estado.ultimoFlagPresenciaVisto = marca;
-            localStorage.setItem(FLAG_PRESENCIA_DIRTY, marca);
+            escribirNs_(FLAG_PRESENCIA_DIRTY, marca, { mirrorLocalNs: true });
         } catch (e) { }
     }
 
@@ -605,7 +647,7 @@
         try {
             const emp = obtenerIdUsuarioActual_();
             if (!emp || !res) return;
-            sessionStorage.setItem(STORAGE_RESUMEN_PREFIX + emp, JSON.stringify({
+            escribirNs_(STORAGE_RESUMEN_PREFIX + emp, JSON.stringify({
                 ts: Date.now(),
                 miEstado: res.miEstado,
                 miDetalle: res.miDetalle,
@@ -625,7 +667,7 @@
         try {
             const emp = obtenerIdUsuarioActual_();
             if (!emp) return false;
-            const raw = sessionStorage.getItem(STORAGE_RESUMEN_PREFIX + emp);
+            const raw = leerNs_(STORAGE_RESUMEN_PREFIX + emp);
             if (!raw) return false;
             const cache = JSON.parse(raw);
             if (!cache || (Date.now() - (cache.ts || 0)) > CACHE_RESUMEN_TTL_MS) return false;
@@ -656,7 +698,7 @@
 
     function cargarHistorialCache_(empDestino) {
         try {
-            const raw = sessionStorage.getItem(claveHistorialChat_(empDestino));
+            const raw = leerNs_(claveHistorialChat_(empDestino));
             if (!raw) return [];
             const parsed = JSON.parse(raw);
             return Array.isArray(parsed?.mensajes) ? parsed.mensajes : [];
@@ -668,7 +710,7 @@
     function guardarHistorialCache_(empDestino, mensajes) {
         try {
             if (!empDestino || !Array.isArray(mensajes)) return;
-            sessionStorage.setItem(claveHistorialChat_(empDestino), JSON.stringify({
+            escribirNs_(claveHistorialChat_(empDestino), JSON.stringify({
                 ts: Date.now(),
                 mensajes: mensajes.slice(-80)
             }));
@@ -807,7 +849,7 @@
 
     function cargarPendientes_() {
         try {
-            const raw = localStorage.getItem(clavePendientesUsuario_());
+            const raw = leerNs_(clavePendientesUsuario_());
             const arr = raw ? JSON.parse(raw) : [];
             estado.pendientes = Array.isArray(arr) ? arr : [];
         } catch (e) {
@@ -817,7 +859,7 @@
 
     function guardarPendientes_() {
         try {
-            localStorage.setItem(clavePendientesUsuario_(), JSON.stringify(estado.pendientes));
+            escribirNs_(clavePendientesUsuario_(), JSON.stringify(estado.pendientes));
         } catch (e) { }
     }
 
@@ -849,7 +891,7 @@
 
     function cargarChatsAbiertosStorage_() {
         try {
-            const raw = sessionStorage.getItem(STORAGE_CHATS_ABIERTOS);
+            const raw = leerNs_(STORAGE_CHATS_ABIERTOS);
             const arr = raw ? JSON.parse(raw) : [];
             estado.chatsAbiertos = Array.isArray(arr) ? arr : [];
         } catch (e) {
@@ -859,7 +901,7 @@
 
     function guardarChatsAbiertosStorage_() {
         try {
-            sessionStorage.setItem(STORAGE_CHATS_ABIERTOS, JSON.stringify(estado.chatsAbiertos));
+            escribirNs_(STORAGE_CHATS_ABIERTOS, JSON.stringify(estado.chatsAbiertos));
         } catch (e) { }
     }
 
@@ -1092,7 +1134,7 @@
             if (!payload.usuario) return;
 
             const claveSession = `sri_ingreso_registrado_${payload.usuario}`;
-            const yaRegistrado = sessionStorage.getItem(claveSession) === '1';
+            const yaRegistrado = leerNs_(claveSession) === '1';
 
             if (!forzar && yaRegistrado && estado.ultimoEmpIngresoRegistrado === payload.usuario) {
                 return;
@@ -1103,7 +1145,7 @@
                 estado.sesionNoAutorizada = false;
                 estado.ultimoEmpIngresoRegistrado = payload.usuario;
                 try {
-                    sessionStorage.setItem(claveSession, '1');
+                    escribirNs_(claveSession, '1');
                 } catch (e) { }
                 marcarPresenciaSucia_();
                 estado.firmaCentroPrevio = '';
@@ -1119,8 +1161,8 @@
             const payload = obtenerPayloadSesion_();
             if (!payload.usuario) return;
             try {
-                sessionStorage.removeItem(`sri_ingreso_registrado_${payload.usuario}`);
-                sessionStorage.removeItem(STORAGE_RESUMEN_PREFIX + payload.usuario);
+                borrarNs_(`sri_ingreso_registrado_${payload.usuario}`);
+                borrarNs_(STORAGE_RESUMEN_PREFIX + payload.usuario);
             } catch (e) { }
             estado.ultimoEmpIngresoRegistrado = '';
             marcarPresenciaSucia_();
@@ -2772,8 +2814,9 @@
             sincronizarTodo_(true);
         });
 
+        const claveFlagEsperada = storageNs_() ? storageNs_().keyNs(FLAG_PRESENCIA_DIRTY) : FLAG_PRESENCIA_DIRTY;
         window.addEventListener('storage', (ev) => {
-            if (ev.key === FLAG_PRESENCIA_DIRTY && ev.newValue && ev.newValue !== estado.ultimoFlagPresenciaVisto) {
+            if (ev.key === claveFlagEsperada && ev.newValue && ev.newValue !== estado.ultimoFlagPresenciaVisto) {
                 estado.ultimoFlagPresenciaVisto = ev.newValue;
                 estado.bloqueadoHastaTs = 0;
                 sincronizarTodo_(true);
@@ -2817,4 +2860,3 @@
         iniciar_();
     }
 })();
-
