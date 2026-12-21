@@ -189,7 +189,7 @@ function convertirObjetoAMayusculas(datos) {
 const AuthGuard = {
     verificarAcceso: () => {
         const A = window.SriAislamiento;
-        const usuarioSesion = A.getItem('usuario_sesion');
+        const usuarioSesion = A.getItem('usuario_sesion', { allowLegacyFallback: false });
         const paginaActual = window.location.pathname;
         const queryActual = window.location.search;
         const rutaCompletaActual = paginaActual + queryActual;
@@ -205,16 +205,18 @@ const AuthGuard = {
             if (labelUser) {
                 let nombreReal = 'Usuario';
                 try {
-                    const usuarioActivoObj = JSON.parse(A.getItem('usuarioActivo') || '{}');
-                    nombreReal = A.getItem('session_userName') ||
+                    const usuarioActivoObj = JSON.parse(A.getItem('usuarioActivo', { allowLegacyFallback: false }) || '{}');
+                    nombreReal = A.getItem('session_userName', { allowLegacyFallback: false }) ||
                         usuarioActivoObj.userName ||
                         usuarioActivoObj.nombre ||
                         usuarioActivoObj.usuario ||
-                        A.getItem('nombre_usuario') ||
-                        A.getItem('usuario_sesion') ||
+                        A.getItem('nombre_usuario', { allowLegacyFallback: false }) ||
+                        A.getItem('usuario_sesion', { allowLegacyFallback: false }) ||
                         'Usuario';
                 } catch (e) {
-                    nombreReal = A.getItem('session_userName') || A.getItem('usuario_sesion') || 'Usuario';
+                    nombreReal = A.getItem('session_userName', { allowLegacyFallback: false }) ||
+                        A.getItem('usuario_sesion', { allowLegacyFallback: false }) ||
+                        'Usuario';
                 }
                 labelUser.textContent = nombreReal;
             }
@@ -241,16 +243,16 @@ const SistemaGlobal = {
     obtenerNumeroEmpleadoActual() {
         const A = window.SriAislamiento;
         let usuarioActivoObj = {};
-        try { usuarioActivoObj = JSON.parse(A.getItem('usuarioActivo') || '{}'); } catch (e) { }
+        try { usuarioActivoObj = JSON.parse(A.getItem('usuarioActivo', { allowLegacyFallback: false }) || '{}'); } catch (e) { }
 
         return String(
-            A.getItem('session_noEmp') ||
+            A.getItem('session_noEmp', { allowLegacyFallback: false }) ||
             usuarioActivoObj.noEmp ||
             usuarioActivoObj.noEmpleado ||
             usuarioActivoObj.SRIEmpNum ||
             usuarioActivoObj.SRIPerNumE ||
             usuarioActivoObj.numEmp ||
-            A.getItem('usuario_sesion') ||
+            A.getItem('usuario_sesion', { allowLegacyFallback: false }) ||
             ''
         ).trim();
     },
@@ -258,14 +260,14 @@ const SistemaGlobal = {
     obtenerRegionActual() {
         const A = window.SriAislamiento;
         let usuarioActivoObj = {};
-        try { usuarioActivoObj = JSON.parse(A.getItem('usuarioActivo') || '{}'); } catch (e) { }
+        try { usuarioActivoObj = JSON.parse(A.getItem('usuarioActivo', { allowLegacyFallback: false }) || '{}'); } catch (e) { }
 
         return String(
             usuarioActivoObj.SRIRegId ||
             usuarioActivoObj.sriregid ||
             usuarioActivoObj.claveReg ||
             usuarioActivoObj.regId ||
-            A.getItem('session_regId') ||
+            A.getItem('session_regId', { allowLegacyFallback: false }) ||
             ''
         ).trim();
     },
@@ -715,10 +717,10 @@ const SistemaGlobal = {
         const labelCampo = document.getElementById('user-campo-display');
 
         let usuarioActivoObjTemp = {};
-        try { usuarioActivoObjTemp = JSON.parse(A.getItem('usuarioActivo') || '{}'); } catch (e) { }
+        try { usuarioActivoObjTemp = JSON.parse(A.getItem('usuarioActivo', { allowLegacyFallback: false }) || '{}'); } catch (e) { }
 
         const claveCentroUser = String(
-            A.getItem('centro_activo_actual') ||
+            A.getItem('centro_activo_actual', { allowLegacyFallback: false }) ||
             usuarioActivoObjTemp.SRICenId ||
             usuarioActivoObjTemp.sricenid ||
             usuarioActivoObjTemp.claveCentro ||
@@ -828,7 +830,7 @@ function filtrarPorCampoRegional(claveCentro) {
     if (claveCentro) {
         A.setItem('centro_activo_actual', String(claveCentro).trim());
     } else {
-        A.removeItem('centro_activo_actual');
+        A.removeItem('centro_activo_actual', { removeLegacy: false });
     }
     SistemaGlobal.filtrarPorCampo(claveCentro);
 }
@@ -1249,8 +1251,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (evento) evento.preventDefault();
             const A = window.SriAislamiento;
             try {
-                A.removeItem('submoduloActivoId');
-                A.removeItem('seccion_activa_actual');
+                A.removeItem('submoduloActivoId', { removeLegacy: false });
+                A.removeItem('seccion_activa_actual', { removeLegacy: false });
                 Object.keys(sessionStorage).forEach((clave) => {
                     if (clave.includes('submodulo_activo_')) {
                         sessionStorage.removeItem(clave);
