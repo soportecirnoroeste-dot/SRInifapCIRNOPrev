@@ -120,6 +120,11 @@
         return base;
     }
 
+    function esRegistroVencido_(registro) {
+        if (!registro) return false;
+        return resolverEstatusVisual_(registro, obtenerFechaSistemaIso_()) === 'VENCIDA';
+    }
+
     function clasesBadgeEstatus_(estatus) {
         if (estatus === 'VENCIDA') {
             return 'bg-amber-50 text-amber-700 border-amber-200/80';
@@ -140,6 +145,14 @@
             return state.contexto.puedeResponder;
         }
         return obtenerNivelAcceso_() >= 3;
+    }
+
+    function puedeEditarSolicitud_() {
+        const perms = window.SisReuCore?.state?.contexto?.permisos;
+        if (perms && typeof perms.editar === 'boolean') {
+            return perms.editar;
+        }
+        return puedeAtenderSolicitud_();
     }
 
     function puedeVerLifesize_() {
@@ -312,10 +325,21 @@
     function cargarDetalleEnFormulario_(reg) {
         if (!reg) return;
 
+        const folio = obtenerFolioDeRegistro_(reg);
+        if (esRegistroVencido_(reg)) {
+            if (window.SisReuCore && typeof window.SisReuCore.cancelarEdicion_ === 'function') {
+                window.SisReuCore.cancelarEdicion_();
+            }
+            mostrarMensaje_(
+                `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
+                true
+            );
+            return;
+        }
+
         const tituloEl = document.getElementById('sisreu-titulo');
         if (!tituloEl) return;
 
-        const folio = obtenerFolioDeRegistro_(reg);
         const estatusVal = resolverEstatusVisual_(reg, obtenerFechaSistemaIso_());
 
         tituloEl.value = reg.titulo || reg.asunto || '';
@@ -343,6 +367,42 @@
         if (btnCancelar) btnCancelar.classList.remove('hidden');
     }
 
+    function intentarEditarSolicitud_(id) {
+        if (!puedeEditarSolicitud_()) {
+            mostrarMensaje_('No tienes permisos para editar esta solicitud.', true);
+            return;
+        }
+
+        const idStr = String(id || '').trim();
+        const regBase = (window.SisReuCore?.state?.reuniones || []).find(
+            (r) => obtenerFolioDeRegistro_(r) === idStr || String(r.id ?? '').trim() === idStr
+        );
+
+        if (regBase && esRegistroVencido_(regBase)) {
+            const folio = obtenerFolioDeRegistro_(regBase);
+            mostrarMensaje_(
+                `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
+                true
+            );
+            return;
+        }
+
+        const reg = window.SisReuCore.prepararEdicion_(idStr);
+        if (!reg) return;
+        if (esRegistroVencido_(reg)) {
+            const folio = obtenerFolioDeRegistro_(reg);
+            window.SisReuCore.cancelarEdicion_?.();
+            mostrarMensaje_(
+                `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
+                true
+            );
+            return;
+        }
+
+        cargarDetalleEnFormulario_(reg);
+        document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
     function enfocarFolioSolicitado_() {
         if (!window.SisReuCore) return;
         const folio = String(
@@ -368,9 +428,13 @@
         }
 
         if (registro && document.getElementById('sisreu-titulo')) {
-            const idReal = registro.id ?? obtenerFolioDeRegistro_(registro);
-            window.SisReuCore.prepararEdicion_(idReal);
-            cargarDetalleEnFormulario_(registro);
+            if (esRegistroVencido_(registro)) {
+                mostrarMensaje_(`La solicitud #${folio} está VENCIDA y ya no se puede atender.`, true);
+            } else {
+                const idReal = registro.id ?? obtenerFolioDeRegistro_(registro);
+                window.SisReuCore.prepararEdicion_(idReal);
+                cargarDetalleEnFormulario_(registro);
+            }
         }
 
         window.SisReuCore.state.folioFoco = '';
@@ -401,8 +465,9 @@
 
         const filasBase = window.SisReuCore.obtenerReunionesFiltradas_() || [];
         const filas = [...filasBase].sort(compararFolios_);
-        const perms = window.SisReuCore.state.contexto.permisos;
+        const perms = window.SisReuCore.state.contexto.permisos || {};
         const mostrarColAcciones = puedeAtenderSolicitud_();
+        const puedeEditar = puedeEditarSolicitud_();
         const mostrarLifesize = puedeVerLifesize_();
         const colspanVacio = mostrarColAcciones ? 6 : 5;
         const fechaSistemaIso = obtenerFechaSistemaIso_();
@@ -434,9 +499,13 @@
             const hFin = formatearHoraInput_(r.horaFin);
             const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
             const estatusVisual = resolverEstatusVisual_(r, fechaSistemaIso);
+            const esVencida = estatusVisual === 'VENCIDA';
             const badgeClases = clasesBadgeEstatus_(estatusVisual);
 
             const botonesAccion = [
+                (puedeEditar && !esVencida)
+                    ? `<button type="button" data-accion="editar" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 cursor-pointer">Editar</button>`
+                    : '',
                 mostrarLifesize
                     ? `<button type="button" data-accion="lifesize" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#249444] bg-emerald-50 hover:bg-emerald-100 cursor-pointer">Lifesize</button>`
                     : '',
@@ -452,7 +521,7 @@
                 : '';
 
             return `
-                <tr data-reu-id="${escaparHtml_(folioFila)}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors cursor-pointer">
+                <tr data-reu-id="${escaparHtml_(folioFila)}" data-vencida="${esVencida ? '1' : '0'}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors cursor-pointer">
                     <td class="px-3 py-2 font-mono text-[11px] font-bold text-stone-600 whitespace-nowrap">${escaparHtml_(folioFila)}</td>
                     <td class="px-3 py-2 text-stone-700 truncate">${escaparHtml_(solicitanteFila)}</td>
                     <td class="px-3 py-2 font-bold text-stone-800 truncate">${escaparHtml_(tituloFila)}</td>
@@ -471,6 +540,16 @@
     }
 
     async function guardarConEstatus_(estatusObjetivo) {
+        const activa = window.SisReuCore?.state?.solicitudActiva;
+        if (activa && esRegistroVencido_(activa)) {
+            const folio = obtenerFolioDeRegistro_(activa);
+            mostrarMensaje_(
+                `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender.`,
+                true
+            );
+            return;
+        }
+
         if (!estaEnModoAtencion_()) {
             intentarAgregarParticipanteDesdeInput_();
         }
@@ -586,6 +665,13 @@
                 return;
             }
 
+            const btnEdit = e.target.closest('button[data-accion="editar"]');
+            if (btnEdit) {
+                e.stopPropagation();
+                intentarEditarSolicitud_(btnEdit.getAttribute('data-id'));
+                return;
+            }
+
             if (puedeResponder) {
                 const btnDel = e.target.closest('button[data-accion="eliminar"]');
                 if (btnDel) {
@@ -603,6 +689,11 @@
             if (!fila) return;
             const id = fila.getAttribute('data-reu-id');
             if (!id) return;
+
+            if (fila.getAttribute('data-vencida') === '1') {
+                mostrarMensaje_(`La solicitud #${id} está VENCIDA y ya no se puede atender.`, true);
+                return;
+            }
 
             const reg = window.SisReuCore.prepararEdicion_(id);
             if (reg) {
@@ -712,7 +803,7 @@
                                     <th class="px-3 py-2.5">Asunto / Tema</th>
                                     <th class="px-3 py-2.5 w-40">Fecha / Hora</th>
                                     <th class="px-3 py-2.5 w-28">Estatus</th>
-                                    ${puedeResponder ? '<th class="px-3 py-2.5 w-40 text-right">Acciones</th>' : ''}
+                                    ${puedeResponder ? '<th class="px-3 py-2.5 w-48 md:w-52 text-right">Acciones</th>' : ''}
                                 </tr>
                             </thead>
                             <tbody id="sisreu-tabla-body"></tbody>
