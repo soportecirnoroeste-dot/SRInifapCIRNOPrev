@@ -16,20 +16,41 @@
             modoVista: 'AUTO',
             nivelAcceso: 2,
             puedeResponder: false,
+            puedeVerLifesize: false,
             esAtendedor: false,
             esSolicitante: true,
-            permisos: { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, puedeGuardar: true }
+            permisos: { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, lifesize: false, puedeGuardar: true }
         },
         catalogoParticipantes: [],
         participantesSeleccionados: [],
         reuniones: [],
         solicitudActiva: null,
+        tabActiva: 'SOLICITUDES',
         tabAtencion: 'LISTADO',
         editandoId: null,
         folioFoco: '',
         filtroTexto: '',
         filtroEstatus: 'TODOS'
     };
+
+    function storageNs_() {
+        return window.SriAislamiento || null;
+    }
+
+    function leerNs_(clave) {
+        const A = storageNs_();
+        if (A) return A.getItem(clave, { allowLegacyFallback: false });
+        try { return sessionStorage.getItem(clave); } catch (_) { return null; }
+    }
+
+    function borrarNs_(clave) {
+        const A = storageNs_();
+        if (A) {
+            A.removeItem(clave, { removeLegacy: false });
+            return;
+        }
+        try { sessionStorage.removeItem(clave); } catch (_) { }
+    }
 
     function getStorageKey_() {
         const emp = String(state.contexto.noEmp || 'anon').trim();
@@ -81,7 +102,8 @@
             estatus: String(r.estatus ?? r.SRISReuSts ?? 'SOLICITADA').trim().toUpperCase(),
             acuerdos: String(r.observacionSistemas ?? r.respuestaSolicitud ?? r.acuerdos ?? '').trim(),
             respuestaSolicitud: String(r.observacionSistemas ?? r.respuestaSolicitud ?? r.acuerdos ?? '').trim(),
-            participantesTexto: String(r.participantesTexto ?? '').trim()
+            participantesTexto: String(r.participantesTexto ?? '').trim(),
+            salaUrl: String(r.salaUrl ?? r.urlLifesize ?? r.enlaceLifesize ?? '').trim()
         };
     }
 
@@ -117,19 +139,26 @@
     }
 
     function resolverNivelSubmodulo_(opts = {}, permNorm = {}) {
+        const dep = String(opts.claveDep || state.contexto.claveDep || '7').trim();
+        const sub = String(opts.subId || state.contexto.subId || '3').trim();
+
+        const permMapa = window.AppPermisos && typeof window.AppPermisos.obtenerPermiso === 'function'
+            ? window.AppPermisos.obtenerPermiso(dep, sub)
+            : null;
+
         const nivelDirecto = Number(
             opts.permisos?.nivper ??
             opts.permisos?.nivPer ??
             opts.permisos?.nivel ??
+            permMapa?.nivper ??
+            permMapa?.nivPer ??
+            permMapa?.nivel ??
             permNorm.nivel ??
             0
         ) || 0;
 
         if (nivelDirecto > 0) return nivelDirecto;
         if (permNorm.eliminar || permNorm.editar) return 3;
-        if (window.SisReuCasc && typeof window.SisReuCasc.esDepartamentoSistemas_ === 'function' && window.SisReuCasc.esDepartamentoSistemas_(opts)) {
-            return 3;
-        }
         return 2;
     }
 
@@ -142,8 +171,8 @@
 
         const porExacto = state.catalogoParticipantes.find(
             (p) => String(p.empNum).trim() === claveCandidata ||
-                   String(p.nombre).trim().toLowerCase() === raw.toLowerCase() ||
-                   `${String(p.empNum).trim()} - ${String(p.nombre).trim()}`.toLowerCase() === raw.toLowerCase()
+                String(p.nombre).trim().toLowerCase() === raw.toLowerCase() ||
+                `${String(p.empNum).trim()} - ${String(p.nombre).trim()}`.toLowerCase() === raw.toLowerCase()
         );
         if (porExacto) return porExacto;
 
@@ -151,7 +180,7 @@
             ? window.SisReuCasc.filtrarParticipantesPorTexto_(state.catalogoParticipantes, raw)
             : state.catalogoParticipantes.filter(
                 (p) => String(p.empNum).toLowerCase().includes(raw.toLowerCase()) ||
-                       String(p.nombre).toLowerCase().includes(raw.toLowerCase())
+                    String(p.nombre).toLowerCase().includes(raw.toLowerCase())
             );
 
         return filtrados.length === 1 ? filtrados[0] : null;
@@ -216,7 +245,7 @@
     async function inicializar_(opts = {}) {
         const permNorm = window.SisReuCasc
             ? window.SisReuCasc.normalizarPermisos_(opts.permisos)
-            : { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, puedeGuardar: true };
+            : { nivel: 2, ver: true, agregar: true, editar: false, eliminar: false, lifesize: false, puedeGuardar: true };
 
         let folioDetectado = String(opts.reuId || '').trim().replace(/^#/, '');
         if (!folioDetectado && typeof window !== 'undefined') {
@@ -225,7 +254,7 @@
             folioDetectado = String(
                 params.get('reuId') ||
                 (hashMatch ? hashMatch[1] : '') ||
-                sessionStorage.getItem('sri_reu_foco_id') ||
+                leerNs_('sri_reu_foco_id') ||
                 ''
             ).trim().replace(/^#/, '');
         }
@@ -234,12 +263,15 @@
         const puedeResponder = window.SisReuCasc
             ? window.SisReuCasc.puedeResponderSolicitud_(nivelResuelto)
             : (nivelResuelto >= 3 && nivelResuelto <= 5);
+        const puedeVerLifesize = window.SisReuCasc
+            ? window.SisReuCasc.puedeVerLifesize_(nivelResuelto)
+            : (nivelResuelto > 3);
         const esAtendedor = puedeResponder || Boolean(folioDetectado);
 
         const regSolicitante = String(opts.regId ?? window.usuarioActivo?.SRIRegId ?? '').trim();
         const cenSolicitante = String(opts.cenId ?? window.usuarioActivo?.SRICenId ?? '').trim();
 
-        const contextoBase = {
+        state.contexto = {
             subId: String(opts.subId || '').trim(),
             titulo: String(opts.titulo || 'Reuniones').trim() || 'Reuniones',
             claveDep: String(opts.claveDep || '7').trim(),
@@ -251,6 +283,7 @@
             modoVista: esAtendedor ? 'ATENCION' : 'SOLICITANTE',
             nivelAcceso: nivelResuelto,
             puedeResponder,
+            puedeVerLifesize,
             esAtendedor,
             esSolicitante: !esAtendedor,
             permisos: {
@@ -260,13 +293,14 @@
                 agregar: true,
                 editar: puedeResponder,
                 eliminar: nivelResuelto >= 4 || Boolean(permNorm.eliminar),
+                lifesize: puedeVerLifesize,
                 puedeGuardar: true
             }
         };
 
-        state.contexto = contextoBase;
         state.editandoId = null;
         state.solicitudActiva = null;
+        state.tabActiva = 'SOLICITUDES';
         state.tabAtencion = 'LISTADO';
         state.participantesSeleccionados = [];
         state.reuniones = cargarCacheLocal_().map(normalizarRegistro_);
@@ -283,41 +317,25 @@
         const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
         const regIdInt = parseInt(state.contexto.regId, 10) || 0;
 
-        if (state.contexto.esAtendedor) {
-            const respLista = await llamarApiReuniones_({
-                accion: 'LISTAR_SISTEMAS',
-                empNum: empNumInt,
-                regId: regIdInt,
-                estatus: 'TODOS'
-            }).catch(() => null);
+        const accionLista = state.contexto.esAtendedor ? 'LISTAR_SISTEMAS' : 'LISTAR_SOLICITANTE';
+        const respLista = await llamarApiReuniones_({
+            accion: accionLista,
+            empNum: empNumInt,
+            regId: regIdInt,
+            estatus: 'TODOS'
+        }).catch(() => null);
 
-            const arrLista = extraerArregloSolicitudes_(respLista);
-            if (arrLista && arrLista.length > 0) {
-                state.reuniones = arrLista;
-                guardarCacheLocal_();
-            }
-        } else {
-            const respLista = await llamarApiReuniones_({
-                accion: 'LISTAR_SOLICITANTE',
-                empNum: empNumInt,
-                regId: regIdInt,
-                estatus: 'TODOS'
-            }).catch(() => null);
-
-            const arrLista = extraerArregloSolicitudes_(respLista);
-            if (arrLista && arrLista.length > 0) {
-                state.reuniones = arrLista;
-                guardarCacheLocal_();
-            }
+        const arrLista = extraerArregloSolicitudes_(respLista);
+        if (arrLista && arrLista.length > 0) {
+            state.reuniones = arrLista;
+            guardarCacheLocal_();
         }
 
         state.folioFoco = folioDetectado;
         if (folioDetectado) {
             seleccionarSolicitudPorFolio_(folioDetectado);
-            try {
-                sessionStorage.removeItem('sri_reu_foco_id');
-                sessionStorage.removeItem('sri_reu_abrir_modulo');
-            } catch (e) { }
+            borrarNs_('sri_reu_foco_id');
+            borrarNs_('sri_reu_abrir_modulo');
         }
 
         return state;
