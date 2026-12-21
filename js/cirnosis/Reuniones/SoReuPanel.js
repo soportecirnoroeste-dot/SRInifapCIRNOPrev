@@ -1,7 +1,7 @@
 (function () {
     const CLAVE_ABRIR_MODULO = 'sri_reu_abrir_modulo';
     const CLAVE_FOCO_ID = 'sri_reu_foco_id';
-    const LIFESIZE_PORTAL_URL = 'https://login.lifesizecloud.com/ls/login/?source=nucleus.webclient&next=https%3A%2F%2Fwebapp.lifesize.com%2F&lang=en';
+    const LIFESIZE_PORTAL_URL = 'https://login.lifesizecloud.com/ls/login';
 
     function storageNs_() {
         return window.SriAislamiento || null;
