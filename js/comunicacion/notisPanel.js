@@ -1,6 +1,3 @@
-// ========================================================
-// PANEL CENTRALIZADO DE NOTIFICACIONES DE ESCRITORIO Y AUDIO
-// ========================================================
 (function () {
     const NOTI_AUDIO_SRC = './SRI_Notis.mp3';
     const ICONO_LIMPIO = './IA_SRI.png';
