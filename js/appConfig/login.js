@@ -138,7 +138,7 @@ const SEDES_REFERENCIA_LOGIN_ = [
 
 function marcarPresenciaDirtyLogin_() {
     try {
-        localStorage.setItem(window.SriAislamiento.keyNs(FLAG_PRESENCIA_DIRTY), String(Date.now()));
+        window.SriAislamiento.setItem(FLAG_PRESENCIA_DIRTY, String(Date.now()));
     } catch (e) { }
 }
 
@@ -428,7 +428,7 @@ async function registrarPresenciaLoginChat_(noEmp, regId) {
     if (!empLimpio) return;
 
     try {
-        window.SriAislamiento.removeItem(`sri_ingreso_registrado_${empLimpio}`);
+        window.SriAislamiento.removeItem(`sri_ingreso_registrado_${empLimpio}`, { removeLegacy: false });
     } catch (e) { }
 
     marcarPresenciaDirtyLogin_();
@@ -504,7 +504,7 @@ function limpiarPermisosEnSesion() {
     window.userPermisosCache = {};
 
     try {
-        window.SriAislamiento.removeItem(CLAVE_PERMISOS_SESION);
+        window.SriAislamiento.removeItem(CLAVE_PERMISOS_SESION, { removeLegacy: false });
     } catch (e) { }
 
     if (window.AppPermisos && typeof window.AppPermisos.limpiar === 'function') {
@@ -517,21 +517,22 @@ function limpiarCacheSistemaAnterior() {
     const prefijoCache = `${A.env.slug}_`;
     try {
         [sessionStorage, localStorage].forEach((st) => {
+            if (!st) return;
             Object.keys(st).forEach((k) => {
-                if (
-                    k.includes('sistema_cache_datos_') && k.includes(prefijoCache) ||
-                    k.includes('sistema_cache_tiempo_') && k.includes(prefijoCache) ||
-                    k.startsWith(A.env.ns + 'submodulo_activo_') ||
-                    k.startsWith(A.env.ns + 'sri_resumen_chat_v1_')
-                ) {
+                const esCacheEntorno =
+                    (k.includes('sistema_cache_datos_') || k.includes('sistema_cache_tiempo_')) &&
+                    k.includes(prefijoCache);
+                const esSubmoduloNs = k.startsWith(A.env.ns + 'submodulo_activo_');
+                const esResumenChatNs = k.startsWith(A.env.ns + 'sri_resumen_chat_v1_');
+                if (esCacheEntorno || esSubmoduloNs || esResumenChatNs) {
                     st.removeItem(k);
                 }
             });
         });
-        A.removeItem('depto_activo');
-        A.removeItem('submoduloActivoId');
-        A.removeItem('seccion_activa_actual');
-        A.removeItem('sri_route_nonce');
+        A.removeItem('depto_activo', { removeLegacy: false });
+        A.removeItem('submoduloActivoId', { removeLegacy: false });
+        A.removeItem('seccion_activa_actual', { removeLegacy: false });
+        A.removeItem('sri_route_nonce', { removeLegacy: false });
     } catch (e) { }
 }
 
@@ -625,7 +626,7 @@ async function registrarSalidaChat_(noEmp, regId) {
     if (!empLimpio) return;
 
     try {
-        window.SriAislamiento.removeItem(`sri_ingreso_registrado_${empLimpio}`);
+        window.SriAislamiento.removeItem(`sri_ingreso_registrado_${empLimpio}`, { removeLegacy: false });
     } catch (e) { }
 
     marcarPresenciaDirtyLogin_();
@@ -653,17 +654,17 @@ async function registrarSalidaChat_(noEmp, regId) {
 async function logout() {
     const A = window.SriAislamiento;
     const empActual = String(
-        A.getItem('session_noEmp') ||
-        A.getItem('usuario_sesion') ||
+        A.getItem('session_noEmp', { allowLegacyFallback: false }) ||
+        A.getItem('usuario_sesion', { allowLegacyFallback: false }) ||
         ''
     ).trim();
 
     const regActual = String(
-        A.getItem('session_regId') ||
+        A.getItem('session_regId', { allowLegacyFallback: false }) ||
         ''
     ).trim();
 
-    try { A.removeItem('sri_chats_abiertos_v1'); } catch (e) { }
+    try { A.removeItem('sri_chats_abiertos_v1', { removeLegacy: false }); } catch (e) { }
 
     await registrarSalidaChat_(empActual, regActual);
 
