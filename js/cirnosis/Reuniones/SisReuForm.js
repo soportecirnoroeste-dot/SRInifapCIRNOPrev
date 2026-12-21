@@ -2,6 +2,13 @@
     'use strict';
 
     const LIFESIZE_URL_FALLBACK = 'https://login.lifesizecloud.com/ls/login';
+    const ESTATUS_CERRADOS_VENCIMIENTO_ = new Set([
+        'CANCELADA',
+        'RECHAZADA',
+        'COMPLETADA',
+        'FINALIZADA',
+        'ATENDIDA'
+    ]);
 
     function obtenerContenedor_() {
         return document.getElementById('app-container') || document.querySelector('main') || document.body;
@@ -60,6 +67,26 @@
         return String(raw).trim().replace(/^#/, '');
     }
 
+    function compararFolios_(a, b) {
+        const fa = obtenerFolioDeRegistro_(a);
+        const fb = obtenerFolioDeRegistro_(b);
+        const na = Number(fa);
+        const nb = Number(fb);
+        const aEsNum = fa !== '' && Number.isFinite(na);
+        const bEsNum = fb !== '' && Number.isFinite(nb);
+
+        if (aEsNum && bEsNum) return na - nb;
+        return fa.localeCompare(fb, 'es', { numeric: true, sensitivity: 'base' });
+    }
+
+    function obtenerFechaSistemaIso_() {
+        const hoy = new Date();
+        const y = hoy.getFullYear();
+        const m = String(hoy.getMonth() + 1).padStart(2, '0');
+        const d = String(hoy.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+
     function formatearFechaInput_(rawFecha) {
         const txt = String(rawFecha || '').trim();
         if (!txt) return '';
@@ -76,6 +103,31 @@
         if (!txt) return '';
         const match = txt.match(/(\d{2}:\d{2})/);
         return match ? match[1] : txt;
+    }
+
+    function resolverEstatusVisual_(registro, fechaSistemaIso) {
+        const base = String(registro?.estatus || 'SOLICITADA').trim().toUpperCase();
+        const fechaIso = formatearFechaInput_(registro?.fecha);
+        if (
+            base !== 'VENCIDA' &&
+            !ESTATUS_CERRADOS_VENCIMIENTO_.has(base) &&
+            fechaIso &&
+            /^\d{4}-\d{2}-\d{2}$/.test(fechaIso) &&
+            fechaIso < fechaSistemaIso
+        ) {
+            return 'VENCIDA';
+        }
+        return base;
+    }
+
+    function clasesBadgeEstatus_(estatus) {
+        if (estatus === 'VENCIDA') {
+            return 'bg-amber-50 text-amber-700 border-amber-200/80';
+        }
+        if (estatus === 'CANCELADA' || estatus === 'RECHAZADA') {
+            return 'bg-red-50 text-red-700 border-red-200/80';
+        }
+        return 'bg-emerald-50 text-[#249444] border-emerald-200/70';
     }
 
     function obtenerNivelAcceso_() {
@@ -264,7 +316,7 @@
         if (!tituloEl) return;
 
         const folio = obtenerFolioDeRegistro_(reg);
-        const estatusVal = reg.estatus ? String(reg.estatus).toUpperCase() : 'SOLICITADA';
+        const estatusVal = resolverEstatusVisual_(reg, obtenerFechaSistemaIso_());
 
         tituloEl.value = reg.titulo || reg.asunto || '';
         actualizarEstatusSuperiorDerecha_(estatusVal, folio);
@@ -347,11 +399,13 @@
         const contadorFiltro = document.getElementById('sisreu-contador-filtro');
         if (!cuerpo || !window.SisReuCore) return;
 
-        const filas = window.SisReuCore.obtenerReunionesFiltradas_();
+        const filasBase = window.SisReuCore.obtenerReunionesFiltradas_() || [];
+        const filas = [...filasBase].sort(compararFolios_);
         const perms = window.SisReuCore.state.contexto.permisos;
         const mostrarColAcciones = puedeAtenderSolicitud_();
         const mostrarLifesize = puedeVerLifesize_();
         const colspanVacio = mostrarColAcciones ? 6 : 5;
+        const fechaSistemaIso = obtenerFechaSistemaIso_();
 
         if (contadorFiltro) {
             contadorFiltro.textContent = `${filas.length} solicitud(es)`;
@@ -379,6 +433,8 @@
             const hIni = formatearHoraInput_(r.horaInicio);
             const hFin = formatearHoraInput_(r.horaFin);
             const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
+            const estatusVisual = resolverEstatusVisual_(r, fechaSistemaIso);
+            const badgeClases = clasesBadgeEstatus_(estatusVisual);
 
             const botonesAccion = [
                 mostrarLifesize
@@ -402,8 +458,8 @@
                     <td class="px-3 py-2 font-bold text-stone-800 truncate">${escaparHtml_(tituloFila)}</td>
                     <td class="px-3 py-2 whitespace-nowrap font-mono text-[11px] text-stone-600">${escaparHtml_(fechaHoraTxt)}</td>
                     <td class="px-3 py-2 whitespace-nowrap">
-                        <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#249444] border border-emerald-200/70">
-                            ${escaparHtml_(r.estatus || 'SOLICITADA')}
+                        <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeClases}">
+                            ${escaparHtml_(estatusVisual)}
                         </span>
                     </td>
                     ${celdaAcciones}
@@ -562,7 +618,7 @@
 
         const state = await window.SisReuCore.inicializar_(opts);
         const folioInicial = obtenerFolioDeRegistro_(state.solicitudActiva) || String(state.folioFoco || '').trim();
-        const estatusInicial = String(state.solicitudActiva?.estatus || 'SOLICITADA').toUpperCase();
+        const estatusInicial = resolverEstatusVisual_(state.solicitudActiva, obtenerFechaSistemaIso_());
         const puedeResponder = puedeAtenderSolicitud_();
         const puedeRechazar = puedeRechazar_();
 
@@ -651,11 +707,11 @@
                         <table class="w-full text-left border-collapse table-fixed">
                             <thead class="bg-stone-50 border-b border-stone-200 text-[11px] font-extrabold uppercase text-stone-600 sticky top-0 z-10">
                                 <tr>
-                                    <th class="px-3 py-2.5 w-20">Folio</th>
-                                    <th class="px-3 py-2.5 w-52">Solicitante</th>
+                                    <th class="px-3 py-2.5 w-16">Folio</th>
+                                    <th class="px-3 py-2.5 w-64 md:w-72">Solicitante</th>
                                     <th class="px-3 py-2.5">Asunto / Tema</th>
-                                    <th class="px-3 py-2.5 w-44">Fecha / Hora</th>
-                                    <th class="px-3 py-2.5 w-32">Estatus</th>
+                                    <th class="px-3 py-2.5 w-40">Fecha / Hora</th>
+                                    <th class="px-3 py-2.5 w-28">Estatus</th>
                                     ${puedeResponder ? '<th class="px-3 py-2.5 w-40 text-right">Acciones</th>' : ''}
                                 </tr>
                             </thead>
