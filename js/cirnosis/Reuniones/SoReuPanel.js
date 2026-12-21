@@ -1,9 +1,38 @@
 // ========================================================
-// MÓDULO DEDICADO A SOLICITUDES DE REUNIÓN (SolReu)
+// PANEL SECUNDARIO: SOLICITUDES DE REUNIÓN (SolReu + Lifesize)
 // ========================================================
 (function () {
     const CLAVE_ABRIR_MODULO = 'sri_reu_abrir_modulo';
     const CLAVE_FOCO_ID = 'sri_reu_foco_id';
+    const LIFESIZE_PORTAL_URL = 'https://webapp.lifesize.com/';
+
+    function storageNs_() {
+        return window.SriAislamiento || null;
+    }
+
+    function leerNs_(clave) {
+        const A = storageNs_();
+        if (A) return A.getItem(clave, { allowLegacyFallback: false });
+        try { return sessionStorage.getItem(clave); } catch (_) { return null; }
+    }
+
+    function escribirNs_(clave, valor) {
+        const A = storageNs_();
+        if (A) {
+            A.setItem(clave, valor);
+            return;
+        }
+        try { sessionStorage.setItem(clave, String(valor ?? '')); } catch (_) { }
+    }
+
+    function borrarNs_(clave) {
+        const A = storageNs_();
+        if (A) {
+            A.removeItem(clave, { removeLegacy: false });
+            return;
+        }
+        try { sessionStorage.removeItem(clave); } catch (_) { }
+    }
 
     function extraerFolio(texto) {
         const match = String(texto || '').match(/#(\d+)/);
@@ -16,33 +45,27 @@
         return /^\d+$/.test(val) ? val : extraerFolio(val);
     }
 
-    function prepararFocoSolicitud(textoOFolio = '') {
+    function prepararFoco(textoOFolio = '') {
         const folio = obtenerFolioLimpio(textoOFolio);
-        try {
-            sessionStorage.setItem(CLAVE_ABRIR_MODULO, '1');
-            if (folio) {
-                sessionStorage.setItem(CLAVE_FOCO_ID, folio);
-            } else {
-                sessionStorage.removeItem(CLAVE_FOCO_ID);
-            }
-        } catch (e) { }
+        escribirNs_(CLAVE_ABRIR_MODULO, '1');
+        if (folio) {
+            escribirNs_(CLAVE_FOCO_ID, folio);
+        } else {
+            borrarNs_(CLAVE_FOCO_ID);
+        }
         return folio;
     }
 
-    function consumirFocoSolicitud() {
-        try {
-            const abrir = sessionStorage.getItem(CLAVE_ABRIR_MODULO) === '1';
-            const folio = String(sessionStorage.getItem(CLAVE_FOCO_ID) || '').trim();
-            sessionStorage.removeItem(CLAVE_ABRIR_MODULO);
-            sessionStorage.removeItem(CLAVE_FOCO_ID);
-            return { abrir, folio };
-        } catch (e) {
-            return { abrir: false, folio: '' };
-        }
+    function consumirFoco() {
+        const abrir = leerNs_(CLAVE_ABRIR_MODULO) === '1';
+        const folio = String(leerNs_(CLAVE_FOCO_ID) || '').trim();
+        borrarNs_(CLAVE_ABRIR_MODULO);
+        borrarNs_(CLAVE_FOCO_ID);
+        return { abrir, folio };
     }
 
-    function irASolicitud(textoOFolio = '') {
-        prepararFocoSolicitud(textoOFolio);
+    function irA(textoOFolio = '') {
+        prepararFoco(textoOFolio);
 
         if (window.SriNotisPanel && typeof window.SriNotisPanel.cerrarPanel === 'function') {
             window.SriNotisPanel.cerrarPanel();
@@ -60,7 +83,46 @@
         }
     }
 
-    function esAvisoSolReu(texto) {
+    function normalizarUrlLifesize(url) {
+        const limpia = String(url || '').trim();
+        if (!limpia) return '';
+        return /^https?:\/\//i.test(limpia) ? limpia : `https://${limpia}`;
+    }
+
+    function abrirLifesize(urlSala = '', folio = '') {
+        if (folio) {
+            prepararFoco(folio);
+        }
+        const destino = normalizarUrlLifesize(urlSala) || LIFESIZE_PORTAL_URL;
+        window.open(destino, '_blank', 'noopener,noreferrer');
+        return destino;
+    }
+
+    async function guardarEnlaceLifesize(folio, salaUrl, extra = {}) {
+        const folioLimpio = obtenerFolioLimpio(folio);
+        const urlLimpia = normalizarUrlLifesize(salaUrl);
+
+        if (!folioLimpio) {
+            return { success: false, message: 'Folio de solicitud inválido.' };
+        }
+        if (!urlLimpia) {
+            return { success: false, message: 'Ingresa una URL de sala válida de Lifesize.' };
+        }
+        if (!window.API || typeof window.API.reuniones !== 'function') {
+            return { success: false, message: 'El cliente API.reuniones no está disponible.' };
+        }
+
+        return await window.API.reuniones({
+            accion: 'GUARDAR_ENLACE',
+            folio: folioLimpio,
+            proveedor: 'LIFESIZE',
+            salaUrl: urlLimpia,
+            estadoEnlace: 'LISTA_LIFESIZE',
+            ...extra
+        });
+    }
+
+    function esAviso(texto) {
         return String(texto || '').includes('[PENDIENTE_REUNION');
     }
 
@@ -115,14 +177,25 @@
         });
     }
 
-    window.SriSoReuPanel = {
+    const apiPanel = {
+        LIFESIZE_PORTAL_URL,
         extraerFolio,
         obtenerFolioLimpio,
-        prepararFocoSolicitud,
-        consumirFocoSolicitud,
-        irASolicitud,
-        esAvisoSolReu,
+        esAviso,
+        esAvisoSolReu: esAviso,
+        prepararFoco,
+        prepararFocoSolicitud: prepararFoco,
+        consumirFoco,
+        consumirFocoSolicitud: consumirFoco,
+        irA,
+        irASolicitud: irA,
+        normalizarUrlLifesize,
+        abrirLifesize,
+        guardarEnlaceLifesize,
         incorporarAviso,
         marcarLeidoPorPendiente
     };
+
+    window.SriSoReuPanel = apiPanel;
+    window.SriNotisPanel?.registrarPanelSubmodulo?.('reuniones', apiPanel);
 })();
