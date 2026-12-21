@@ -14,17 +14,18 @@
             .replace(/'/g, '&#39;');
     }
 
+    const LIFESIZE_URL_FORM = 'https://login.lifesizecloud.com/ls/login';
+
     function obtenerUrlLifesize_(urlSala = '') {
         const panel = window.SriSoReuPanel;
         if (panel && typeof panel.obtenerUrlLifesize === 'function') {
-            return panel.obtenerUrlLifesize(urlSala);
+            return panel.obtenerUrlLifesize(urlSala) || LIFESIZE_URL_FORM;
         }
         if (panel && typeof panel.normalizarUrlLifesize === 'function') {
-            return panel.normalizarUrlLifesize(urlSala) || panel.LIFESIZE_PORTAL_URL || '';
+            return panel.normalizarUrlLifesize(urlSala) || panel.LIFESIZE_PORTAL_URL || LIFESIZE_URL_FORM;
         }
-        return String(urlSala || '').trim() || panel?.LIFESIZE_PORTAL_URL || '';
+        return String(urlSala || '').trim() || panel?.LIFESIZE_PORTAL_URL || LIFESIZE_URL_FORM;
     }
-
     function construirOpcionesSelect_(items, getVal, getLabel, seleccionado, placeholder = 'Selecciona una opción') {
         const opts = placeholder ? [`<option value="">${escaparHtml_(placeholder)}</option>`] : [];
         for (const item of (items || [])) {
