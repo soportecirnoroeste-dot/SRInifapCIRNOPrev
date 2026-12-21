@@ -1,8 +1,6 @@
 (function (window) {
     'use strict';
 
-    const LIFESIZE_URL = 'https://login.lifesizecloud.com/ls/login/?source=nucleus.webclient&next=https%3A%2F%2Fwebapp.lifesize.com%2F&lang=en';
-
     function obtenerContenedor_() {
         return document.getElementById('app-container') || document.querySelector('main') || document.body;
     }
@@ -14,6 +12,17 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
+    }
+
+    function obtenerUrlLifesize_(urlSala = '') {
+        const panel = window.SriSoReuPanel;
+        if (panel && typeof panel.obtenerUrlLifesize === 'function') {
+            return panel.obtenerUrlLifesize(urlSala);
+        }
+        if (panel && typeof panel.normalizarUrlLifesize === 'function') {
+            return panel.normalizarUrlLifesize(urlSala) || panel.LIFESIZE_PORTAL_URL || '';
+        }
+        return String(urlSala || '').trim() || panel?.LIFESIZE_PORTAL_URL || '';
     }
 
     function construirOpcionesSelect_(items, getVal, getLabel, seleccionado, placeholder = 'Selecciona una opción') {
@@ -336,21 +345,27 @@
 
     function abrirLifesizeDelegado_(folio = '') {
         if (!puedeVerLifesize_()) return;
-        const folioLimpio = String(folio || obtenerFolioDeRegistro_(window.SisReuCore?.state?.solicitudActiva) || '').trim();
+        const activa = window.SisReuCore?.state?.solicitudActiva;
+        const salaReg = String(activa?.salaUrl || activa?.urlLifesize || activa?.enlaceLifesize || '').trim();
+        const folioLimpio = String(folio || obtenerFolioDeRegistro_(activa) || '').trim();
+        const destino = obtenerUrlLifesize_(salaReg);
+
         if (window.SriSoReuPanel && typeof window.SriSoReuPanel.abrirLifesize === 'function') {
-            window.SriSoReuPanel.abrirLifesize(LIFESIZE_URL, folioLimpio);
-        } else {
-            window.open(LIFESIZE_URL, '_blank', 'noopener,noreferrer');
+            window.SriSoReuPanel.abrirLifesize(salaReg, folioLimpio);
+        } else if (destino) {
+            window.open(destino, '_blank', 'noopener,noreferrer');
         }
+
         const iframeLife = document.getElementById('sisreu-lifesize-iframe');
-        if (iframeLife && !iframeLife.src) iframeLife.src = LIFESIZE_URL;
+        if (iframeLife && destino && !iframeLife.src) iframeLife.src = destino;
     }
 
     function cargarIframeLifesizeAlCargar_() {
         if (!puedeVerLifesize_()) return;
         const iframeLife = document.getElementById('sisreu-lifesize-iframe');
-        if (iframeLife && !iframeLife.src) {
-            iframeLife.src = LIFESIZE_URL;
+        const destino = obtenerUrlLifesize_();
+        if (iframeLife && destino && !iframeLife.src) {
+            iframeLife.src = destino;
         }
     }
 
@@ -567,6 +582,7 @@
         const puedeResponder = puedeAtenderSolicitud_();
         const puedeRechazar = puedeRechazar_();
         const puedeLifesize = puedeVerLifesize_();
+        const urlLifesize = obtenerUrlLifesize_();
 
         if (!puedeLifesize) {
             state.tabAtencion = 'LISTADO';
@@ -688,7 +704,7 @@
                         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/80 pb-3">
                             <div>
                                 <h4 class="text-xs font-extrabold uppercase tracking-wide text-stone-800">Conexión Lifesize</h4>
-                                <p id="sisreu-lifesize-estado" class="text-[11px] text-stone-500">Acceso directo a <span class="font-mono font-semibold text-stone-700">${escaparHtml_(LIFESIZE_URL)}</span></p>
+                                <p id="sisreu-lifesize-estado" class="text-[11px] text-stone-500">Acceso directo a <span class="font-mono font-semibold text-stone-700">${escaparHtml_(urlLifesize)}</span></p>
                             </div>
                             <button type="button" id="sisreu-btn-abrir-lifesize"
                                 class="px-4 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
