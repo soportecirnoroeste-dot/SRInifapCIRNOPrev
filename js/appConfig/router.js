@@ -31,6 +31,27 @@
             .trim();
     }
 
+    const MAPA_CLAVES_A_SLUG = {
+        '1': 'cirnodirad',
+        '2': 'cirnoof',
+        '5': 'cirnorh',
+        '7': 'cirnosis'
+    };
+
+    const MAPA_SLUG_A_CLAVE = {
+        cirnodirad: '1',
+        cirnoof: '2',
+        cirnorh: '5',
+        cirnosis: '7'
+    };
+
+    function resolverSlugDepto_(valor) {
+        const limp = String(valor || '').toLowerCase().trim();
+        if (!limp) return '';
+        if (MAPA_CLAVES_A_SLUG[limp]) return MAPA_CLAVES_A_SLUG[limp];
+        return limp;
+    }
+
     function obtenerDatosCacheSistema_() {
         try {
             if (window.SistemaGlobal && typeof window.SistemaGlobal.obtenerClaveCache_ === 'function') {
@@ -92,9 +113,23 @@
 
     const params = new URLSearchParams(window.location.search);
     const tieneSeccionEnUrl = params.has('seccion') && String(params.get('seccion') || '').trim() !== '';
-    let nombreCortoUrl = (params.get('depto') || '').toLowerCase().trim();
+    let nombreCortoUrl = resolverSlugDepto_(params.get('depto'));
     let seccionUrl = tieneSeccionEnUrl ? normalizarTexto(params.get('seccion')) : '';
 
+    // 1. Descifrar ruta en hash (#sri_...) si viene cifrada
+    if (window.location.hash && window.SriRutaSegura && typeof window.SriRutaSegura.descifrar === 'function') {
+        const rutaHash = window.SriRutaSegura.descifrar(window.location.hash);
+        if (rutaHash) {
+            if (!nombreCortoUrl && rutaHash.claveDep) {
+                nombreCortoUrl = resolverSlugDepto_(rutaHash.claveDep);
+            }
+            if (!seccionUrl && rutaHash.seccion) {
+                seccionUrl = normalizarTexto(rutaHash.seccion);
+            }
+        }
+    }
+
+    // 2. Consumir foco de reunión si aplica
     const focoReu = (window.SriSoReuPanel && typeof window.SriSoReuPanel.consumirFocoSolicitud === 'function')
         ? window.SriSoReuPanel.consumirFocoSolicitud()
         : { abrir: false, folio: '' };
@@ -106,14 +141,14 @@
         }
         window.__sriReuFocoFolio = focoReu.folio ? String(focoReu.folio).trim() : '';
         if (!seccionUrl) {
-            seccionUrl = 'reuniones';
+            seccionUrl = '3';
         }
     } else {
         window.__sriReuFocoFolio = '';
     }
 
     if (!nombreCortoUrl) {
-        nombreCortoUrl = String(leerNs('depto_activo_actual', true) || '').toLowerCase().trim();
+        nombreCortoUrl = resolverSlugDepto_(leerNs('depto_activo_actual', true));
     }
 
     if (!nombreCortoUrl) {
@@ -124,24 +159,14 @@
 
     escribirNs('depto_activo_actual', nombreCortoUrl);
 
-    if (tieneSeccionEnUrl) {
+    if (seccionUrl) {
         escribirNs('seccion_activa_actual', seccionUrl);
     } else {
         borrarNs('seccion_activa_actual');
     }
 
     let nombreOficialDep = nombreCortoUrl;
-    let claveDepResuelta = '';
-
-    const mapaClavesConocidas = {
-        cirnodirad: '1',
-        cirnoof: '2',
-        cirnorh: '5',
-        cirnosis: '7'
-    };
-    if (mapaClavesConocidas[nombreCortoUrl]) {
-        claveDepResuelta = mapaClavesConocidas[nombreCortoUrl];
-    }
+    let claveDepResuelta = MAPA_SLUG_A_CLAVE[nombreCortoUrl] || '';
 
     const cacheObj = obtenerDatosCacheSistema_();
     if (cacheObj) {
@@ -149,6 +174,9 @@
         const deptoEncontrado = departamentos.find(row => {
             const cor = (row.nomCorDep || row.SRIModNomC || '').toLowerCase().trim();
             if (cor) return cor === nombreCortoUrl;
+
+            const modId = String(row.SRIModId ?? row.srimodid ?? '').trim();
+            if (modId && modId === claveDepResuelta) return true;
 
             const nom = (row.nomDep || row.SRIModNom || '').toLowerCase().trim();
             return nom.includes(nombreCortoUrl);
@@ -210,6 +238,7 @@
             const titleNorm = normalizarTexto(opt?.title);
             const actionNorm = normalizarTexto(opt?.action);
             return (
+                idNorm === '3' ||
                 idNorm.includes('reu') ||
                 titleNorm.includes('reunion') ||
                 actionNorm.includes('reu') ||
@@ -348,7 +377,7 @@
 window.restaurarMenuDepto = function (nombreCortoUrl) {
     const A = window.SriAislamiento || null;
     if (!nombreCortoUrl) {
-        nombreCortoUrl = (A ? A.getItem('depto_activo_actual', { allowLegacyFallback: false }) : '') || '';
+        nombreCortoUrl = resolverSlugDepto_(A ? A.getItem('depto_activo_actual', { allowLegacyFallback: false }) : '');
     }
 
     if (A) A.removeItem('seccion_activa_actual', { removeLegacy: false });
