@@ -105,6 +105,12 @@
         return match ? match[1] : txt;
     }
 
+    function fechaIsoADias_(fechaIso) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaIso)) return null;
+        const [y, m, d] = fechaIso.split('-').map(Number);
+        return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+    }
+
     function resolverEstatusVisual_(registro, fechaSistemaIso) {
         const base = String(registro?.estatus || 'SOLICITADA').trim().toUpperCase();
         const fechaIso = formatearFechaInput_(registro?.fecha);
@@ -118,6 +124,51 @@
             return 'VENCIDA';
         }
         return base;
+    }
+
+    function grupoPrioridadEstatus_(estatusVisual) {
+        if (estatusVisual === 'VENCIDA') return 1;
+        if (ESTATUS_CERRADOS_VENCIMIENTO_.has(estatusVisual)) return 2;
+        return 0; // Activas / pendientes de atender
+    }
+
+    function compararPorEstatusYCercania_(a, b, fechaSistemaIso) {
+        const estA = resolverEstatusVisual_(a, fechaSistemaIso);
+        const estB = resolverEstatusVisual_(b, fechaSistemaIso);
+
+        const prioA = grupoPrioridadEstatus_(estA);
+        const prioB = grupoPrioridadEstatus_(estB);
+        if (prioA !== prioB) return prioA - prioB;
+
+        const fechaA = formatearFechaInput_(a?.fecha);
+        const fechaB = formatearFechaInput_(b?.fecha);
+        const diasSis = fechaIsoADias_(fechaSistemaIso);
+        const diasA = fechaIsoADias_(fechaA);
+        const diasB = fechaIsoADias_(fechaB);
+
+        if (prioA === 0) {
+            // Activas: más cercanas a la fecha del sistema primero (hoy = 0, mañana = 1, ...)
+            const distA = (diasSis !== null && diasA !== null) ? Math.abs(diasA - diasSis) : Number.MAX_SAFE_INTEGER;
+            const distB = (diasSis !== null && diasB !== null) ? Math.abs(diasB - diasSis) : Number.MAX_SAFE_INTEGER;
+            if (distA !== distB) return distA - distB;
+            if (fechaA !== fechaB) return fechaA.localeCompare(fechaB);
+
+            const horaA = formatearHoraInput_(a?.horaInicio) || '99:99';
+            const horaB = formatearHoraInput_(b?.horaInicio) || '99:99';
+            if (horaA !== horaB) return horaA.localeCompare(horaB);
+        } else if (prioA === 1) {
+            // Vencidas: la que venció más recientemente primero
+            if (fechaA !== fechaB) return fechaB.localeCompare(fechaA);
+        } else {
+            // Cerradas: más cercanas a la fecha del sistema primero
+            const distA = (diasSis !== null && diasA !== null) ? Math.abs(diasA - diasSis) : Number.MAX_SAFE_INTEGER;
+            const distB = (diasSis !== null && diasB !== null) ? Math.abs(diasB - diasSis) : Number.MAX_SAFE_INTEGER;
+            if (distA !== distB) return distA - distB;
+            if (fechaA !== fechaB) return fechaB.localeCompare(fechaA);
+        }
+
+        if (estA !== estB) return estA.localeCompare(estB, 'es');
+        return compararFolios_(a, b);
     }
 
     function esRegistroVencido_(registro) {
@@ -463,14 +514,14 @@
         const contadorFiltro = document.getElementById('sisreu-contador-filtro');
         if (!cuerpo || !window.SisReuCore) return;
 
+        const fechaSistemaIso = obtenerFechaSistemaIso_();
         const filasBase = window.SisReuCore.obtenerReunionesFiltradas_() || [];
-        const filas = [...filasBase].sort(compararFolios_);
+        const filas = [...filasBase].sort((a, b) => compararPorEstatusYCercania_(a, b, fechaSistemaIso));
         const perms = window.SisReuCore.state.contexto.permisos || {};
         const mostrarColAcciones = puedeAtenderSolicitud_();
         const puedeEditar = puedeEditarSolicitud_();
         const mostrarLifesize = puedeVerLifesize_();
         const colspanVacio = mostrarColAcciones ? 6 : 5;
-        const fechaSistemaIso = obtenerFechaSistemaIso_();
 
         if (contadorFiltro) {
             contadorFiltro.textContent = `${filas.length} solicitud(es)`;
