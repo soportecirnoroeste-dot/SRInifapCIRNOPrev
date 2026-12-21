@@ -6,6 +6,7 @@
         usuario: 'soporte.cirno@inifap.gob.mx',
         contrasena: 'Inifap2026-*'
     };
+    const CLAVE_CREDS_NS = 'sri_lifesize_credenciales';
 
     function obtenerContenedor_() {
         return document.getElementById('app-container') || document.querySelector('main') || document.body;
@@ -18,6 +19,15 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
+    }
+
+    function guardarCredencialesAisladas_(creds) {
+        const raw = JSON.stringify(creds);
+        if (window.SriAislamiento && typeof window.SriAislamiento.setItem === 'function') {
+            window.SriAislamiento.setItem(CLAVE_CREDS_NS, raw);
+            return;
+        }
+        try { sessionStorage.setItem(CLAVE_CREDS_NS, raw); } catch (e) { }
     }
 
     function construirOpcionesSelect_(items, getVal, getLabel, seleccionado, placeholder = 'Selecciona una opción') {
@@ -67,6 +77,14 @@
 
     function obtenerNivelAcceso_() {
         return Number(window.SisReuCore?.state?.contexto?.nivelAcceso ?? 0) || 0;
+    }
+
+    function puedeVerLifesize_() {
+        const nivel = obtenerNivelAcceso_();
+        if (window.SisReuCasc && typeof window.SisReuCasc.puedeVerLifesize_ === 'function') {
+            return window.SisReuCasc.puedeVerLifesize_(nivel);
+        }
+        return nivel > 3;
     }
 
     function puedeRechazar_() {
@@ -297,7 +315,8 @@
 
     function cambiarTabAtencion_(tabKey) {
         if (!window.SisReuCore) return;
-        const tabNorm = tabKey === 'LIFESIZE' ? 'LIFESIZE' : 'LISTADO';
+        const permitidoLife = puedeVerLifesize_();
+        const tabNorm = (tabKey === 'LIFESIZE' && permitidoLife) ? 'LIFESIZE' : 'LISTADO';
         window.SisReuCore.state.tabAtencion = tabNorm;
 
         const tabBtnList = document.getElementById('sisreu-tab-listado');
@@ -305,7 +324,7 @@
         const panelList = document.getElementById('sisreu-panel-listado');
         const panelLife = document.getElementById('sisreu-panel-lifesize');
 
-        const esLife = tabNorm === 'LIFESIZE';
+        const esLife = tabNorm === 'LIFESIZE' && permitidoLife;
 
         if (tabBtnList) {
             tabBtnList.className = !esLife
@@ -321,13 +340,24 @@
         if (panelLife) panelLife.classList.toggle('hidden', !esLife);
     }
 
+    function abrirLifesizeDelegado_(folio = '') {
+        if (!puedeVerLifesize_()) return;
+        const folioLimpio = String(folio || obtenerFolioDeRegistro_(window.SisReuCore?.state?.solicitudActiva) || '').trim();
+        if (window.SriSoReuPanel && typeof window.SriSoReuPanel.abrirLifesize === 'function') {
+            window.SriSoReuPanel.abrirLifesize(LIFESIZE_URL, folioLimpio);
+        } else {
+            window.open(LIFESIZE_URL, '_blank', 'noopener,noreferrer');
+        }
+        const iframeLife = document.getElementById('sisreu-lifesize-iframe');
+        if (iframeLife && !iframeLife.src) iframeLife.src = LIFESIZE_URL;
+    }
+
     function iniciarSesionLifesizeAlCargar_() {
+        if (!puedeVerLifesize_()) return;
         const iframeLife = document.getElementById('sisreu-lifesize-iframe');
         const estadoBox = document.getElementById('sisreu-lifesize-estado');
 
-        try {
-            sessionStorage.setItem('sri_lifesize_credenciales', JSON.stringify(LIFESIZE_CREDS));
-        } catch (e) { }
+        guardarCredencialesAisladas_(LIFESIZE_CREDS);
 
         if (estadoBox) {
             estadoBox.textContent = `Sesión configurada para ${LIFESIZE_CREDS.usuario}.`;
@@ -450,7 +480,7 @@
         mostrarMensaje_(resp.mensaje, false);
     }
 
-    function enlazarEventos_(puedeRechazar) {
+    function enlazarEventos_(puedeRechazar, puedeLifesize) {
         const inpPart = document.getElementById('sisreu-participante-input');
         const dropdownPart = document.getElementById('sisreu-participantes-dropdown');
         const wrapperPart = document.getElementById('sisreu-participantes-wrapper');
@@ -551,14 +581,12 @@
         });
 
         document.getElementById('sisreu-tab-listado')?.addEventListener('click', () => cambiarTabAtencion_('LISTADO'));
-        document.getElementById('sisreu-tab-lifesize')?.addEventListener('click', () => cambiarTabAtencion_('LIFESIZE'));
-        document.getElementById('sisreu-btn-copiar-usr')?.addEventListener('click', () => copiarTextoPortapapeles_(LIFESIZE_CREDS.usuario, 'Usuario Lifesize'));
-        document.getElementById('sisreu-btn-copiar-pwd')?.addEventListener('click', () => copiarTextoPortapapeles_(LIFESIZE_CREDS.contrasena, 'Contraseña Lifesize'));
-        document.getElementById('sisreu-btn-abrir-lifesize')?.addEventListener('click', () => {
-            window.open(LIFESIZE_URL, '_blank', 'noopener,noreferrer');
-            const iframeLife = document.getElementById('sisreu-lifesize-iframe');
-            if (iframeLife && !iframeLife.src) iframeLife.src = LIFESIZE_URL;
-        });
+        if (puedeLifesize) {
+            document.getElementById('sisreu-tab-lifesize')?.addEventListener('click', () => cambiarTabAtencion_('LIFESIZE'));
+            document.getElementById('sisreu-btn-copiar-usr')?.addEventListener('click', () => copiarTextoPortapapeles_(LIFESIZE_CREDS.usuario, 'Usuario Lifesize'));
+            document.getElementById('sisreu-btn-copiar-pwd')?.addEventListener('click', () => copiarTextoPortapapeles_(LIFESIZE_CREDS.contrasena, 'Contraseña Lifesize'));
+            document.getElementById('sisreu-btn-abrir-lifesize')?.addEventListener('click', () => abrirLifesizeDelegado_());
+        }
     }
 
     async function iniciarSubmoduloReunionesSis(opts = {}) {
@@ -569,6 +597,11 @@
         const folioInicial = obtenerFolioDeRegistro_(state.solicitudActiva) || String(state.folioFoco || '').trim();
         const estatusInicial = String(state.solicitudActiva?.estatus || 'SOLICITADA').toUpperCase();
         const puedeRechazar = puedeRechazar_();
+        const puedeLifesize = puedeVerLifesize_();
+
+        if (!puedeLifesize) {
+            state.tabAtencion = 'LISTADO';
+        }
 
         contenedor.innerHTML = `
             <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-stone-200/70 space-y-6">
@@ -643,10 +676,11 @@
                             class="px-4 py-2 rounded-xl text-xs font-extrabold uppercase bg-white text-[#249444] shadow-2xs border border-stone-200 cursor-pointer">
                             Solicitudes
                         </button>
+                        ${puedeLifesize ? `
                         <button type="button" id="sisreu-tab-lifesize"
                             class="px-4 py-2 rounded-xl text-xs font-extrabold uppercase text-stone-600 hover:text-stone-800 cursor-pointer">
                             Lifesize
-                        </button>
+                        </button>` : ''}
                     </div>
 
                     <div id="sisreu-panel-listado" class="space-y-3">
@@ -679,6 +713,7 @@
                         </div>
                     </div>
 
+                    ${puedeLifesize ? `
                     <div id="sisreu-panel-lifesize" class="hidden space-y-4 bg-stone-50/70 p-4 md:p-5 rounded-2xl border border-stone-200/80">
                         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/80 pb-3">
                             <div>
@@ -722,14 +757,14 @@
                                 Si Lifesize bloquea el inicio de sesión automático dentro del marco por seguridad del navegador, usa el botón <strong>Abrir Lifesize</strong> y pega las credenciales con <strong>Copiar</strong>.
                             </p>
                         </div>
-                    </div>
+                    </div>` : ''}
                 </div>
             </section>
         `;
 
         poblarListaParticipantes_('');
         aplicarEstadoCamposPorModo_();
-        enlazarEventos_(puedeRechazar);
+        enlazarEventos_(puedeRechazar, puedeLifesize);
         iniciarSesionLifesizeAlCargar_();
         renderizarTablaReuniones_();
     }
