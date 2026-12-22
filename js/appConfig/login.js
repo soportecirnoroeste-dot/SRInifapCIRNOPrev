@@ -147,6 +147,13 @@ function obtenerFechaLocalIsoLogin_() {
     return `${y}-${m}-${day}`;
 }
 
+function obtenerHoraLimiteDiaIso_(fechaIso) {
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(String(fechaIso || '').trim())
+        ? String(fechaIso).trim()
+        : obtenerFechaLocalIsoLogin_();
+    return `${base} 23:59:59`;
+}
+
 function marcarPresenciaDirtyLogin_() {
     try {
         window.SriAislamiento.setItem(FLAG_PRESENCIA_DIRTY, String(Date.now()));
@@ -632,7 +639,7 @@ async function obtenerPermisosPostLogin(respuestaLogin, identificadorUsuario, no
     return {};
 }
 
-async function registrarSalidaChat_(noEmp, regId) {
+async function registrarSalidaChat_(noEmp, regId, metaCierre = {}) {
     const empLimpio = String(noEmp || '').trim();
     const regLimpio = String(regId || '').trim();
     if (!empLimpio) return;
@@ -645,6 +652,9 @@ async function registrarSalidaChat_(noEmp, regId) {
 
     if (!window.API || typeof window.API.cerrarSesionChat !== 'function') return;
 
+    const fechaInicio = String(metaCierre.fechaSesion || obtenerFechaLocalIsoLogin_()).trim();
+    const horaLimite = obtenerHoraLimiteDiaIso_(fechaInicio);
+
     try {
         await Promise.race([
             window.API.cerrarSesionChat({
@@ -653,17 +663,22 @@ async function registrarSalidaChat_(noEmp, regId) {
                 regId: regLimpio ? (parseInt(regLimpio, 10) || 0) : 0,
                 empAutor: empLimpio,
                 noEmpleadoSesion: empLimpio,
-                usuario: empLimpio
+                usuario: empLimpio,
+                ...(metaCierre.sessionId ? { sessionId: metaCierre.sessionId } : {}),
+                motivoCierre: metaCierre.motivo || 'LOGOUT',
+                cierrePorTiempo: Boolean(metaCierre.cierrePorTiempo),
+                fechaSesion: fechaInicio,
+                fechaCierreLimite: horaLimite
             }),
-            new Promise(resolve => setTimeout(resolve, 2500))
+            new Promise((resolve) => setTimeout(resolve, 2500))
         ]);
         marcarPresenciaDirtyLogin_();
     } catch (e) {
-        // No bloquear el cierre de sesión si falla la red
+        // No bloquear el cierre de sesión si falla la red o el token ya expiró
     }
 }
 
-async function limpiarEstadoSesionLocal_(redirigirA = 'login.html') {
+async function limpiarEstadoSesionLocal_(redirigirA = 'login.html', metaCierre = {}) {
     const A = window.SriAislamiento;
     const empActual = String(
         A?.getItem('session_noEmp', { allowLegacyFallback: false }) ||
@@ -676,11 +691,20 @@ async function limpiarEstadoSesionLocal_(redirigirA = 'login.html') {
         ''
     ).trim();
 
+    const fechaSesion = String(A?.getItem(CLAVE_FECHA_SESION, { allowLegacyFallback: false }) || '').trim();
+    const sessionIdActual = String(A?.getItem('sri_session_id', { allowLegacyFallback: false }) || '').trim();
+
+    try { window.SriNotisPanel?.detener?.(); } catch (_) { }
     try { window.detenerPollingChatNotis?.(); } catch (_) { }
     try { A?.removeItem('sri_chats_abiertos_v1', { removeLegacy: false }); } catch (_) { }
 
     if (empActual) {
-        await registrarSalidaChat_(empActual, regActual).catch(() => { });
+        await registrarSalidaChat_(empActual, regActual, {
+            motivo: metaCierre.motivo || 'LOGOUT',
+            cierrePorTiempo: Boolean(metaCierre.cierrePorTiempo),
+            fechaSesion,
+            sessionId: sessionIdActual
+        }).catch(() => { });
     }
 
     if (window.API && typeof window.API.limpiarSesionToken === 'function') {
@@ -700,14 +724,14 @@ async function limpiarEstadoSesionLocal_(redirigirA = 'login.html') {
 }
 
 async function logout() {
-    await limpiarEstadoSesionLocal_('login.html');
+    await limpiarEstadoSesionLocal_('login.html', { motivo: 'LOGOUT', cierrePorTiempo: false });
 }
 
 async function forzarSalidaPorExpiracion(motivo = 'SESION_EXPIRADA') {
     if (_cerrandoPorExpiracion) return true;
     _cerrandoPorExpiracion = true;
     const destino = `login.html?motivo=${encodeURIComponent(motivo)}`;
-    await limpiarEstadoSesionLocal_(destino);
+    await limpiarEstadoSesionLocal_(destino, { motivo, cierrePorTiempo: true });
     return true;
 }
 
