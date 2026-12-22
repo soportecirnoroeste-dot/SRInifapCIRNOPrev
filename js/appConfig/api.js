@@ -6,6 +6,7 @@
 (function () {
     const API_TIMEOUT_MS = 25000;
     let manejandoDesplazamiento_ = false;
+    let manejando401_ = false;
 
     const URLS_POR_AMBIENTE = {
         PREV: {
@@ -267,7 +268,7 @@
 
         const irALogin = () => {
             if (!window.location.pathname.toLowerCase().includes("login.html")) {
-                window.location.href = "login.html";
+                window.location.href = "./login.html?motivo=SESION_DESPLAZADA";
             }
         };
 
@@ -279,7 +280,26 @@
         }
     }
 
-    async function parsearRespuestaConEstado_(response, mensajeErrorRed) {
+    function manejar401SiAplica_(statusCode, esLogin = false) {
+        if (statusCode !== 401 || esLogin) return;
+        if (manejando401_ || manejandoDesplazamiento_) return;
+        manejando401_ = true;
+
+        try { window.SriNotisPanel?.detener?.(); } catch (_) { }
+        try { window.detenerPollingChatNotis?.(); } catch (_) { }
+
+        if (window.AuthModule && typeof window.AuthModule.manejarRespuestaNoAutorizada === "function") {
+            window.AuthModule.manejarRespuestaNoAutorizada(401, "API");
+            return;
+        }
+
+        limpiarStorageSesionLocal_();
+        if (!window.location.pathname.toLowerCase().includes("login.html")) {
+            window.location.replace("./login.html?motivo=HTTP_401");
+        }
+    }
+
+    async function parsearRespuestaConEstado_(response, mensajeErrorRed, { esLogin = false } = {}) {
         const statusCode = response.status || 0;
         const rawText = await response.text();
         let parsed = null;
@@ -296,8 +316,11 @@
             if (parsed.status === undefined) parsed.status = statusCode;
             if (statusCode === 401 && parsed.unauthorized === undefined) parsed.unauthorized = true;
             manejarSesionDesplazadaSiAplica_(parsed);
+            manejar401SiAplica_(statusCode, esLogin);
             return parsed;
         }
+
+        manejar401SiAplica_(statusCode, esLogin);
 
         if (!response.ok) {
             return {
@@ -477,7 +500,8 @@
                 body: JSON.stringify(cuerpoObj)
             });
 
-            return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
+            const esSalida = accionLimpia === "CERRAR_SESION";
+            return await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`, { esLogin: esSalida });
         } catch (error) {
             const esTimeout = error?.name === "AbortError";
             const statusCode = error?.status || 0;
@@ -630,12 +654,13 @@
                         password,
                         ...(opts.dispositivo ? { dispositivo: opts.dispositivo } : {}),
                         ...(opts.geo ? { geo: opts.geo } : {}),
+                        ...(opts.ipLocal ? { ipLocal: opts.ipLocal } : {}),
                         ...(opts.forzarCierre ? { forzarCierre: true } : {}),
                         ...(database ? { database } : {})
                     })
                 });
 
-                const parsed = await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`);
+                const parsed = await parsearRespuestaConEstado_(response, `Error HTTP: ${response.status}`, { esLogin: true });
 
                 if (parsed && parsed.success && parsed.sessionToken) {
                     guardarTokenSesionActual_(parsed.sessionToken);
