@@ -102,6 +102,7 @@ window.SriAislamiento = window.SriAislamiento || (function () {
     function limpiarEntornoActual({ incluirLegacy = false } = {}) {
         CLAVES_SESION.forEach((k) => removeItem(k, { removeLegacy: incluirLegacy }));
         removeItem('sri_permisos_usuario', { removeLegacy: incluirLegacy });
+        removeItem('sri_fecha_sesion', { removeLegacy: incluirLegacy });
         removeItem('depto_activo', { removeLegacy: incluirLegacy });
         removeItem('submoduloActivoId', { removeLegacy: incluirLegacy });
         removeItem('seccion_activa_actual', { removeLegacy: incluirLegacy });
@@ -128,13 +129,23 @@ window.SriAislamiento = window.SriAislamiento || (function () {
 })();
 
 const CLAVE_PERMISOS_SESION = 'sri_permisos_usuario';
+const CLAVE_FECHA_SESION = 'sri_fecha_sesion';
 const FLAG_PRESENCIA_DIRTY = 'sri_presencia_dirty_v1';
 let _geoCacheLogin = '';
+let _cerrandoPorExpiracion = false;
 
 // Sedes de referencia (Plan B de ubicación cuando la IP pasa por túnel)
 const SEDES_REFERENCIA_LOGIN_ = [
     { nombre: 'CIRNO Obregón (Campo Valle del Yaqui)', lat: 27.3728, lon: -109.9315, radioKm: 15 }
 ];
+
+function obtenerFechaLocalIsoLogin_() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
 
 function marcarPresenciaDirtyLogin_() {
     try {
@@ -168,6 +179,7 @@ function persistirSesionEntorno_({
     setIf('centro_activo_actual', cenId);
     setIf('sri_session_id', sessionId);
     A.setItem('isLoggedIn', 'true');
+    A.setItem(CLAVE_FECHA_SESION, obtenerFechaLocalIsoLogin_());
     try { A.setItem('usuarioActivo', JSON.stringify(usuarioObj || {})); } catch (_) { }
     if (incluirUltimaSeccion) {
         A.setItem('ultima_seccion', 'home');
@@ -651,33 +663,82 @@ async function registrarSalidaChat_(noEmp, regId) {
     }
 }
 
-async function logout() {
+async function limpiarEstadoSesionLocal_(redirigirA = 'login.html') {
     const A = window.SriAislamiento;
     const empActual = String(
-        A.getItem('session_noEmp', { allowLegacyFallback: false }) ||
-        A.getItem('usuario_sesion', { allowLegacyFallback: false }) ||
+        A?.getItem('session_noEmp', { allowLegacyFallback: false }) ||
+        A?.getItem('usuario_sesion', { allowLegacyFallback: false }) ||
         ''
     ).trim();
 
     const regActual = String(
-        A.getItem('session_regId', { allowLegacyFallback: false }) ||
+        A?.getItem('session_regId', { allowLegacyFallback: false }) ||
         ''
     ).trim();
 
-    try { A.removeItem('sri_chats_abiertos_v1', { removeLegacy: false }); } catch (e) { }
+    try { window.detenerPollingChatNotis?.(); } catch (_) { }
+    try { A?.removeItem('sri_chats_abiertos_v1', { removeLegacy: false }); } catch (_) { }
 
-    await registrarSalidaChat_(empActual, regActual);
+    if (empActual) {
+        await registrarSalidaChat_(empActual, regActual).catch(() => { });
+    }
 
     if (window.API && typeof window.API.limpiarSesionToken === 'function') {
-        window.API.limpiarSesionToken();
+        try { window.API.limpiarSesionToken(); } catch (_) { }
     }
 
     limpiarPermisosEnSesion();
     limpiarCacheSistemaAnterior();
-    A.limpiarEntornoActual({ incluirLegacy: false });
-    window.location.href = 'login.html';
+    A?.removeItem(CLAVE_FECHA_SESION, { removeLegacy: false });
+    A?.limpiarEntornoActual({ incluirLegacy: false });
+
+    const actual = String(window.location.pathname || '').toLowerCase();
+    const destinoBase = String(redirigirA || 'login.html').split('?')[0].toLowerCase();
+    if (!actual.endsWith(`/${destinoBase}`)) {
+        window.location.replace(redirigirA);
+    }
 }
 
+async function logout() {
+    await limpiarEstadoSesionLocal_('login.html');
+}
+
+async function forzarSalidaPorExpiracion(motivo = 'SESION_EXPIRADA') {
+    if (_cerrandoPorExpiracion) return true;
+    _cerrandoPorExpiracion = true;
+    const destino = `login.html?motivo=${encodeURIComponent(motivo)}`;
+    await limpiarEstadoSesionLocal_(destino);
+    return true;
+}
+
+function verificarCambioFechaSesion() {
+    const A = window.SriAislamiento;
+    const sesionActiva = A?.getItem('isLoggedIn', { allowLegacyFallback: false }) === 'true';
+    if (!sesionActiva) return false;
+
+    const hoy = obtenerFechaLocalIsoLogin_();
+    const fechaGuardada = String(A?.getItem(CLAVE_FECHA_SESION, { allowLegacyFallback: false }) || '').trim();
+
+    if (!fechaGuardada) {
+        A.setItem(CLAVE_FECHA_SESION, hoy);
+        return false;
+    }
+
+    if (fechaGuardada !== hoy) {
+        forzarSalidaPorExpiracion('CAMBIO_FECHA');
+        return true;
+    }
+    return false;
+}
+
+function manejarRespuestaNoAutorizada(status, contexto = '') {
+    if (Number(status) === 401) {
+        const motivo = contexto ? `HTTP_401_${String(contexto).toUpperCase()}` : 'HTTP_401';
+        forzarSalidaPorExpiracion(motivo);
+        return true;
+    }
+    return false;
+}
 
 var AuthModule = {
 
@@ -822,7 +883,10 @@ var AuthModule = {
         boton.innerHTML = textoOriginal;
     },
 
-    logout: logout
+    logout: logout,
+    forzarSalidaPorExpiracion: forzarSalidaPorExpiracion,
+    verificarCambioFechaSesion: verificarCambioFechaSesion,
+    manejarRespuestaNoAutorizada: manejarRespuestaNoAutorizada
 };
 
 window.AuthModule = AuthModule;
@@ -843,6 +907,15 @@ document.addEventListener("DOMContentLoaded", () => {
     var btnToggle = document.getElementById('btn-toggle-pass');
     if (btnToggle) {
         btnToggle.addEventListener('click', AuthModule.togglePasswordVisibility);
+    }
+
+    const params = new URLSearchParams(window.location.search || '');
+    const motivo = String(params.get('motivo') || '').trim();
+    if (motivo && typeof mostrarAlertaSistema === 'function') {
+        const msj = motivo === 'CAMBIO_FECHA'
+            ? 'Tu sesión se cerró automáticamente por cambio de fecha. Inicia sesión de nuevo.'
+            : 'Tu sesión expiró o no está autorizada. Inicia sesión de nuevo.';
+        mostrarAlertaSistema(msj);
     }
 });
 
