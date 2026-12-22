@@ -563,7 +563,18 @@
         const participantes = (window.SisReuCore.state.participantesSeleccionados || []).map((p) => p.empNum);
         const puedeResponder = puedeAtenderSolicitud_();
         const respuestaVal = puedeResponder ? (document.getElementById('sisreu-acuerdos')?.value || '') : '';
-        const folioActual = obtenerFolioDeRegistro_(window.SisReuCore.state.solicitudActiva);
+        const activa = window.SisReuCore.state.solicitudActiva || {};
+        const folioActual = obtenerFolioDeRegistro_(activa);
+        const adjuntoFinal = String(adjuntoPendiente_ || activa.adjunto || '').trim();
+        const salaFinal = String(activa.salaUrl || activa.urlLifesize || activa.enlaceLifesize || '').trim();
+
+        if (estatusObjetivo === 'PROGRAMADA' && !adjuntoFinal && !salaFinal) {
+            mostrarMensaje_(
+                'Debes adjuntar el archivo (.ics) o indicar el enlace o sala virtual para programar la reunión.',
+                true
+            );
+            return;
+        }
 
         const resp = await window.SisReuCore.guardarReunion_({
             titulo: document.getElementById('sisreu-titulo')?.value,
@@ -575,7 +586,8 @@
             participantes,
             acuerdos: respuestaVal,
             respuesta: respuestaVal,
-            adjunto: adjuntoPendiente_
+            adjunto: adjuntoFinal,
+            salaUrl: salaFinal
         });
 
         if (!resp.ok) {
