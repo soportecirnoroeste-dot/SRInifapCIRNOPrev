@@ -193,7 +193,7 @@
             if (!motivo) return;
             const texto = motivo === 'CAMBIO_FECHA'
                 ? 'Tu sesión se cerró automáticamente por cambio de fecha. Inicia sesión de nuevo.'
-                : 'Tu sesión expiró o no está autorizada. Inicia sesión de nuevo.';
+                : 'Tu sesión expiró. Inicia sesión de nuevo.';
             if (typeof mostrarAlertaSistema === 'function') {
                 mostrarAlertaSistema(texto);
             } else {
