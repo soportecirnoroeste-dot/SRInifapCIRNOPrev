@@ -184,3 +184,29 @@
     window.SriSoReuPanel = apiPanel;
     window.SriNotisPanel?.registrarPanelSubmodulo?.('reuniones', apiPanel);
 })();
+
+async function descargarAdjunto(folio) {
+    const folioLimpio = obtenerFolioLimpio(folio);
+    if (!folioLimpio || !window.API?.reuniones) {
+        irA(folioLimpio);
+        return;
+    }
+    const emp = Number(window.API.obtenerEmpSesionActual?.() || leerNs_('session_noEmp') || 0) || 0;
+    const resp = await window.API.reuniones({ accion: 'LISTAR_SOLICITANTE', empNum: emp, estatus: 'TODOS' }).catch(() => null);
+    const filas = Array.isArray(resp?.data) ? resp.data : (Array.isArray(resp) ? resp : []);
+    const reg = filas.find(r => String(r?.SRISReuId ?? r?.id ?? '').trim() === folioLimpio);
+    const contenido = String(reg?.adjunto || reg?.SRISRDtSAdj || '').trim();
+    if (!contenido) {
+        irA(folioLimpio);
+        return;
+    }
+    const blob = new Blob([contenido], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lifesize_invite_${folioLimpio}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
