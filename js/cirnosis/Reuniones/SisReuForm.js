@@ -145,6 +145,42 @@
         badge.textContent = `Estatus: ${val} · Folio: ${folioLimpio || '--'}`;
     }
 
+    function actualizarBotonesFormulario_() {
+        const btnSubmit = document.getElementById('sisreu-btn-submit');
+        const btnCancelar = document.getElementById('sisreu-btn-cancelar');
+        const btnNueva = document.getElementById('sisreu-btn-nueva');
+        const btnRechazar = document.getElementById('sisreu-btn-rechazar');
+
+        const esAtendedor = puedeAtenderSolicitud_();
+        const activa = window.SisReuCore?.state?.solicitudActiva || null;
+        const folioActiva = obtenerFolioDeRegistro_(activa);
+        const estatusActiva = resolverEstatusVisual_(activa);
+        const yaRegistradaSolicitante = !esAtendedor && Boolean(folioActiva) && (
+            estatusActiva === 'SOLICITADA' ||
+            estatusActiva === 'PROGRAMADA' ||
+            estatusActiva === 'EFECTUADA'
+        );
+
+        if (btnSubmit) {
+            btnSubmit.classList.toggle('hidden', yaRegistradaSolicitante);
+        }
+        if (btnNueva) {
+            btnNueva.classList.toggle('hidden', !yaRegistradaSolicitante);
+        }
+        if (btnRechazar) {
+            btnRechazar.classList.toggle('hidden', !esAtendedor);
+        }
+        if (btnCancelar) {
+            if (yaRegistradaSolicitante) {
+                btnCancelar.classList.add('hidden');
+            } else if (estaEnModoAtencion_()) {
+                btnCancelar.classList.remove('hidden');
+            } else {
+                btnCancelar.classList.add('hidden');
+            }
+        }
+    }
+
     function limpiarAdjuntoPendiente_() {
         adjuntoPendiente_ = '';
         const inpAdj = document.getElementById('sisreu-adjunto-file');
@@ -212,7 +248,7 @@
 
         const estatus = resolverEstatusVisual_(reg);
         const esProgramada = estatus === 'PROGRAMADA' || estatus === 'EFECTUADA';
-        const respuesta = String(reg.respuestaSolicitud || reg.acuerdos || reg.SRISRDtSResp || '').trim();
+        const respuesta = String(reg.respuestaSolicitud || reg.acuerdos || reg.SRISRDtSRes || '').trim();
         const adjunto = String(reg.adjunto || reg.SRISRDtSAdj || '').trim();
         const folio = obtenerFolioDeRegistro_(reg);
 
@@ -385,6 +421,21 @@
         }
 
         renderizarParticipantesSeleccionados_();
+        actualizarBotonesFormulario_();
+    }
+
+    function setearFormularioParaNuevaCaptura_(mensaje = 'Formulario listo para una nueva solicitud.') {
+        modoEdicionCampos_ = false;
+        limpiarAdjuntoPendiente_();
+        window.SisReuCore?.cancelarEdicion_?.();
+        document.getElementById('sisreu-form')?.reset();
+        window.SisReuCore?.limpiarParticipantes_?.();
+        poblarListaParticipantes_('');
+        actualizarEstatusSuperiorDerecha_('SOLICITADA', '');
+        renderizarBloqueRespuestaSolicitante_(null);
+        aplicarEstadoCamposPorModo_();
+        document.getElementById('sisreu-titulo')?.focus();
+        if (mensaje) mostrarMensaje_(mensaje);
     }
 
     function cargarDetalleEnFormulario_(reg) {
@@ -398,6 +449,7 @@
                 `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
                 true
             );
+            actualizarBotonesFormulario_();
             return;
         }
 
@@ -433,9 +485,6 @@
             const tieneAdj = Boolean(String(reg.adjunto || '').trim());
             lblAdj.textContent = tieneAdj ? 'Adjunto guardado en la solicitud' : '';
         }
-
-        const btnCancelar = document.getElementById('sisreu-btn-cancelar');
-        if (btnCancelar) btnCancelar.classList.remove('hidden');
     }
 
     function intentarEditarSolicitud_(id) {
@@ -620,7 +669,7 @@
         const adjuntoFinal = String(adjuntoPendiente_ || activa.adjunto || '').trim();
         const salaFinal = String(activa.salaUrl || activa.urlLifesize || activa.enlaceLifesize || '').trim();
 
-        if (estatusObjetivo === 'PROGRAMADA' && !adjuntoFinal && !salaFinal) {
+        if (puedeResponder && estatusObjetivo === 'PROGRAMADA' && !adjuntoFinal && !salaFinal) {
             mostrarMensaje_(
                 'Debes adjuntar el archivo (.ics) o indicar el enlace o sala virtual para programar la reunión.',
                 true
@@ -666,6 +715,7 @@
         const form = document.getElementById('sisreu-form');
         const btnRechazar = document.getElementById('sisreu-btn-rechazar');
         const btnCancelar = document.getElementById('sisreu-btn-cancelar');
+        const btnNueva = document.getElementById('sisreu-btn-nueva');
         const inputBuscar = document.getElementById('sisreu-buscar');
         const selectFiltroEst = document.getElementById('sisreu-filtro-estatus');
         const cuerpoTabla = document.getElementById('sisreu-tabla-body');
@@ -719,17 +769,11 @@
         });
 
         btnCancelar?.addEventListener('click', () => {
-            modoEdicionCampos_ = false;
-            limpiarAdjuntoPendiente_();
-            window.SisReuCore.cancelarEdicion_();
-            form?.reset();
-            window.SisReuCore.limpiarParticipantes_();
-            poblarListaParticipantes_('');
-            actualizarEstatusSuperiorDerecha_('SOLICITADA', '');
-            renderizarBloqueRespuestaSolicitante_(null);
-            btnCancelar.classList.add('hidden');
-            aplicarEstadoCamposPorModo_();
-            mostrarMensaje_('Selección limpiada.');
+            setearFormularioParaNuevaCaptura_('Selección limpiada.');
+        });
+
+        btnNueva?.addEventListener('click', () => {
+            setearFormularioParaNuevaCaptura_('Formulario listo para una nueva solicitud.');
         });
 
         if (puedeRechazar) {
@@ -890,6 +934,9 @@
                     <div id="sisreu-solicitante-respuesta" class="hidden md:col-span-3"></div>`}
 
                     <div class="md:col-span-3 flex flex-wrap items-center justify-end gap-2 pt-1">
+                        <button type="button" id="sisreu-btn-nueva" class="hidden px-4 py-2 rounded-xl text-xs font-bold uppercase bg-emerald-50 text-[#249444] border border-emerald-200 hover:bg-emerald-100 cursor-pointer">
+                            Nueva solicitud
+                        </button>
                         <button type="button" id="sisreu-btn-cancelar" class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-stone-200 text-stone-700 hover:bg-stone-300 cursor-pointer">
                             Cancelar
                         </button>
@@ -897,7 +944,7 @@
                         <button type="button" id="sisreu-btn-rechazar" class="px-4 py-2 rounded-xl text-xs font-bold uppercase bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer">
                             RECHAZAR
                         </button>` : ''}
-                        <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
+                        <button id="sisreu-btn-submit" type="submit" class="px-5 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
                             SOLICITUD AGENDADA
                         </button>
                     </div>
