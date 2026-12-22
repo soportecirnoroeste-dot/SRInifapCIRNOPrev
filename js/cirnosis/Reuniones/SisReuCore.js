@@ -43,6 +43,15 @@
         try { return sessionStorage.getItem(clave); } catch (_) { return null; }
     }
 
+    function escribirNs_(clave, valor) {
+        const A = storageNs_();
+        if (A) {
+            A.setItem(clave, valor);
+            return;
+        }
+        try { sessionStorage.setItem(clave, String(valor ?? '')); } catch (_) { }
+    }
+
     function borrarNs_(clave) {
         const A = storageNs_();
         if (A) {
@@ -282,6 +291,39 @@
         return { valido: true, mensaje: '' };
     }
 
+    function anunciarAtencionSolicitante_(reg, estatusFinal) {
+        const folio = obtenerFolioRegistro_(reg);
+        if (!folio) return;
+
+        const asunto = String(reg?.asunto || reg?.titulo || 'Reunión').trim();
+        const est = String(estatusFinal || reg?.estatus || 'PROGRAMADA').trim().toUpperCase();
+        const etiqueta = est === 'CANCELADA'
+            ? 'rechazada/cancelada'
+            : (est === 'EFECTUADA' ? 'marcada como efectuada' : 'programada');
+
+        const claveDedup = `sri_reu_at_noti_${folio}_${est}`;
+        if (leerNs_(claveDedup) === '1') return;
+        escribirNs_(claveDedup, '1');
+
+        const textoAviso = `[ATENDIDA_REUNION #${folio}] Tu solicitud #${folio} (${asunto}) fue ${etiqueta}.`;
+
+        if (window.SriSoReuPanel && typeof window.SriSoReuPanel.incorporarAviso === 'function') {
+            window.SriSoReuPanel.incorporarAviso(textoAviso, {
+                sonar: true,
+                titulo: 'Norman • Solicitud atendida',
+                accion: 'solicitud'
+            });
+        } else {
+            window.SriNotisPanel?.preparar?.();
+            window.SriNotisPanel?.reproducirNoti?.();
+        }
+
+        window.SriNotisPanel?.notificarEscritorio?.('Norman • Solicitud atendida', textoAviso, {
+            tag: `reu-at-${folio}-${est}`,
+            onClick: () => window.SriSoReuPanel?.irA?.(folio)
+        });
+    }
+
     async function inicializar_(opts = {}) {
         const permNorm = window.SisReuCasc
             ? window.SisReuCasc.normalizarPermisos_(opts.permisos)
@@ -515,6 +557,18 @@
             return { ok: false, mensaje: respApi.message || 'No se pudo guardar la solicitud agendada.' };
         }
 
+        let regActualizado = normalizarRegistro_({
+            ...baseActiva,
+            SRISReuId: folioActual || baseActiva.SRISReuId,
+            asunto: String(payload.titulo || payload.asunto).trim(),
+            titulo: String(payload.titulo || payload.asunto).trim(),
+            estatus: estatusUpper,
+            respuestaSolicitud: respuestaLimpias || baseActiva.respuestaSolicitud,
+            acuerdos: respuestaLimpias || baseActiva.acuerdos,
+            adjunto: adjuntoLimpio || baseActiva.adjunto,
+            salaUrl: salaUrlFinal || baseActiva.salaUrl
+        });
+
         const respLista = await llamarApiReuniones_({
             accion: 'LISTAR_SISTEMAS',
             empNum: empNumInt,
@@ -526,12 +580,15 @@
         if (arrLista) {
             state.reuniones = arrLista;
             guardarCacheLocal_();
-            if (folioActual) seleccionarSolicitudPorFolio_(folioActual);
+            if (folioActual) {
+                const encontrada = seleccionarSolicitudPorFolio_(folioActual);
+                if (encontrada) regActualizado = encontrada;
+            }
         } else if (folioActual) {
             const clave = String(folioActual).trim().replace(/^#/, '');
             state.reuniones = state.reuniones.map((r) => {
                 if (obtenerFolioRegistro_(r) !== clave && String(r.id) !== clave) return r;
-                return normalizarRegistro_({
+                const fusionado = normalizarRegistro_({
                     ...r,
                     estatus: estatusUpper,
                     respuestaSolicitud: respuestaLimpias || r.respuestaSolicitud,
@@ -539,11 +596,14 @@
                     adjunto: adjuntoLimpio || r.adjunto,
                     salaUrl: salaUrlFinal || r.salaUrl
                 });
+                regActualizado = fusionado;
+                return fusionado;
             });
             guardarCacheLocal_();
         }
 
         state.editandoId = null;
+        anunciarAtencionSolicitante_(regActualizado, estatusUpper);
 
         return {
             ok: true,

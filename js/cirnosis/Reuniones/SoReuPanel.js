@@ -124,10 +124,15 @@
     }
 
     function esAviso(texto) {
-        return String(texto || '').includes('[PENDIENTE_REUNION');
+        const t = String(texto || '');
+        return (
+            t.includes('[PENDIENTE_REUNION') ||
+            t.includes('[ATENDIDA_REUNION') ||
+            t.includes('SOLICITUD_ATENDIDA')
+        );
     }
 
-    function incorporarAviso(textoAviso, { sonar = true } = {}) {
+    function incorporarAviso(textoAviso, { sonar = true, titulo = 'Norman • Reunión atendida', accion = 'solicitud' } = {}) {
         const txt = String(textoAviso || '').trim();
         if (!txt) return;
 
@@ -136,8 +141,9 @@
 
         const folioNum = extraerFolio(txt);
         const folioKey = folioNum ? `reu_${folioNum}` : '';
+        const esAtendida = txt.includes('[ATENDIDA_REUNION') || txt.includes('SOLICITUD_ATENDIDA');
 
-        if (typeof comm.agregarPendienteSiNoExiste === 'function') {
+        if (!esAtendida && typeof comm.agregarPendienteSiNoExiste === 'function') {
             comm.agregarPendienteSiNoExiste({
                 refKey: folioKey || undefined,
                 folio: folioNum || undefined,
@@ -147,14 +153,14 @@
 
         if (typeof comm.agregarMensajeIASiNoExiste === 'function') {
             comm.agregarMensajeIASiNoExiste({
-                id: 'norman_reu_' + (folioKey || Date.now()),
+                id: (esAtendida ? 'norman_reu_at_' : 'norman_reu_') + (folioKey || Date.now()),
                 folio: folioNum || undefined,
                 texto: txt
             });
         }
 
         if (typeof comm.registrarAvisoNorman === 'function') {
-            comm.registrarAvisoNorman('Norman • Nueva solicitud de reunión', txt, 'solicitud', sonar, folioKey);
+            comm.registrarAvisoNorman(titulo, txt, accion, sonar, folioKey);
         }
 
         if (typeof comm.pulsarAlertaNorman === 'function') {
