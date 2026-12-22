@@ -85,6 +85,15 @@
         return null;
     }
 
+    function extraerUrlSalaDesdeAdjunto_(contenidoAdj) {
+        const txt = String(contenidoAdj || '');
+        if (!txt) return '';
+        const loc = txt.match(/LOCATION:([^\r\n]+)/i);
+        if (loc && loc[1]) return loc[1].trim();
+        const url = txt.match(/https?:\/\/[^\s\\]+lifesize[^\s\\]*/i);
+        return url ? url[0].trim() : '';
+    }
+
     function normalizarRegistro_(r) {
         if (!r || typeof r !== 'object') return r;
         const idNorm = r.SRISReuId ?? r.reuId ?? r.folio ?? r.id ?? '';
@@ -466,8 +475,23 @@
             ? String(payload.acuerdos ?? payload.respuesta ?? '').trim()
             : '';
         const adjuntoLimpio = state.contexto.puedeResponder
-            ? String(payload.adjunto ?? '').trim()
+            ? String(payload.adjunto ?? baseActiva.adjunto ?? '').trim()
             : '';
+
+        const salaExtraida = extraerUrlSalaDesdeAdjunto_(adjuntoLimpio);
+        const salaUrlFinal = String(
+            payload.salaUrl ||
+            baseActiva.salaUrl ||
+            salaExtraida ||
+            ''
+        ).trim();
+
+        if (accionSql === 'PROGRAMAR' && !adjuntoLimpio && !salaUrlFinal) {
+            return {
+                ok: false,
+                mensaje: 'Debes adjuntar el archivo (.ics) o indicar el enlace o sala virtual para programar la reunión.'
+            };
+        }
 
         const respApi = await llamarApiReuniones_({
             accion: accionSql,
@@ -483,6 +507,7 @@
             obs: respuestaLimpias,
             respuesta: respuestaLimpias,
             adjunto: adjuntoLimpio,
+            ...(salaUrlFinal ? { salaUrl: salaUrlFinal, urlLifesize: salaUrlFinal } : {}),
             participantes: participantesLista.map((p) => (typeof p === 'object' ? p.empNum : p))
         }).catch(() => null);
 
@@ -511,7 +536,8 @@
                     estatus: estatusUpper,
                     respuestaSolicitud: respuestaLimpias || r.respuestaSolicitud,
                     acuerdos: respuestaLimpias || r.acuerdos,
-                    adjunto: adjuntoLimpio || r.adjunto
+                    adjunto: adjuntoLimpio || r.adjunto,
+                    salaUrl: salaUrlFinal || r.salaUrl
                 });
             });
             guardarCacheLocal_();
@@ -596,4 +622,3 @@
         obtenerReunionesOrdenadas_
     };
 })(window);
-
