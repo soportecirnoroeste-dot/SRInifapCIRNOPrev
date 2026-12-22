@@ -241,7 +241,6 @@
             </div>
 
             <form id="form-cambiar-password" onsubmit="guardarNuevaPassword(event)" class="space-y-4">
-                <!-- Contraseña actual -->
                 <div>
                     <label class="block text-xs font-bold text-stone-700 uppercase mb-1">CONTRASEÑA ACTUAL</label>
                     <div class="relative">
@@ -260,7 +259,6 @@
                     </div>
                 </div>
 
-                <!-- Nueva contraseña -->
                 <div>
                     <label class="block text-xs font-bold text-stone-700 uppercase mb-1">NUEVA CONTRASEÑA</label>
                     <div class="relative">
@@ -279,7 +277,6 @@
                         </button>
                     </div>
 
-                    <!-- Requisitos de contraseña segura -->
                     <ul
                         class="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-stone-50 border border-stone-200 rounded-xl p-3 text-[11px] uppercase">
                         <li id="req-longitud" class="flex items-center gap-1.5 text-stone-500 font-medium">
@@ -301,7 +298,6 @@
                     </ul>
                 </div>
 
-                <!-- Confirmar nueva contraseña -->
                 <div>
                     <label class="block text-xs font-bold text-stone-700 uppercase mb-1">CONFIRMAR NUEVA
                         CONTRASEÑA</label>
@@ -353,9 +349,20 @@
     <script src="js/appConfig/app.js" defer></script>
     <script src="js/appConfig/login.js" defer></script>
 
-    <script src="./js/comunicacion/notisPanel.js"></script>
-    <script src="./js/comunicacion/chatPanel.js"></script>
-    <script src="./js/comunicacion/normanPanel.js"></script>
+    <script src="./js/comunicacion/notisPanel.js" defer></script>
+    <script src="./js/comunicacion/chatPanel.js" defer></script>
+    <script src="./js/comunicacion/normanPanel.js" defer></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            window.AuthModule?.verificarCambioFechaSesion?.();
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                window.AuthModule?.verificarCambioFechaSesion?.();
+            }
+        });
+    </script>
 </body>
 
 </html>

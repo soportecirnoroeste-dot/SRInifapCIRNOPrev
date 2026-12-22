@@ -9,7 +9,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700&display=swap"
         rel="stylesheet">
-    <!-- Archivo CSS externo e independiente -->
     <link rel="stylesheet" href="./css/styles.css">
 </head>
 
@@ -27,7 +26,6 @@
         <div class="w-full max-w-md bg-white p-8 rounded-2xl soft-shadow border border-[#249444]/10 shadow-xl">
 
             <form id="login-form" onsubmit="event.preventDefault(); AuthModule.ejecutarLogin();">
-                <!-- Logotipo INIFAP centrado y proporcionado simétricamente -->
                 <div class="mb-8 flex flex-col items-center justify-center text-center">
                     <div class="inifap-logo-wrapper">
                         <div class="logo-main">
@@ -188,6 +186,25 @@
     <script src="js/appConfig/api.js" defer></script>
     <script src="js/appConfig/app.js" defer></script>
     <script src="./js/appConfig/login.js" defer></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const motivo = new URLSearchParams(window.location.search || '').get('motivo');
+            if (!motivo) return;
+            const texto = motivo === 'CAMBIO_FECHA'
+                ? 'Tu sesión se cerró automáticamente por cambio de fecha. Inicia sesión de nuevo.'
+                : 'Tu sesión expiró o no está autorizada. Inicia sesión de nuevo.';
+            if (typeof mostrarAlertaSistema === 'function') {
+                mostrarAlertaSistema(texto);
+            } else {
+                const el = document.getElementById('login-error');
+                if (el) {
+                    el.textContent = texto;
+                    el.classList.remove('hidden');
+                }
+            }
+        });
+    </script>
 </body>
 
 </html>
