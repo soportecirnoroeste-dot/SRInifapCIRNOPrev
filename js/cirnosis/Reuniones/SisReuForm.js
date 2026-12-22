@@ -166,6 +166,10 @@
         const folioLimpio = String(folio || '').trim();
         const reg = (window.SisReuCore?.state?.reuniones || []).find(
             (r) => obtenerFolioDeRegistro_(r) === folioLimpio || String(r.id) === folioLimpio
+        ) || (
+            obtenerFolioDeRegistro_(window.SisReuCore?.state?.solicitudActiva) === folioLimpio
+                ? window.SisReuCore.state.solicitudActiva
+                : null
         );
         const contenido = String(reg?.adjunto || reg?.SRISRDtSAdj || '').trim();
         if (!contenido) {
@@ -194,6 +198,50 @@
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function renderizarBloqueRespuestaSolicitante_(reg = null) {
+        const cont = document.getElementById('sisreu-solicitante-respuesta');
+        if (!cont) return;
+
+        if (puedeAtenderSolicitud_() || !reg) {
+            cont.classList.add('hidden');
+            cont.innerHTML = '';
+            return;
+        }
+
+        const estatus = resolverEstatusVisual_(reg);
+        const esProgramada = estatus === 'PROGRAMADA' || estatus === 'EFECTUADA';
+        const respuesta = String(reg.respuestaSolicitud || reg.acuerdos || reg.SRISRDtSResp || '').trim();
+        const adjunto = String(reg.adjunto || reg.SRISRDtSAdj || '').trim();
+        const folio = obtenerFolioDeRegistro_(reg);
+
+        if (!esProgramada && !respuesta && !adjunto) {
+            cont.classList.add('hidden');
+            cont.innerHTML = '';
+            return;
+        }
+
+        const linkDescarga = adjunto
+            ? `<button type="button" data-descargar-solicitud="${escaparHtml_(folio)}"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 cursor-pointer">
+                <span>Descargar invitación (.ics)</span>
+               </button>`
+            : '';
+
+        cont.innerHTML = `
+            <div class="space-y-2">
+                <label class="block text-xs font-bold text-stone-700">Respuesta de Sistemas</label>
+                <textarea readonly disabled rows="2"
+                    class="w-full rounded-xl border border-stone-200 bg-stone-100 px-3 py-2 text-xs text-stone-700 cursor-not-allowed">${escaparHtml_(respuesta || 'Sin comentarios adicionales.')}</textarea>
+                ${linkDescarga ? `<div class="flex items-center justify-end">${linkDescarga}</div>` : ''}
+            </div>
+        `;
+        cont.classList.remove('hidden');
+
+        cont.querySelector('[data-descargar-solicitud]')?.addEventListener('click', () => {
+            descargarAdjuntoDeFila_(folio);
+        });
     }
 
     function renderizarParticipantesSeleccionados_() {
@@ -372,6 +420,7 @@
         }
 
         aplicarEstadoCamposPorModo_();
+        renderizarBloqueRespuestaSolicitante_(reg);
 
         const txtAcuerdos = document.getElementById('sisreu-acuerdos');
         if (txtAcuerdos && puedeAtenderSolicitud_()) {
@@ -468,6 +517,7 @@
     function renderizarTablaReuniones_() {
         const cuerpo = document.getElementById('sisreu-tabla-body');
         const contadorFiltro = document.getElementById('sisreu-contador-filtro');
+        const thAcciones = document.getElementById('sisreu-th-acciones');
         if (!cuerpo || !window.SisReuCore) return;
 
         const filas = window.SisReuCore.obtenerReunionesOrdenadas_
@@ -477,7 +527,13 @@
         const mostrarColAcciones = puedeAtenderSolicitud_();
         const puedeEditar = puedeEditarSolicitud_();
         const mostrarLifesize = puedeVerLifesize_();
-        const colspanVacio = mostrarColAcciones ? 6 : 5;
+        const hayAdjuntos = filas.some((r) => Boolean(String(r?.adjunto || r?.SRISRDtSAdj || '').trim()));
+        const mostrarColumna = mostrarColAcciones || hayAdjuntos;
+        const colspanVacio = mostrarColumna ? 6 : 5;
+
+        if (thAcciones) {
+            thAcciones.classList.toggle('hidden', !mostrarColumna);
+        }
 
         if (contadorFiltro) {
             contadorFiltro.textContent = `${filas.length} solicitud(es)`;
@@ -508,7 +564,7 @@
             const estatusVisual = resolverEstatusVisual_(r);
             const esVencida = estatusVisual === 'VENCIDA';
             const badgeClases = clasesBadgeEstatus_(estatusVisual);
-            const tieneAdjunto = Boolean(String(r.adjunto || '').trim());
+            const tieneAdjunto = Boolean(String(r.adjunto || r.SRISRDtSAdj || '').trim());
 
             const btnAdjunto = tieneAdjunto
                 ? `<button type="button" data-accion="descargar-adjunto" data-id="${escaparHtml_(folioFila)}" class="px-2 py-1 rounded-lg text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 cursor-pointer">.ICS</button>`
@@ -527,15 +583,11 @@
                     : ''
             ].filter(Boolean).join('');
 
-            const celdaAcciones = mostrarColAcciones
+            const celdaAcciones = mostrarColumna
                 ? `<td class="px-3 py-2 text-right whitespace-nowrap">
                     <div class="inline-flex items-center justify-end gap-1.5">${botonesAccion}</div>
                 </td>`
-                : (tieneAdjunto
-                    ? `<td class="px-3 py-2 text-right whitespace-nowrap">
-                        <div class="inline-flex items-center justify-end gap-1.5">${btnAdjunto}</div>
-                    </td>`
-                    : '');
+                : '';
 
             return `
                 <tr data-reu-id="${escaparHtml_(folioFila)}" data-vencida="${esVencida ? '1' : '0'}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors cursor-pointer">
@@ -674,6 +726,7 @@
             window.SisReuCore.limpiarParticipantes_();
             poblarListaParticipantes_('');
             actualizarEstatusSuperiorDerecha_('SOLICITADA', '');
+            renderizarBloqueRespuestaSolicitante_(null);
             btnCancelar.classList.add('hidden');
             aplicarEstadoCamposPorModo_();
             mostrarMensaje_('Selección limpiada.');
@@ -770,7 +823,8 @@
         const estatusInicial = resolverEstatusVisual_(state.solicitudActiva);
         const puedeResponder = puedeAtenderSolicitud_();
         const puedeRechazar = puedeRechazar_();
-        const hayAdjuntos = (state.reuniones || []).some((r) => Boolean(String(r?.adjunto || '').trim()));
+        const hayAdjuntos = (state.reuniones || []).some((r) => Boolean(String(r?.adjunto || r?.SRISRDtSAdj || '').trim()));
+        const mostrarColumna = puedeResponder || hayAdjuntos;
 
         contenedor.innerHTML = `
             <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-stone-200/70 space-y-6">
@@ -832,7 +886,8 @@
                                 class="text-xs text-stone-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-[#249444] hover:file:bg-emerald-100 cursor-pointer">
                             <span id="sisreu-adjunto-estado" class="text-[11px] font-semibold text-stone-500"></span>
                         </div>
-                    </div>` : ''}
+                    </div>` : `
+                    <div id="sisreu-solicitante-respuesta" class="hidden md:col-span-3"></div>`}
 
                     <div class="md:col-span-3 flex flex-wrap items-center justify-end gap-2 pt-1">
                         <button type="button" id="sisreu-btn-cancelar" class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-stone-200 text-stone-700 hover:bg-stone-300 cursor-pointer">
@@ -870,7 +925,7 @@
                                     <th class="px-3 py-2.5">Asunto / Tema</th>
                                     <th class="px-3 py-2.5 w-40">Fecha / Hora</th>
                                     <th class="px-3 py-2.5 w-28">Estatus</th>
-                                    ${(puedeResponder || hayAdjuntos) ? '<th class="px-3 py-2.5 w-52 md:w-56 text-right">Acciones</th>' : ''}
+                                    <th id="sisreu-th-acciones" class="${mostrarColumna ? '' : 'hidden '}px-3 py-2.5 w-52 md:w-56 text-right">Acciones</th>
                                 </tr>
                             </thead>
                             <tbody id="sisreu-tabla-body"></tbody>
