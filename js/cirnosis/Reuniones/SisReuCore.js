@@ -108,6 +108,7 @@
         const idNorm = r.SRISReuId ?? r.reuId ?? r.folio ?? r.id ?? '';
         const respTxt = String(
             r.respuestaSolicitud ??
+            r.SRISRDtSRes ??
             r.SRISRDtSResp ??
             r.observacionSistemas ??
             r.acuerdos ??
