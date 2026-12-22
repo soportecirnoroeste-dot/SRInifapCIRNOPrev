@@ -203,10 +203,10 @@
         const reg = (window.SisReuCore?.state?.reuniones || []).find(
             (r) => obtenerFolioDeRegistro_(r) === folioLimpio || String(r.id) === folioLimpio
         ) || (
-            obtenerFolioDeRegistro_(window.SisReuCore?.state?.solicitudActiva) === folioLimpio
-                ? window.SisReuCore.state.solicitudActiva
-                : null
-        );
+                obtenerFolioDeRegistro_(window.SisReuCore?.state?.solicitudActiva) === folioLimpio
+                    ? window.SisReuCore.state.solicitudActiva
+                    : null
+            );
         const contenido = String(reg?.adjunto || reg?.SRISRDtSAdj || '').trim();
         if (!contenido) {
             mostrarMensaje_('Esta solicitud no tiene archivo adjunto.', true);
@@ -698,8 +698,13 @@
 
         modoEdicionCampos_ = false;
         limpiarAdjuntoPendiente_();
-        const estatusFinal = window.SisReuCore.state.solicitudActiva?.estatus || estatusObjetivo;
-        actualizarEstatusSuperiorDerecha_(estatusFinal, folioActual);
+        window.SisReuCore?.cancelarEdicion_?.();
+        document.getElementById('sisreu-form')?.reset();
+        window.SisReuCore?.limpiarParticipantes_?.();
+        renderizarParticipantesSeleccionados_();
+        poblarListaParticipantes_('');
+        renderizarBloqueRespuestaSolicitante_(null);
+        actualizarEstatusSuperiorDerecha_('SOLICITADA', '');
         aplicarEstadoCamposPorModo_();
         renderizarTablaReuniones_();
         mostrarMensaje_(resp.mensaje, false);
