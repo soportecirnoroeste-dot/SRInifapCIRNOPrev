@@ -2,6 +2,8 @@
     'use strict';
 
     const LIFESIZE_URL_FALLBACK = 'https://login.lifesizecloud.com/ls/login';
+    let modoEdicionCampos_ = false;
+    let adjuntoPendiente_ = '';
 
     function obtenerContenedor_() {
         return document.getElementById('app-container') || document.querySelector('main') || document.body;
@@ -143,11 +145,62 @@
         badge.textContent = `Estatus: ${val} · Folio: ${folioLimpio || '--'}`;
     }
 
+    function limpiarAdjuntoPendiente_() {
+        adjuntoPendiente_ = '';
+        const inpAdj = document.getElementById('sisreu-adjunto-file');
+        const lblAdj = document.getElementById('sisreu-adjunto-estado');
+        if (inpAdj) inpAdj.value = '';
+        if (lblAdj) lblAdj.textContent = '';
+    }
+
+    function leerArchivoAdjunto_(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('No se pudo leer el archivo adjunto.'));
+            reader.readAsText(file, 'UTF-8');
+        });
+    }
+
+    function descargarAdjuntoDeFila_(folio) {
+        const folioLimpio = String(folio || '').trim();
+        const reg = (window.SisReuCore?.state?.reuniones || []).find(
+            (r) => obtenerFolioDeRegistro_(r) === folioLimpio || String(r.id) === folioLimpio
+        );
+        const contenido = String(reg?.adjunto || reg?.SRISRDtSAdj || '').trim();
+        if (!contenido) {
+            mostrarMensaje_('Esta solicitud no tiene archivo adjunto.', true);
+            return;
+        }
+
+        const esDataUrl = /^data:([^;]+);base64,(.+)$/i.test(contenido);
+        let blob;
+        if (esDataUrl) {
+            const match = contenido.match(/^data:([^;]+);base64,(.+)$/i);
+            const mime = match[1] || 'application/octet-stream';
+            const bin = atob(match[2]);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            blob = new Blob([bytes], { type: mime });
+        } else {
+            blob = new Blob([contenido], { type: 'text/calendar;charset=utf-8' });
+        }
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `lifesize_invite_${folioLimpio || 'adjunto'}.ics`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     function renderizarParticipantesSeleccionados_() {
         const cont = document.getElementById('sisreu-participantes-chips');
         if (!cont || !window.SisReuCore) return;
 
-        const bloqueado = estaEnModoAtencion_();
+        const bloqueado = estaEnModoAtencion_() && !modoEdicionCampos_;
         const lista = window.SisReuCore.state.participantesSeleccionados || [];
         if (lista.length === 0) {
             cont.innerHTML = '';
@@ -193,7 +246,7 @@
     }
 
     function abrirDropdownParticipantes_(filtro = '') {
-        if (estaEnModoAtencion_()) return;
+        if (estaEnModoAtencion_() && !modoEdicionCampos_) return;
         const listaEl = document.getElementById('sisreu-participantes-dropdown');
         if (!listaEl) return;
         poblarListaParticipantes_(filtro);
@@ -206,7 +259,7 @@
     }
 
     function agregarParticipantePorId_(empNum) {
-        if (estaEnModoAtencion_() || !empNum || !window.SisReuCore) return false;
+        if ((estaEnModoAtencion_() && !modoEdicionCampos_) || !empNum || !window.SisReuCore) return false;
         const agregado = window.SisReuCore.agregarParticipante_(String(empNum).trim());
         if (!agregado) return false;
 
@@ -219,7 +272,7 @@
     }
 
     function intentarAgregarParticipanteDesdeInput_() {
-        if (estaEnModoAtencion_()) return false;
+        if (estaEnModoAtencion_() && !modoEdicionCampos_) return false;
         const inp = document.getElementById('sisreu-participante-input');
         if (!inp || !window.SisReuCore) return false;
         const val = String(inp.value || '').trim();
@@ -251,8 +304,6 @@
         }
         renderizarParticipantesSeleccionados_();
     }
-
-    let modoEdicionCampos_ = false;
 
     function aplicarEstadoCamposPorModo_() {
         const enAtencion = estaEnModoAtencion_();
@@ -293,6 +344,7 @@
 
         const folio = obtenerFolioDeRegistro_(reg);
         if (reg.bloqueada || resolverEstatusVisual_(reg) === 'VENCIDA') {
+            modoEdicionCampos_ = false;
             window.SisReuCore?.cancelarEdicion_?.();
             mostrarMensaje_(
                 `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
@@ -324,7 +376,13 @@
         const txtAcuerdos = document.getElementById('sisreu-acuerdos');
         if (txtAcuerdos && puedeAtenderSolicitud_()) {
             txtAcuerdos.value = reg.respuestaSolicitud || reg.acuerdos || '';
-            txtAcuerdos.focus();
+            if (!modoEdicionCampos_) txtAcuerdos.focus();
+        }
+
+        const lblAdj = document.getElementById('sisreu-adjunto-estado');
+        if (lblAdj) {
+            const tieneAdj = Boolean(String(reg.adjunto || '').trim());
+            lblAdj.textContent = tieneAdj ? 'Adjunto guardado en la solicitud' : '';
         }
 
         const btnCancelar = document.getElementById('sisreu-btn-cancelar');
@@ -340,6 +398,7 @@
         const res = window.SisReuCore.prepararEdicion_(String(id || '').trim());
         if (!res) return;
         if (res.bloqueada) {
+            modoEdicionCampos_ = false;
             const folio = obtenerFolioDeRegistro_(res.registro) || String(id || '').trim();
             mostrarMensaje_(
                 `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
@@ -348,7 +407,9 @@
             return;
         }
 
+        modoEdicionCampos_ = true;
         cargarDetalleEnFormulario_(res);
+        document.getElementById('sisreu-titulo')?.focus();
         document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
@@ -378,6 +439,7 @@
             if (res?.bloqueada) {
                 mostrarMensaje_(`La solicitud #${folio} está VENCIDA y ya no se puede atender.`, true);
             } else if (res) {
+                modoEdicionCampos_ = false;
                 cargarDetalleEnFormulario_(res);
             }
         }
@@ -446,6 +508,11 @@
             const estatusVisual = resolverEstatusVisual_(r);
             const esVencida = estatusVisual === 'VENCIDA';
             const badgeClases = clasesBadgeEstatus_(estatusVisual);
+            const tieneAdjunto = Boolean(String(r.adjunto || '').trim());
+
+            const btnAdjunto = tieneAdjunto
+                ? `<button type="button" data-accion="descargar-adjunto" data-id="${escaparHtml_(folioFila)}" class="px-2 py-1 rounded-lg text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 cursor-pointer">.ICS</button>`
+                : '';
 
             const botonesAccion = [
                 (puedeEditar && !esVencida)
@@ -454,6 +521,7 @@
                 mostrarLifesize
                     ? `<button type="button" data-accion="lifesize" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#249444] bg-emerald-50 hover:bg-emerald-100 cursor-pointer">Lifesize</button>`
                     : '',
+                btnAdjunto,
                 perms.eliminar
                     ? `<button type="button" data-accion="eliminar" data-id="${escaparHtml_(folioFila)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 cursor-pointer">Eliminar</button>`
                     : ''
@@ -463,7 +531,11 @@
                 ? `<td class="px-3 py-2 text-right whitespace-nowrap">
                     <div class="inline-flex items-center justify-end gap-1.5">${botonesAccion}</div>
                 </td>`
-                : '';
+                : (tieneAdjunto
+                    ? `<td class="px-3 py-2 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center justify-end gap-1.5">${btnAdjunto}</div>
+                    </td>`
+                    : '');
 
             return `
                 <tr data-reu-id="${escaparHtml_(folioFila)}" data-vencida="${esVencida ? '1' : '0'}" class="border-b border-stone-100 hover:bg-stone-50/70 text-xs text-stone-700 transition-colors cursor-pointer">
@@ -485,7 +557,7 @@
     }
 
     async function guardarConEstatus_(estatusObjetivo) {
-        if (!estaEnModoAtencion_()) {
+        if (!estaEnModoAtencion_() || modoEdicionCampos_) {
             intentarAgregarParticipanteDesdeInput_();
         }
         const participantes = (window.SisReuCore.state.participantesSeleccionados || []).map((p) => p.empNum);
@@ -502,7 +574,8 @@
             horaFin: document.getElementById('sisreu-hora-fin')?.value,
             participantes,
             acuerdos: respuestaVal,
-            respuesta: respuestaVal
+            respuesta: respuestaVal,
+            adjunto: adjuntoPendiente_
         });
 
         if (!resp.ok) {
@@ -510,8 +583,11 @@
             return;
         }
 
+        modoEdicionCampos_ = false;
+        limpiarAdjuntoPendiente_();
         const estatusFinal = window.SisReuCore.state.solicitudActiva?.estatus || estatusObjetivo;
         actualizarEstatusSuperiorDerecha_(estatusFinal, folioActual);
+        aplicarEstadoCamposPorModo_();
         renderizarTablaReuniones_();
         mostrarMensaje_(resp.mensaje, false);
     }
@@ -521,6 +597,8 @@
         const dropdownPart = document.getElementById('sisreu-participantes-dropdown');
         const wrapperPart = document.getElementById('sisreu-participantes-wrapper');
         const chipsPart = document.getElementById('sisreu-participantes-chips');
+        const inpAdj = document.getElementById('sisreu-adjunto-file');
+        const lblAdj = document.getElementById('sisreu-adjunto-estado');
         const form = document.getElementById('sisreu-form');
         const btnRechazar = document.getElementById('sisreu-btn-rechazar');
         const btnCancelar = document.getElementById('sisreu-btn-cancelar');
@@ -552,7 +630,7 @@
         });
 
         chipsPart?.addEventListener('click', (e) => {
-            if (estaEnModoAtencion_()) return;
+            if (estaEnModoAtencion_() && !modoEdicionCampos_) return;
             const btnQuitar = e.target.closest('button[data-quitar-part]');
             if (!btnQuitar) return;
             window.SisReuCore.quitarParticipante_(btnQuitar.getAttribute('data-quitar-part'));
@@ -560,7 +638,25 @@
             renderizarParticipantesSeleccionados_();
         });
 
+        inpAdj?.addEventListener('change', async () => {
+            const file = inpAdj.files?.[0];
+            if (!file) {
+                adjuntoPendiente_ = '';
+                if (lblAdj) lblAdj.textContent = '';
+                return;
+            }
+            try {
+                adjuntoPendiente_ = await leerArchivoAdjunto_(file);
+                if (lblAdj) lblAdj.textContent = `Listo: ${file.name}`;
+            } catch (err) {
+                adjuntoPendiente_ = '';
+                mostrarMensaje_(err.message, true);
+            }
+        });
+
         btnCancelar?.addEventListener('click', () => {
+            modoEdicionCampos_ = false;
+            limpiarAdjuntoPendiente_();
             window.SisReuCore.cancelarEdicion_();
             form?.reset();
             window.SisReuCore.limpiarParticipantes_();
@@ -593,6 +689,13 @@
         });
 
         cuerpoTabla?.addEventListener('click', (e) => {
+            const btnAdj = e.target.closest('button[data-accion="descargar-adjunto"]');
+            if (btnAdj) {
+                e.stopPropagation();
+                descargarAdjuntoDeFila_(btnAdj.getAttribute('data-id'));
+                return;
+            }
+
             const btnLife = e.target.closest('button[data-accion="lifesize"]');
             if (btnLife) {
                 e.stopPropagation();
@@ -636,6 +739,8 @@
                 return;
             }
             if (reg) {
+                modoEdicionCampos_ = false;
+                limpiarAdjuntoPendiente_();
                 cargarDetalleEnFormulario_(reg);
                 document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
@@ -643,6 +748,8 @@
     }
 
     async function iniciarSubmoduloReunionesSis(opts = {}) {
+        modoEdicionCampos_ = false;
+        adjuntoPendiente_ = '';
         const contenedor = obtenerContenedor_();
         if (!contenedor || !window.SisReuCore || !window.SisReuCasc) return;
 
@@ -651,6 +758,7 @@
         const estatusInicial = resolverEstatusVisual_(state.solicitudActiva);
         const puedeResponder = puedeAtenderSolicitud_();
         const puedeRechazar = puedeRechazar_();
+        const hayAdjuntos = (state.reuniones || []).some((r) => Boolean(String(r?.adjunto || '').trim()));
 
         contenedor.innerHTML = `
             <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-stone-200/70 space-y-6">
@@ -700,10 +808,18 @@
                     </div>
 
                     ${puedeResponder ? `
-                    <div class="md:col-span-3">
-                        <label class="block text-xs font-bold text-stone-700 mb-1">Respuesta de solicitud</label>
-                        <textarea id="sisreu-acuerdos" rows="2" placeholder="Escribe la respuesta o acuerdos de la reunión..."
-                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800"></textarea>
+                    <div class="md:col-span-3 space-y-2.5">
+                        <div>
+                            <label class="block text-xs font-bold text-stone-700 mb-1">Respuesta de solicitud</label>
+                            <textarea id="sisreu-acuerdos" rows="2" placeholder="Escribe la respuesta o acuerdos de la reunión..."
+                                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-800"></textarea>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <label class="text-xs font-bold text-stone-700">Adjuntar archivo (.ics)</label>
+                            <input id="sisreu-adjunto-file" type="file" accept=".ics,text/calendar"
+                                class="text-xs text-stone-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-[#249444] hover:file:bg-emerald-100 cursor-pointer">
+                            <span id="sisreu-adjunto-estado" class="text-[11px] font-semibold text-stone-500"></span>
+                        </div>
                     </div>` : ''}
 
                     <div class="md:col-span-3 flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -742,7 +858,7 @@
                                     <th class="px-3 py-2.5">Asunto / Tema</th>
                                     <th class="px-3 py-2.5 w-40">Fecha / Hora</th>
                                     <th class="px-3 py-2.5 w-28">Estatus</th>
-                                    ${puedeResponder ? '<th class="px-3 py-2.5 w-48 md:w-52 text-right">Acciones</th>' : ''}
+                                    ${(puedeResponder || hayAdjuntos) ? '<th class="px-3 py-2.5 w-52 md:w-56 text-right">Acciones</th>' : ''}
                                 </tr>
                             </thead>
                             <tbody id="sisreu-tabla-body"></tbody>
