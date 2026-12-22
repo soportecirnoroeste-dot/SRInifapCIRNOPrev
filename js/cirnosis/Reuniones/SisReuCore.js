@@ -456,8 +456,14 @@
             participantes: participantesLista.map((p) => (typeof p === 'object' ? p.empNum : p))
         }).catch((err) => ({ success: false, message: err?.message || 'Error al guardar en SQL Server.' }));
 
-        if (respApi && respApi.success === false) {
-            return { ok: false, mensaje: respApi.message || 'No se pudo enviar la solicitud de reunión.' };
+        if (!respApi) {
+            return { ok: false, mensaje: 'No se recibió respuesta del servidor al enviar la solicitud.' };
+        }
+        if (respApi.success === false || Number(respApi.status) >= 400) {
+            return {
+                ok: false,
+                mensaje: respApi.message || `Error del servidor (${respApi.status || 500}) al enviar la solicitud.`
+            };
         }
 
         state.participantesSeleccionados = [];
@@ -554,8 +560,14 @@
             participantes: participantesLista.map((p) => (typeof p === 'object' ? p.empNum : p))
         }).catch(() => null);
 
-        if (respApi && respApi.success === false) {
-            return { ok: false, mensaje: respApi.message || 'No se pudo guardar la solicitud agendada.' };
+        if (!respApi) {
+            return { ok: false, mensaje: 'No se recibió respuesta del servidor al programar la reunión.' };
+        }
+        if (respApi.success === false || Number(respApi.status) >= 400) {
+            return {
+                ok: false,
+                mensaje: respApi.message || `Error del servidor (${respApi.status || 500}) al programar la reunión.`
+            };
         }
 
         let regActualizado = normalizarRegistro_({
