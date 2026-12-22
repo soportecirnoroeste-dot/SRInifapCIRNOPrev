@@ -88,6 +88,19 @@
     function normalizarRegistro_(r) {
         if (!r || typeof r !== 'object') return r;
         const idNorm = r.SRISReuId ?? r.reuId ?? r.folio ?? r.id ?? '';
+        const respTxt = String(
+            r.respuestaSolicitud ??
+            r.SRISRDtSResp ??
+            r.observacionSistemas ??
+            r.acuerdos ??
+            ''
+        ).trim();
+        const adjTxt = String(
+            r.adjunto ??
+            r.SRISRDtSAdj ??
+            ''
+        ).trim();
+
         return {
             ...r,
             id: idNorm,
@@ -100,8 +113,9 @@
             horaInicio: String(r.horaInicio ?? r.SRISReuHrI ?? '').trim(),
             horaFin: String(r.horaFin ?? r.SRISReuHrF ?? '').trim(),
             estatus: String(r.estatus ?? r.SRISReuSts ?? 'SOLICITADA').trim().toUpperCase(),
-            acuerdos: String(r.observacionSistemas ?? r.respuestaSolicitud ?? r.acuerdos ?? '').trim(),
-            respuestaSolicitud: String(r.observacionSistemas ?? r.respuestaSolicitud ?? r.acuerdos ?? '').trim(),
+            acuerdos: respTxt,
+            respuestaSolicitud: respTxt,
+            adjunto: adjTxt,
             participantesTexto: String(r.participantesTexto ?? '').trim(),
             salaUrl: String(r.salaUrl ?? r.urlLifesize ?? r.enlaceLifesize ?? '').trim()
         };
@@ -448,6 +462,13 @@
             ? payload.participantes
             : state.participantesSeleccionados.map((p) => ({ empNum: p.empNum, nombre: p.nombre }));
 
+        const respuestaLimpias = state.contexto.puedeResponder
+            ? String(payload.acuerdos ?? payload.respuesta ?? '').trim()
+            : '';
+        const adjuntoLimpio = state.contexto.puedeResponder
+            ? String(payload.adjunto ?? '').trim()
+            : '';
+
         const respApi = await llamarApiReuniones_({
             accion: accionSql,
             reuId: parseInt(folioActual, 10) || 0,
@@ -459,7 +480,9 @@
             horaInicio: String(payload.horaInicio).trim(),
             horaFin: String(payload.horaFin || baseActiva.horaFin || '').trim(),
             estatus: estatusUpper,
-            obs: state.contexto.puedeResponder ? String(payload.acuerdos || payload.respuesta || '').trim() : '',
+            obs: respuestaLimpias,
+            respuesta: respuestaLimpias,
+            adjunto: adjuntoLimpio,
             participantes: participantesLista.map((p) => (typeof p === 'object' ? p.empNum : p))
         }).catch(() => null);
 
@@ -479,6 +502,19 @@
             state.reuniones = arrLista;
             guardarCacheLocal_();
             if (folioActual) seleccionarSolicitudPorFolio_(folioActual);
+        } else if (folioActual) {
+            const clave = String(folioActual).trim().replace(/^#/, '');
+            state.reuniones = state.reuniones.map((r) => {
+                if (obtenerFolioRegistro_(r) !== clave && String(r.id) !== clave) return r;
+                return normalizarRegistro_({
+                    ...r,
+                    estatus: estatusUpper,
+                    respuestaSolicitud: respuestaLimpias || r.respuestaSolicitud,
+                    acuerdos: respuestaLimpias || r.acuerdos,
+                    adjunto: adjuntoLimpio || r.adjunto
+                });
+            });
+            guardarCacheLocal_();
         }
 
         state.editandoId = null;
@@ -560,3 +596,4 @@
         obtenerReunionesOrdenadas_
     };
 })(window);
+
