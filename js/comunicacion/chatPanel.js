@@ -2582,10 +2582,16 @@
 
             if (Array.isArray(res.notificaciones)) {
                 const srp = soReuPanel_();
-                res.notificaciones.forEach(n => {
+                res.notificaciones.forEach((n) => {
                     const txtNoti = String(n?.texto || '').trim();
                     if (!n.leido && srp && typeof srp.esAvisoSolReu === 'function' && srp.esAvisoSolReu(txtNoti)) {
-                        srp.incorporarAviso(txtNoti, { sonar: permitirToastNuevo });
+                        const folioNoti = String(n?.folio || extraerFolioSubmodulo_(txtNoti) || '').trim();
+                        const refKeyNoti = String(n?.refKey || n?.id || (folioNoti ? `reu_${folioNoti}` : '')).trim();
+                        srp.incorporarAviso(txtNoti, {
+                            sonar: permitirToastNuevo,
+                            folio: folioNoti,
+                            refKey: refKeyNoti
+                        });
                     }
                 });
             }

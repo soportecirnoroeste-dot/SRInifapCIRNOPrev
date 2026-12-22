@@ -11,13 +11,16 @@
     let usuarioInteractuo_ = false;
     let ultimoSonidoTs_ = 0;
     let avisosCampanita_ = [];
+    let usuarioActualClave_ = 'default';
     const panelesSubmodulos_ = {};
 
-    let config_ = {
+    const CONFIG_DEFAULT = {
         pantallaActiva: true,
         sonidoActivo: true,
         volumen: 80
     };
+
+    let config_ = { ...CONFIG_DEFAULT };
 
     function storageNs_() {
         return window.SriAislamiento || null;
@@ -26,58 +29,95 @@
     function leerNs_(clave, fallbackLocal = false) {
         const A = storageNs_();
         if (A) return A.getItem(clave, { allowLegacyFallback: false });
-        try { return fallbackLocal ? localStorage.getItem(clave) : null; } catch (_) { return null; }
+        try {
+            const vSs = sessionStorage.getItem(clave);
+            if (vSs !== null && vSs !== undefined) return vSs;
+            return fallbackLocal ? localStorage.getItem(clave) : null;
+        } catch (_) {
+            return null;
+        }
     }
 
-    function escribirNs_(clave, valor, fallbackLocal = false) {
+    function escribirNs_(clave, valor, { mirrorLocalNs = false } = {}) {
         const A = storageNs_();
         if (A) {
-            A.setItem(clave, valor);
+            A.setItem(clave, valor, { mirrorLocalNs });
             return;
         }
-        try { if (fallbackLocal) localStorage.setItem(clave, String(valor ?? '')); } catch (_) { }
-    }
-
-    function registrarPanelSubmodulo_(clave, panel) {
-        const k = String(clave || '').trim().toLowerCase();
-        if (k && panel && typeof panel === 'object') {
-            panelesSubmodulos_[k] = panel;
+        try { sessionStorage.setItem(clave, String(valor ?? '')); } catch (_) { }
+        if (mirrorLocalNs) {
+            try { localStorage.setItem(clave, String(valor ?? '')); } catch (_) { }
         }
     }
 
-    function resolverPanelPorAviso_(aviso) {
-        const acc = String(aviso?.accion || '').trim().toLowerCase();
-        const texto = String(aviso?.texto || '');
-        if (panelesSubmodulos_[acc]) return panelesSubmodulos_[acc];
-
-        const registrado = Object.values(panelesSubmodulos_).find((p) => {
-            try { return typeof p.esAviso === 'function' && p.esAviso(texto); } catch (_) { return false; }
-        });
-        if (registrado) return registrado;
-
-        if (window.SriSoReuPanel && (acc === 'solicitud' || window.SriSoReuPanel.esAviso?.(texto))) {
-            return window.SriSoReuPanel;
-        }
-        return null;
-    }
-
-    function cargarConfig_() {
+    function detectarClaveUsuario_() {
         try {
-            const raw = leerNs_(STORAGE_KEY, true);
-            if (!raw) return;
-            const parsed = JSON.parse(raw);
-            if (typeof parsed.pantallaActiva === 'boolean') config_.pantallaActiva = parsed.pantallaActiva;
-            if (typeof parsed.sonidoActivo === 'boolean') config_.sonidoActivo = parsed.sonidoActivo;
-            if (typeof parsed.volumen === 'number' && !Number.isNaN(parsed.volumen)) {
-                config_.volumen = Math.max(0, Math.min(100, Math.round(parsed.volumen)));
+            if (window.API && typeof window.API.obtenerEmpSesionActual === 'function') {
+                const empApi = String(window.API.obtenerEmpSesionActual() || '').trim();
+                if (empApi) return empApi.toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
             }
-        } catch (e) { }
+            const candidatos = [
+                leerNs_('session_noEmp', true),
+                leerNs_('usuario_sesion', true),
+                localStorage.getItem('sri_usuario_id'),
+                localStorage.getItem('sri_num_empleado')
+            ];
+            for (const val of candidatos) {
+                if (val && String(val).trim()) {
+                    return String(val).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
+                }
+            }
+            const txtNombre = document.getElementById('user-display-name')?.textContent?.trim();
+            if (txtNombre && txtNombre.toLowerCase() !== 'cargando usuario...') {
+                return txtNombre.toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
+            }
+        } catch (_) { }
+        return 'default';
     }
 
-    function guardarConfig_() {
+    function claveConfigUsuario_(clave = usuarioActualClave_) {
+        return `${STORAGE_KEY}_${clave}`;
+    }
+
+    function cargarConfigUsuario_(forzarRecarga = false) {
+        const nuevaClave = detectarClaveUsuario_();
+        if (!forzarRecarga && nuevaClave === usuarioActualClave_) return;
+        usuarioActualClave_ = nuevaClave;
+
+        const base = { ...CONFIG_DEFAULT };
         try {
-            escribirNs_(STORAGE_KEY, JSON.stringify(config_), true);
-        } catch (e) { }
+            const raw = leerNs_(claveConfigUsuario_(usuarioActualClave_), true) || localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (typeof parsed.pantallaActiva === 'boolean') base.pantallaActiva = parsed.pantallaActiva;
+                if (typeof parsed.sonidoActivo === 'boolean') base.sonidoActivo = parsed.sonidoActivo;
+                if (typeof parsed.volumen === 'number' && !Number.isNaN(parsed.volumen)) {
+                    base.volumen = Math.max(0, Math.min(100, Math.round(parsed.volumen)));
+                }
+            }
+        } catch (_) { }
+
+        config_ = base;
+        if (audioElemento_) {
+            audioElemento_.volume = obtenerVolumenNormalizado_();
+        }
+    }
+
+    function guardarConfigUsuario_(nuevaConfig) {
+        const clave = detectarClaveUsuario_();
+        usuarioActualClave_ = clave;
+        config_ = {
+            pantallaActiva: Boolean(nuevaConfig.pantallaActiva),
+            sonidoActivo: Boolean(nuevaConfig.sonidoActivo),
+            volumen: Math.max(0, Math.min(100, Math.round(Number(nuevaConfig.volumen) || 0)))
+        };
+        try {
+            escribirNs_(claveConfigUsuario_(clave), JSON.stringify(config_), { mirrorLocalNs: true });
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(config_));
+        } catch (_) { }
+        if (audioElemento_) {
+            audioElemento_.volume = obtenerVolumenNormalizado_();
+        }
     }
 
     function obtenerVolumenNormalizado_() {
@@ -110,49 +150,65 @@
                 permisoSolicitado_ = true;
                 Notification.requestPermission().catch(() => {});
             }
-        } catch (e) { }
+        } catch (_) { }
     }
 
     function preparar_() {
+        cargarConfigUsuario_();
         solicitarPermisoEscritorio_();
         try {
             const ctx = obtenerAudioContext_();
             if (ctx && ctx.state === 'suspended') {
                 ctx.resume().catch(() => {});
             }
-        } catch (e) { }
-
+        } catch (_) { }
         try {
             if (!audioElemento_ && NOTI_AUDIO_SRC) {
                 audioElemento_ = new Audio(NOTI_AUDIO_SRC);
                 audioElemento_.preload = 'auto';
                 audioElemento_.volume = obtenerVolumenNormalizado_();
             }
-        } catch (e) { }
+        } catch (_) { }
     }
 
-    async function reproducirNoti_() {
-        if (!config_.sonidoActivo || config_.volumen <= 0) return;
+    async function reproducirConVolumen_(volumenForzado = null, omitirCooldown = false) {
+        cargarConfigUsuario_();
+        const activo = typeof volumenForzado === 'number'
+            ? volumenForzado > 0
+            : (config_.sonidoActivo && config_.volumen > 0);
+        if (!activo) return false;
 
         const ahora = Date.now();
-        if (ahora - ultimoSonidoTs_ < COOLDOWN_AUDIO_MS) return;
+        if (!omitirCooldown && ahora - ultimoSonidoTs_ < COOLDOWN_AUDIO_MS) return false;
         ultimoSonidoTs_ = ahora;
 
+        const volNorm = typeof volumenForzado === 'number'
+            ? Math.max(0, Math.min(1, volumenForzado / 100))
+            : obtenerVolumenNormalizado_();
+
         try {
-            preparar_();
-            if (!audioElemento_) {
+            marcarInteraccion_();
+            if (!audioElemento_ && NOTI_AUDIO_SRC) {
                 audioElemento_ = new Audio(NOTI_AUDIO_SRC);
                 audioElemento_.preload = 'auto';
             }
+            if (audioElemento_) {
+                audioElemento_.pause();
+                audioElemento_.volume = volNorm;
+                audioElemento_.currentTime = 0;
+                await audioElemento_.play();
+                return true;
+            }
+        } catch (_) { }
+        return false;
+    }
 
-            audioElemento_.pause();
-            audioElemento_.volume = obtenerVolumenNormalizado_();
-            audioElemento_.currentTime = 0;
-            await audioElemento_.play();
-        } catch (e) { }
+    async function reproducirNoti_() {
+        return reproducirConVolumen_(null, false);
     }
 
     async function reproducirDesconexion_() {
+        cargarConfigUsuario_();
         if (!config_.sonidoActivo || config_.volumen <= 0) return;
         if (!puedeUsarAudioCtx_()) return;
 
@@ -165,43 +221,34 @@
                 audioElemento_.pause();
                 audioElemento_.currentTime = 0;
             }
-
             const ctx = obtenerAudioContext_();
             if (!ctx) return;
-
             if (ctx.state === 'suspended') {
                 await ctx.resume().catch(() => {});
             }
-
             const vol = obtenerVolumenNormalizado_();
             const picoGain = Math.max(0.001, 0.14 * vol);
             const base = ctx.currentTime + 0.02;
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
-
             osc.type = 'sine';
             osc.frequency.setValueAtTime(520, base);
             osc.frequency.exponentialRampToValueAtTime(340, base + 0.22);
-
             gain.gain.setValueAtTime(0.0001, base);
             gain.gain.exponentialRampToValueAtTime(picoGain, base + 0.02);
             gain.gain.exponentialRampToValueAtTime(0.0001, base + 0.24);
-
             osc.connect(gain);
             gain.connect(ctx.destination);
-
             osc.start(base);
             osc.stop(base + 0.25);
-        } catch (e) { }
+        } catch (_) { }
     }
 
     function notificarEscritorio_(titulo, cuerpo, { tag = 'sri-noti', onClick = null } = {}) {
+        cargarConfigUsuario_();
         if (!config_.pantallaActiva) return;
-
         try {
-            if (!('Notification' in window)) return;
-            if (Notification.permission !== 'granted') return;
-
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
             const notif = new Notification(String(titulo || 'Sistema regional interno').trim(), {
                 body: String(cuerpo || '').trim(),
                 icon: ICONO_LIMPIO,
@@ -209,17 +256,35 @@
                 renotify: true,
                 silent: !config_.sonidoActivo || config_.volumen <= 0
             });
-
             if (typeof onClick === 'function') {
                 notif.onclick = () => {
-                    try {
-                        window.focus();
-                    } catch (e) { }
+                    try { window.focus(); } catch (_) { }
                     onClick();
                     notif.close();
                 };
             }
-        } catch (e) { }
+        } catch (_) { }
+    }
+
+    function registrarPanelSubmodulo_(clave, panel) {
+        const k = String(clave || '').trim().toLowerCase();
+        if (k && panel && typeof panel === 'object') {
+            panelesSubmodulos_[k] = panel;
+        }
+    }
+
+    function resolverPanelPorAviso_(aviso) {
+        const acc = String(aviso?.accion || '').trim().toLowerCase();
+        const texto = String(aviso?.texto || '');
+        if (panelesSubmodulos_[acc]) return panelesSubmodulos_[acc];
+        const registrado = Object.values(panelesSubmodulos_).find((p) => {
+            try { return typeof p.esAviso === 'function' && p.esAviso(texto); } catch (_) { return false; }
+        });
+        if (registrado) return registrado;
+        if (window.SriSoReuPanel && (acc === 'solicitud' || window.SriSoReuPanel.esAviso?.(texto))) {
+            return window.SriSoReuPanel;
+        }
+        return null;
     }
 
     function escapHtml_(val) {
@@ -250,7 +315,6 @@
     function despacharAccionSubmodulo_(aviso) {
         const folio = String(aviso?.folio || extraerFolioSubmodulo_(aviso?.texto || '') || '').trim();
         cerrarPanel_();
-
         const panel = resolverPanelPorAviso_(aviso);
         if (panel && typeof panel.irA === 'function') {
             panel.irA(folio || aviso?.texto || '');
@@ -264,23 +328,17 @@
     }
 
     function obtenerClaveStorageAvisos_() {
-        try {
-            const emp = leerNs_('session_noEmp', true) || localStorage.getItem('usuario_sesion');
-            if (emp && String(emp).trim()) return AVISOS_PREFIX + String(emp).trim();
-            const keys = Object.keys(localStorage).filter(k => k.startsWith(AVISOS_PREFIX));
-            return keys[0] || (AVISOS_PREFIX + 'general');
-        } catch (e) {
-            return AVISOS_PREFIX + 'general';
-        }
+        const emp = detectarClaveUsuario_();
+        return AVISOS_PREFIX + (emp || 'general');
     }
 
     function persistirAvisosLocal_(lista) {
         try {
-            escribirNs_(obtenerClaveStorageAvisos_(), JSON.stringify(lista.slice(0, 30)), true);
-        } catch (e) { }
+            escribirNs_(obtenerClaveStorageAvisos_(), JSON.stringify((lista || []).slice(0, 30)), { mirrorLocalNs: true });
+        } catch (_) { }
         const badge = document.getElementById('badge-btn-notis');
         if (badge) {
-            const noLeidos = lista.filter(a => !a.leido).length;
+            const noLeidos = (lista || []).filter(a => !a.leido).length;
             if (noLeidos > 0) {
                 badge.textContent = noLeidos > 99 ? '99+' : String(noLeidos);
                 badge.classList.remove('hidden');
@@ -299,13 +357,10 @@
             const raw = leerNs_(obtenerClaveStorageAvisos_(), true);
             const arr = raw ? JSON.parse(raw) : [];
             if (Array.isArray(arr) && arr.length > 0) {
-                avisosCampanita_ = arr.map(a => ({
-                    ...a,
-                    hora: a.hora || formatearHoraCorta_(a.fecha)
-                }));
+                avisosCampanita_ = arr.map(a => ({ ...a, hora: a.hora || formatearHoraCorta_(a.fecha) }));
                 return avisosCampanita_;
             }
-        } catch (e) { }
+        } catch (_) { }
         return [];
     }
 
@@ -363,17 +418,11 @@
 
             document.addEventListener('click', (e) => {
                 if (panel.classList.contains('hidden')) return;
-                if (!panel.contains(e.target) && !e.target.closest('#btn-abrir-notis')) {
-                    cerrarPanel_();
-                }
+                if (!panel.contains(e.target) && !e.target.closest('#btn-abrir-notis')) cerrarPanel_();
             });
-
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && !panel.classList.contains('hidden')) {
-                    cerrarPanel_();
-                }
+                if (e.key === 'Escape' && !panel.classList.contains('hidden')) cerrarPanel_();
             });
-
             window.addEventListener('resize', () => {
                 if (!panel.classList.contains('hidden')) {
                     posicionarDropdownCampanita_(panel, document.getElementById('btn-abrir-notis'));
@@ -444,13 +493,8 @@
                 }
                 const acc = el.getAttribute('data-campanita-accion') || 'solicitud';
                 cerrarPanel_();
-
-                if (despacharAccionSubmodulo_(avisoSeleccionado)) {
-                    return;
-                }
-                if (acc === 'pendientes') {
-                    window.SriComunicacionPanel?.abrirPendientes?.();
-                }
+                if (despacharAccionSubmodulo_(avisoSeleccionado)) return;
+                if (acc === 'pendientes') window.SriComunicacionPanel?.abrirPendientes?.();
                 await window.SriComunicacionPanel?.abrirAsistente?.();
             });
         });
@@ -460,13 +504,9 @@
                 e.stopPropagation();
                 const idx = Number(btnDel.getAttribute('data-campanita-eliminar-idx'));
                 const id = btnDel.getAttribute('data-campanita-eliminar-id');
-                if (!Number.isNaN(idx)) {
-                    avisosCampanita_ = avisosCampanita_.filter((_, i) => i !== idx);
-                }
+                if (!Number.isNaN(idx)) avisosCampanita_ = avisosCampanita_.filter((_, i) => i !== idx);
                 persistirAvisosLocal_(avisosCampanita_);
-                if (typeof window.SriComunicacionPanel?.eliminarAvisoNorman === 'function') {
-                    window.SriComunicacionPanel.eliminarAvisoNorman(id || idx);
-                }
+                window.SriComunicacionPanel?.eliminarAvisoNorman?.(id || idx);
                 renderizarDropdownCampanita_();
             });
         });
@@ -483,9 +523,7 @@
             e.stopPropagation();
             avisosCampanita_ = [];
             persistirAvisosLocal_(avisosCampanita_);
-            if (typeof window.SriComunicacionPanel?.limpiarAvisosNorman === 'function') {
-                window.SriComunicacionPanel.limpiarAvisosNorman();
-            }
+            window.SriComunicacionPanel?.limpiarAvisosNorman?.();
             renderizarDropdownCampanita_();
         });
     }
@@ -499,79 +537,18 @@
         const panel = document.getElementById('sri-dropdown-campanita');
         const dropdownSalir = document.getElementById('dropdown-salir');
         if (dropdownSalir) dropdownSalir.classList.add('hidden');
-
         if (panel && !panel.classList.contains('hidden')) {
             cerrarPanel_();
             return;
         }
-        if (Array.isArray(avisos) && avisos.length > 0) {
-            avisosCampanita_ = avisos;
-        }
+        if (Array.isArray(avisos) && avisos.length > 0) avisosCampanita_ = avisos;
         renderizarDropdownCampanita_();
     }
 
-    function setPantallaActiva_(activa) {
-        config_.pantallaActiva = Boolean(activa);
-        if (config_.pantallaActiva) {
-            solicitarPermisoEscritorio_();
-        }
-        guardarConfig_();
-        sincronizarUI_();
-    }
+    cargarConfigUsuario_(true);
 
-    function setSonidoActivo_(activo) {
-        config_.sonidoActivo = Boolean(activo);
-        if (audioElemento_) {
-            audioElemento_.volume = obtenerVolumenNormalizado_();
-        }
-        guardarConfig_();
-        sincronizarUI_();
-    }
-
-    function setVolumen_(valor) {
-        const num = Number(valor);
-        if (Number.isNaN(num)) return;
-        config_.volumen = Math.max(0, Math.min(100, Math.round(num)));
-        if (config_.volumen > 0 && !config_.sonidoActivo) {
-            config_.sonidoActivo = true;
-        }
-        if (audioElemento_) {
-            audioElemento_.volume = obtenerVolumenNormalizado_();
-        }
-        guardarConfig_();
-        sincronizarUI_();
-    }
-
-    function sincronizarUI_() {
-        const chkPantalla = document.getElementById('chk-noti-pantalla');
-        const chkSonido = document.getElementById('chk-noti-sonido');
-        const rngVolumen = document.getElementById('rng-noti-volumen');
-        const lblVolumen = document.getElementById('lbl-noti-volumen');
-
-        if (chkPantalla) chkPantalla.checked = config_.pantallaActiva;
-        if (chkSonido) chkSonido.checked = config_.sonidoActivo;
-        if (rngVolumen) {
-            rngVolumen.value = String(config_.volumen);
-            rngVolumen.disabled = !config_.sonidoActivo;
-        }
-        if (lblVolumen) {
-            lblVolumen.textContent = config_.sonidoActivo ? `${config_.volumen}%` : 'SILENCIO';
-        }
-    }
-
-    cargarConfig_();
-
-    document.addEventListener('DOMContentLoaded', sincronizarUI_);
-
-    document.addEventListener('pointerdown', () => {
-        marcarInteraccion_();
-        preparar_();
-    }, { passive: true });
-
-    document.addEventListener('keydown', () => {
-        marcarInteraccion_();
-        preparar_();
-    }, { passive: true });
+    document.addEventListener('pointerdown', () => { marcarInteraccion_(); preparar_(); }, { passive: true });
+    document.addEventListener('keydown', () => { marcarInteraccion_(); preparar_(); }, { passive: true });
 
     window.SriNotisPanel = Object.assign(window.SriNotisPanel || {}, {
         registrarPanelSubmodulo: registrarPanelSubmodulo_,
@@ -579,22 +556,25 @@
         solicitarPermiso: solicitarPermisoEscritorio_,
         reproducirNoti: reproducirNoti_,
         reproducirDesconexion: reproducirDesconexion_,
+        reproducirConVolumen: reproducirConVolumen_,
         notificarEscritorio: notificarEscritorio_,
-        setPantallaActiva: setPantallaActiva_,
-        setSonidoActivo: setSonidoActivo_,
-        setVolumen: setVolumen_,
-        sincronizarUI: sincronizarUI_,
         marcarLeidoPorFolioOTexto: marcarLeidoPorFolioOTexto_,
         setAvisos: (lista = []) => {
             avisosCampanita_ = Array.isArray(lista) ? lista : [];
             persistirAvisosLocal_(avisosCampanita_);
             const panel = document.getElementById('sri-dropdown-campanita');
-            if (panel && !panel.classList.contains('hidden')) {
-                renderizarDropdownCampanita_();
-            }
+            if (panel && !panel.classList.contains('hidden')) renderizarDropdownCampanita_();
         },
         alternarPanel: alternarPanel_,
         cerrarPanel: cerrarPanel_,
-        getConfig: () => ({ ...config_ })
+        guardarConfigUsuario: guardarConfigUsuario_,
+        recargarConfigUsuario: () => cargarConfigUsuario_(true),
+        getConfig: () => {
+            cargarConfigUsuario_();
+            return { ...config_ };
+        }
     });
 })();
+
+
+

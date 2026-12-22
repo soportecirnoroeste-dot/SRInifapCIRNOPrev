@@ -15,19 +15,13 @@
 
     function escribirNs_(clave, valor) {
         const A = storageNs_();
-        if (A) {
-            A.setItem(clave, valor);
-            return;
-        }
+        if (A) { A.setItem(clave, valor); return; }
         try { sessionStorage.setItem(clave, String(valor ?? '')); } catch (_) { }
     }
 
     function borrarNs_(clave) {
         const A = storageNs_();
-        if (A) {
-            A.removeItem(clave, { removeLegacy: false });
-            return;
-        }
+        if (A) { A.removeItem(clave, { removeLegacy: false }); return; }
         try { sessionStorage.removeItem(clave); } catch (_) { }
     }
 
@@ -45,11 +39,8 @@
     function prepararFoco(textoOFolio = '') {
         const folio = obtenerFolioLimpio(textoOFolio);
         escribirNs_(CLAVE_ABRIR_MODULO, '1');
-        if (folio) {
-            escribirNs_(CLAVE_FOCO_ID, folio);
-        } else {
-            borrarNs_(CLAVE_FOCO_ID);
-        }
+        if (folio) escribirNs_(CLAVE_FOCO_ID, folio);
+        else borrarNs_(CLAVE_FOCO_ID);
         return folio;
     }
 
@@ -63,18 +54,12 @@
 
     function irA(textoOFolio = '') {
         prepararFoco(textoOFolio);
-
-        if (window.SriNotisPanel && typeof window.SriNotisPanel.cerrarPanel === 'function') {
-            window.SriNotisPanel.cerrarPanel();
-        }
-
+        window.SriNotisPanel?.cerrarPanel?.();
         const esMain = window.location.pathname.toLowerCase().endsWith('/main.html');
-        if (esMain) {
-            if (window.location.search || window.location.hash) {
-                window.location.href = './main.html';
-            } else {
-                window.location.reload();
-            }
+        if (esMain && (window.location.search || window.location.hash)) {
+            window.location.href = './main.html';
+        } else if (esMain) {
+            window.location.reload();
         } else {
             window.location.href = './main.html';
         }
@@ -91,9 +76,7 @@
     }
 
     function abrirLifesize(urlSala = '', folio = '') {
-        if (folio) {
-            prepararFoco(folio);
-        }
+        if (folio) prepararFoco(folio);
         const destino = obtenerUrlLifesize(urlSala);
         window.open(destino, '_blank', 'noopener,noreferrer');
         return destino;
@@ -102,17 +85,11 @@
     async function guardarEnlaceLifesize(folio, salaUrl, extra = {}) {
         const folioLimpio = obtenerFolioLimpio(folio);
         const urlLimpia = normalizarUrlLifesize(salaUrl);
-
-        if (!folioLimpio) {
-            return { success: false, message: 'Folio de solicitud inválido.' };
-        }
-        if (!urlLimpia) {
-            return { success: false, message: 'Ingresa una URL de sala válida de Lifesize.' };
-        }
+        if (!folioLimpio) return { success: false, message: 'Folio de solicitud inválido.' };
+        if (!urlLimpia) return { success: false, message: 'Ingresa una URL de sala válida de Lifesize.' };
         if (!window.API || typeof window.API.reuniones !== 'function') {
             return { success: false, message: 'El cliente API.reuniones no está disponible.' };
         }
-
         return await window.API.reuniones({
             accion: 'GUARDAR_ENLACE',
             folio: folioLimpio,
@@ -124,30 +101,35 @@
     }
 
     function esAviso(texto) {
-        const t = String(texto || '');
+        const t = String(texto || '').toUpperCase();
         return (
             t.includes('[PENDIENTE_REUNION') ||
             t.includes('[ATENDIDA_REUNION') ||
-            t.includes('SOLICITUD_ATENDIDA')
+            t.includes('SOLICITUD_ATENDIDA') ||
+            t.includes('PROGRAMADA') ||
+            t.includes('REUNIÓN #') ||
+            t.includes('REUNION #')
         );
     }
 
-    function incorporarAviso(textoAviso, { sonar = true, titulo = 'Norman • Reunión atendida', accion = 'solicitud' } = {}) {
+    function incorporarAviso(textoAviso, { sonar = true, titulo = 'Norman • Reunión programada', accion = 'solicitud', refKey = '', folio = '' } = {}) {
         const txt = String(textoAviso || '').trim();
         if (!txt) return;
 
         const comm = window.SriComunicacionPanel;
         if (!comm) return;
 
-        const folioNum = extraerFolio(txt);
-        const folioKey = folioNum ? `reu_${folioNum}` : '';
-        const esAtendida = txt.includes('[ATENDIDA_REUNION') || txt.includes('SOLICITUD_ATENDIDA');
+        const folioNum = String(folio || extraerFolio(txt) || '').trim();
+        const folioKey = String(refKey || (folioNum ? `reu_${folioNum}` : '')).trim();
+        const esAtendida = /ATENDIDA_REUNION|SOLICITUD_ATENDIDA|PROGRAMADA/i.test(txt);
 
-        if (!esAtendida && typeof comm.agregarPendienteSiNoExiste === 'function') {
+        if (typeof comm.agregarPendienteSiNoExiste === 'function') {
             comm.agregarPendienteSiNoExiste({
-                refKey: folioKey || undefined,
+                refKey: folioKey ? `pend_${folioKey}` : undefined,
                 folio: folioNum || undefined,
-                texto: txt
+                texto: esAtendida && folioNum && !/checar|revisar/i.test(txt)
+                    ? `Revisar reunión #${folioNum} ya programada.`
+                    : txt
             });
         }
 
@@ -171,17 +153,12 @@
     function marcarLeidoPorPendiente(item) {
         if (!item) return;
         const comm = window.SriComunicacionPanel;
-        if (!comm || typeof comm.marcarAvisosNormanPorCriterio !== 'function') return;
-
         const folioItem = obtenerFolioLimpio(item.folio || item.texto || '');
         const refKeyItem = String(item.refKey || (folioItem ? `reu_${folioItem}` : '')).trim();
         const textoItem = String(item.texto || '').trim();
 
-        comm.marcarAvisosNormanPorCriterio({
-            folio: folioItem,
-            refKey: refKeyItem,
-            texto: textoItem
-        });
+        comm?.marcarAvisosNormanPorCriterio?.({ folio: folioItem, refKey: refKeyItem, texto: textoItem });
+        window.SriNotisPanel?.marcarLeidoPorFolioOTexto?.(folioItem, textoItem);
     }
 
     const apiPanel = {
@@ -207,4 +184,3 @@
     window.SriSoReuPanel = apiPanel;
     window.SriNotisPanel?.registrarPanelSubmodulo?.('reuniones', apiPanel);
 })();
-
