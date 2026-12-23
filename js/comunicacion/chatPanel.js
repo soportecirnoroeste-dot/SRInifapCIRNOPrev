@@ -516,11 +516,23 @@
         actualizarBadges_();
     }
 
+    function esTextoProgramada_(txt) {
+        const u = String(txt || '').toUpperCase();
+        return /\bPROGRAMADA\b/.test(u) || /YA PROGRAMADA/.test(u);
+    }
+
     function agregarPendienteSiNoExiste_({ refKey = '', folio = '', texto = '' } = {}) {
         const txt = String(texto || '').trim();
         if (!txt) return;
-        const claveRef = String(refKey || '').trim();
 
+        const folioNum = String(folio || extraerFolioSubmodulo_(txt) || '').trim();
+        const srp = soReuPanel_();
+        if (esTextoProgramada_(txt) || (folioNum && srp?.esFolioProgramado?.(folioNum))) {
+            if (folioNum) eliminarPendientePorFolio_(folioNum);
+            return;
+        }
+
+        const claveRef = String(refKey || '').trim();
         const yaExiste = claveRef
             ? (estado.pendientes || []).some(p => p.refKey === claveRef)
             : (estado.pendientes || []).some(p => String(p.texto || '').trim() === txt);
@@ -530,13 +542,28 @@
         estado.pendientes.unshift({
             id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
             refKey: claveRef || undefined,
-            folio: folio || undefined,
+            folio: folioNum || undefined,
             texto: txt,
             hecho: false
         });
         guardarPendientes_();
         if (estado.esIndex) renderizarCentro_();
         else actualizarBadges_();
+    }
+
+    function eliminarPendientePorFolio_(folio) {
+        const f = String(folio || '').trim().replace(/^#/, '');
+        if (!f) return;
+        const antes = (estado.pendientes || []).length;
+        estado.pendientes = (estado.pendientes || []).filter((p) => {
+            const fp = String(p?.folio || extraerFolioSubmodulo_(p?.texto || '') || '').trim();
+            return fp !== f;
+        });
+        if (estado.pendientes.length !== antes) {
+            guardarPendientes_();
+            if (estado.esIndex) renderizarCentro_();
+            else actualizarBadges_();
+        }
     }
 
     function agregarMensajeIASiNoExiste_({ id = '', folio = '', texto = '' } = {}) {
@@ -1632,8 +1659,16 @@
     }
 
     function renderizarPendientesCentro_(cuerpo) {
-        const itemsHtml = (estado.pendientes && estado.pendientes.length > 0)
-            ? estado.pendientes.map(p => {
+        const srp = soReuPanel_();
+        const visibles = (estado.pendientes || []).filter((p) => {
+            const f = String(p?.folio || extraerFolioSubmodulo_(p?.texto || '') || '').trim();
+            if (esTextoProgramada_(p?.texto || '')) return false;
+            if (f && srp?.esFolioProgramado?.(f)) return false;
+            return true;
+        });
+
+        const itemsHtml = visibles.length > 0
+            ? visibles.map(p => {
                 const folioItem = p.folio || extraerFolioSubmodulo_(p.texto);
                 const linkIrSolicitud = folioItem
                     ? `<button type="button" data-pendiente-ir="${escapHtml_(folioItem)}" class="inline-block mt-1.5 pl-4 text-[10px] font-bold text-[#249444] hover:underline cursor-pointer bg-transparent border-0 p-0">Ir a solicitud #${escapHtml_(folioItem)} &rarr;</button>`
@@ -1653,7 +1688,7 @@
             }).join('')
             : `<div class="py-6 px-4 text-center rounded-xl bg-stone-50/70 border border-dashed border-stone-200 text-xs text-stone-400">Sin pendientes por ahora.</div>`;
 
-        const abiertosCount = estado.pendientes.filter(p => !p.hecho).length;
+        const abiertosCount = visibles.filter(p => !p.hecho).length;
         cuerpo.innerHTML = `
             <div class="flex-1 flex flex-col">
                 <form id="form-agregar-pendiente-sri" class="flex items-center gap-2 mb-3">
@@ -1666,7 +1701,7 @@
                         <span class="text-[11px] font-bold text-stone-700">Pendientes de trabajar</span>
                         <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black ${abiertosCount > 0 ? 'bg-[#249444] text-white' : 'bg-stone-200 text-stone-600'}">${abiertosCount}</span>
                     </div>
-                    ${estado.pendientes.length > 0 ? `<button type="button" id="btn-eliminar-todos-pendientes" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">Eliminar todas</button>` : ''}
+                    ${visibles.length > 0 ? `<button type="button" id="btn-eliminar-todos-pendientes" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">Eliminar todas</button>` : ''}
                 </div>
                 <div class="space-y-1.5 max-h-[290px] overflow-y-auto pr-1">${itemsHtml}</div>
             </div>
@@ -1787,13 +1822,23 @@
     function renderizarAsistenteFlotante_() {
         const cont = document.getElementById('sri-asistente-mensajes');
         if (!cont) return;
-        const abiertos = (estado.pendientes || []).filter(p => !p.hecho);
+        const abiertos = (estado.pendientes || []).filter(p => !p.hecho && !esTextoProgramada_(p.texto || ''));
         const resumenPendientes = abiertos.length > 0
             ? `<div class="mt-2.5 pt-2.5 border-t border-emerald-200/80 text-[11px] text-emerald-950"><p class="font-bold mb-1">Tienes ${abiertos.length} pendiente${abiertos.length > 1 ? 's' : ''} abierto${abiertos.length > 1 ? 's' : ''}:</p><ul class="space-y-0.5 font-medium">${abiertos.slice(0, 4).map(p => `<li class="truncate">&bull; ${escapHtml_(p.texto)}</li>`).join('')}</ul></div>`
             : `<div class="mt-2.5 pt-2.5 border-t border-emerald-200/80 text-[11px] font-semibold text-emerald-800">No tienes pendientes abiertos por ahora. Dicta uno aquí abajo cuando gustes.</div>`;
 
         if (!estado.mensajesIA || estado.mensajesIA.length === 0) {
-            cont.innerHTML = `<div class="bg-emerald-50/85 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700 normal-case" style="text-transform:none;">¡Hola, Elena! Soy <strong>Norman</strong>, tu asistente. Aquí te llevo el pulso de tus pendientes y guardo las notas que me escribas.${resumenPendientes}</div>`;
+            const avisosReu = (estado.avisosNorman || []).filter(a => a.folio || extraerFolioSubmodulo_(a.texto)).slice(0, 4);
+            const tarjetasAvisos = avisosReu.length > 0
+                ? `<div class="mt-2.5 pt-2.5 border-t border-emerald-200/80 space-y-2">${avisosReu.map(a => {
+                    const f = a.folio || extraerFolioSubmodulo_(a.texto);
+                    return `<div class="p-2 rounded-xl bg-white border border-emerald-200/80 text-[11px] text-stone-700"><p class="leading-snug">${escapHtml_(a.texto)}</p>${f ? `<div class="mt-1.5 flex justify-end"><button type="button" data-ia-ir-solicitud="${escapHtml_(f)}" class="px-2 py-0.5 rounded-md bg-[#249444] text-white text-[10px] font-bold uppercase cursor-pointer">Abrir solicitud #${escapHtml_(f)}</button></div>` : ''}</div>`;
+                }).join('')}</div>`
+                : '';
+            cont.innerHTML = `<div class="bg-emerald-50/85 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-stone-700 normal-case" style="text-transform:none;">¡Hola, Elena! Soy <strong>Norman</strong>, tu asistente. Aquí te llevo el pulso de tus pendientes y guardo las notas que me escribas.${resumenPendientes}${tarjetasAvisos}</div>`;
+            cont.querySelectorAll('[data-ia-ir-solicitud]').forEach(btn => btn.addEventListener('click', (e) => {
+                e.stopPropagation(); irASubmodulo_(btn.getAttribute('data-ia-ir-solicitud'));
+            }));
             return;
         }
 
@@ -1936,15 +1981,22 @@
                 actualizarBarraMiEstadoVisual_();
             }
 
+            const srp = soReuPanel_();
             if (Array.isArray(res.notificaciones)) {
-                const srp = soReuPanel_();
                 res.notificaciones.forEach((n) => {
                     const txtNoti = String(n?.texto || n?.SRIChatTxt || '').trim();
                     const leidoNoti = Boolean(n?.leido ?? n?.SRIChatLeido);
                     if (!leidoNoti && srp && typeof srp.esAvisoSolReu === 'function' && srp.esAvisoSolReu(txtNoti)) {
                         const folioNoti = String(n?.folio || extraerFolioSubmodulo_(txtNoti) || '').trim();
                         const refKeyNoti = String(n?.refKey || n?.id || n?.SRIMsgId || (folioNoti ? `reu_${folioNoti}` : '')).trim();
-                        srp.incorporarAviso(txtNoti, { sonar: permitirToastNuevo, folio: folioNoti, refKey: refKeyNoti });
+                        const estNoti = esTextoProgramada_(txtNoti) ? 'PROGRAMADA' : 'SOLICITADA';
+                        srp.incorporarAviso(txtNoti, {
+                            sonar: permitirToastNuevo,
+                            titulo: estNoti === 'PROGRAMADA' ? 'Norman • Reunión programada' : 'Norman • Nueva solicitud',
+                            folio: folioNoti,
+                            refKey: refKeyNoti,
+                            estatus: estNoti
+                        });
                     }
                 });
             }
@@ -1959,14 +2011,28 @@
             listaContactos.forEach(c => { mapaNoLeidosActual[String(c.empNum)] = Number(c.noLeidos) || 0; });
 
             let contactoMensajeNuevo = null;
-            if (permitirToastNuevo && estado.noLeidosPorContactoPrev) {
+            if (estado.noLeidosPorContactoPrev) {
                 for (const c of listaContactos) {
                     const idC = String(c.empNum);
                     const nlActual = Number(c.noLeidos) || 0;
                     const nlPrev = Number(estado.noLeidosPorContactoPrev[idC]) || 0;
                     const firmaMsg = `${c.ultimoMensaje || ''}::${c.ultimaFecha || ''}`;
-                    if (!c.ultimoMio && c.ultimoMensaje && (nlActual > nlPrev || (nlActual > 0 && firmaMsg !== (estado.ultimoMensajeEntrantePorEmp[idC] || '')))) {
-                        contactoMensajeNuevo = c; break;
+                    const esNuevo = !c.ultimoMio && c.ultimoMensaje && (nlActual > nlPrev || (nlActual > 0 && firmaMsg !== (estado.ultimoMensajeEntrantePorEmp[idC] || '')));
+
+                    if (esNuevo && srp && typeof srp.esAvisoSolReu === 'function' && srp.esAvisoSolReu(c.ultimoMensaje)) {
+                        const folioMsg = extraerFolioSubmodulo_(c.ultimoMensaje);
+                        const refKeyMsg = `reu_msg_${idC}_${folioMsg || firmaMsg}`;
+                        srp.incorporarAviso(c.ultimoMensaje, {
+                            sonar: permitirToastNuevo,
+                            titulo: 'Norman • Nueva solicitud',
+                            folio: folioMsg,
+                            refKey: refKeyMsg,
+                            estatus: esTextoProgramada_(c.ultimoMensaje) ? 'PROGRAMADA' : 'SOLICITADA'
+                        });
+                    }
+
+                    if (permitirToastNuevo && esNuevo && !contactoMensajeNuevo) {
+                        contactoMensajeNuevo = c;
                     }
                 }
             }
@@ -2089,6 +2155,7 @@
         limpiarAvisosNorman: limpiarAvisosNorman_,
         registrarAvisoNorman: registrarAvisoNorman_,
         agregarPendienteSiNoExiste: agregarPendienteSiNoExiste_,
+        eliminarPendientePorFolio: eliminarPendientePorFolio_,
         agregarMensajeIASiNoExiste: agregarMensajeIASiNoExiste_,
         pulsarAlertaNorman: pulsarAlertaNorman_,
         probarSonidoNoti: reproducirSonidoNoti_,
@@ -2107,29 +2174,3 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar_);
     else iniciar_();
 })();
-
-async function descargarAdjunto(folio) {
-    const folioLimpio = obtenerFolioLimpio(folio);
-    if (!folioLimpio || !window.API?.reuniones) {
-        irA(folioLimpio);
-        return;
-    }
-    const emp = Number(window.API.obtenerEmpSesionActual?.() || leerNs_('session_noEmp') || 0) || 0;
-    const resp = await window.API.reuniones({ accion: 'LISTAR_SOLICITANTE', empNum: emp, estatus: 'TODOS' }).catch(() => null);
-    const filas = Array.isArray(resp?.data) ? resp.data : (Array.isArray(resp) ? resp : []);
-    const reg = filas.find(r => String(r?.SRISReuId ?? r?.id ?? '').trim() === folioLimpio);
-    const contenido = String(reg?.adjunto || reg?.SRISRDtSAdj || '').trim();
-    if (!contenido) {
-        irA(folioLimpio);
-        return;
-    }
-    const blob = new Blob([contenido], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `lifesize_invite_${folioLimpio}.ics`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
