@@ -1,6 +1,7 @@
 (function () {
     const CLAVE_ABRIR_MODULO = 'sri_reu_abrir_modulo';
     const CLAVE_FOCO_ID = 'sri_reu_foco_id';
+    const CLAVE_FOLIOS_PROGRAMADOS = 'sri_reu_folios_programados_v1';
     const LIFESIZE_PORTAL_URL = 'https://login.lifesizecloud.com/ls/login';
 
     function storageNs_() {
@@ -34,6 +35,71 @@
         const val = String(textoOFolio || '').trim();
         if (!val) return '';
         return /^\d+$/.test(val) ? val : extraerFolio(val);
+    }
+
+    function leerFoliosProgramados_() {
+        try {
+            const raw = leerNs_(CLAVE_FOLIOS_PROGRAMADOS);
+            const arr = raw ? JSON.parse(raw) : [];
+            return new Set((Array.isArray(arr) ? arr : []).map(x => String(x).trim()).filter(Boolean));
+        } catch (_) {
+            return new Set();
+        }
+    }
+
+    function guardarFoliosProgramados_(setFolios) {
+        try {
+            escribirNs_(CLAVE_FOLIOS_PROGRAMADOS, JSON.stringify(Array.from(setFolios)));
+        } catch (_) { }
+    }
+
+    function esFolioProgramado(folio) {
+        const f = obtenerFolioLimpio(folio);
+        if (!f) return false;
+        return leerFoliosProgramados_().has(f);
+    }
+
+    function textoEsProgramada_(texto) {
+        const t = String(texto || '').toUpperCase();
+        return /\bPROGRAMADA\b/.test(t) || /YA PROGRAMADA/.test(t);
+    }
+
+    function marcarFolioProgramado(folio) {
+        const f = obtenerFolioLimpio(folio);
+        if (!f) return;
+        const set = leerFoliosProgramados_();
+        set.add(f);
+        guardarFoliosProgramados_(set);
+
+        const comm = window.SriComunicacionPanel;
+        comm?.marcarAvisosNormanPorCriterio?.({ folio: f, refKey: `reu_${f}` });
+        window.SriNotisPanel?.marcarLeidoPorFolioOTexto?.(f, '');
+        if (typeof comm?.eliminarPendientePorFolio === 'function') {
+            comm.eliminarPendientePorFolio(f);
+        }
+    }
+
+    function conciliarPendientesPorEstatus(listaReuniones = []) {
+        if (!Array.isArray(listaReuniones) || listaReuniones.length === 0) return;
+        const setProg = leerFoliosProgramados_();
+        let cambio = false;
+
+        for (const r of listaReuniones) {
+            const folio = String(r?.SRISReuId ?? r?.reuId ?? r?.folio ?? r?.id ?? '').trim().replace(/^#/, '');
+            if (!folio) continue;
+            const est = String(r?.estatus ?? r?.SRISReuSts ?? '').trim().toUpperCase();
+            if (est === 'PROGRAMADA' && !setProg.has(folio)) {
+                setProg.add(folio);
+                cambio = true;
+            }
+        }
+
+        if (cambio) guardarFoliosProgramados_(setProg);
+
+        const comm = window.SriComunicacionPanel;
+        if (typeof comm?.eliminarPendientePorFolio === 'function') {
+            for (const f of setProg) comm.eliminarPendientePorFolio(f);
+        }
     }
 
     function prepararFoco(textoOFolio = '') {
@@ -112,7 +178,7 @@
         );
     }
 
-    function incorporarAviso(textoAviso, { sonar = true, titulo = 'Norman • Reunión programada', accion = 'solicitud', refKey = '', folio = '' } = {}) {
+    function incorporarAviso(textoAviso, { sonar = true, titulo = 'Norman • Reunión', accion = 'solicitud', refKey = '', folio = '', estatus = '' } = {}) {
         const txt = String(textoAviso || '').trim();
         if (!txt) return;
 
@@ -121,21 +187,17 @@
 
         const folioNum = String(folio || extraerFolio(txt) || '').trim();
         const folioKey = String(refKey || (folioNum ? `reu_${folioNum}` : '')).trim();
-        const esAtendida = /ATENDIDA_REUNION|SOLICITUD_ATENDIDA|PROGRAMADA/i.test(txt);
+        const estUpper = String(estatus || '').trim().toUpperCase();
+        const esProgramada = estUpper === 'PROGRAMADA' || textoEsProgramada_(txt) || (folioNum && esFolioProgramado(folioNum));
 
-        if (typeof comm.agregarPendienteSiNoExiste === 'function') {
-            comm.agregarPendienteSiNoExiste({
-                refKey: folioKey ? `pend_${folioKey}` : undefined,
-                folio: folioNum || undefined,
-                texto: esAtendida && folioNum && !/checar|revisar/i.test(txt)
-                    ? `Revisar reunión #${folioNum} ya programada.`
-                    : txt
-            });
+        if (esProgramada && folioNum) {
+            marcarFolioProgramado(folioNum);
         }
 
+        // 1. Campanita y Norman siempre reciben el aviso (con acceso directo al folio)
         if (typeof comm.agregarMensajeIASiNoExiste === 'function') {
             comm.agregarMensajeIASiNoExiste({
-                id: (esAtendida ? 'norman_reu_at_' : 'norman_reu_') + (folioKey || Date.now()),
+                id: (esProgramada ? 'norman_reu_prog_' : 'norman_reu_') + (folioKey || Date.now()),
                 folio: folioNum || undefined,
                 texto: txt
             });
@@ -143,6 +205,15 @@
 
         if (typeof comm.registrarAvisoNorman === 'function') {
             comm.registrarAvisoNorman(titulo, txt, accion, sonar, folioKey);
+        }
+
+        // 2. Pendientes: SOLO si NO está PROGRAMADA
+        if (!esProgramada && typeof comm.agregarPendienteSiNoExiste === 'function') {
+            comm.agregarPendienteSiNoExiste({
+                refKey: folioKey ? `pend_${folioKey}` : undefined,
+                folio: folioNum || undefined,
+                texto: txt
+            });
         }
 
         if (typeof comm.pulsarAlertaNorman === 'function') {
@@ -161,12 +232,41 @@
         window.SriNotisPanel?.marcarLeidoPorFolioOTexto?.(folioItem, textoItem);
     }
 
+    async function descargarAdjunto(folio) {
+        const folioLimpio = obtenerFolioLimpio(folio);
+        if (!folioLimpio || !window.API?.reuniones) {
+            irA(folioLimpio);
+            return;
+        }
+        const emp = Number(window.API.obtenerEmpSesionActual?.() || leerNs_('session_noEmp') || 0) || 0;
+        const resp = await window.API.reuniones({ accion: 'LISTAR_SOLICITANTE', empNum: emp, estatus: 'TODOS' }).catch(() => null);
+        const filas = Array.isArray(resp?.data) ? resp.data : (Array.isArray(resp) ? resp : []);
+        const reg = filas.find(r => String(r?.SRISReuId ?? r?.id ?? '').trim() === folioLimpio);
+        const contenido = String(reg?.adjunto || reg?.SRISRDtSAdj || '').trim();
+        if (!contenido) {
+            irA(folioLimpio);
+            return;
+        }
+        const blob = new Blob([contenido], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `lifesize_invite_${folioLimpio}.ics`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     const apiPanel = {
         LIFESIZE_PORTAL_URL,
         extraerFolio,
         obtenerFolioLimpio,
         esAviso,
         esAvisoSolReu: esAviso,
+        esFolioProgramado,
+        marcarFolioProgramado,
+        conciliarPendientesPorEstatus,
         prepararFoco,
         prepararFocoSolicitud: prepararFoco,
         consumirFoco,
@@ -178,35 +278,10 @@
         abrirLifesize,
         guardarEnlaceLifesize,
         incorporarAviso,
-        marcarLeidoPorPendiente
+        marcarLeidoPorPendiente,
+        descargarAdjunto
     };
 
     window.SriSoReuPanel = apiPanel;
     window.SriNotisPanel?.registrarPanelSubmodulo?.('reuniones', apiPanel);
 })();
-
-async function descargarAdjunto(folio) {
-    const folioLimpio = obtenerFolioLimpio(folio);
-    if (!folioLimpio || !window.API?.reuniones) {
-        irA(folioLimpio);
-        return;
-    }
-    const emp = Number(window.API.obtenerEmpSesionActual?.() || leerNs_('session_noEmp') || 0) || 0;
-    const resp = await window.API.reuniones({ accion: 'LISTAR_SOLICITANTE', empNum: emp, estatus: 'TODOS' }).catch(() => null);
-    const filas = Array.isArray(resp?.data) ? resp.data : (Array.isArray(resp) ? resp : []);
-    const reg = filas.find(r => String(r?.SRISReuId ?? r?.id ?? '').trim() === folioLimpio);
-    const contenido = String(reg?.adjunto || reg?.SRISRDtSAdj || '').trim();
-    if (!contenido) {
-        irA(folioLimpio);
-        return;
-    }
-    const blob = new Blob([contenido], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `lifesize_invite_${folioLimpio}.ics`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
