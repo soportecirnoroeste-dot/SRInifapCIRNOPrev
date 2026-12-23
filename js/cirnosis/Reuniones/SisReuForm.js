@@ -161,7 +161,10 @@
             estatusActiva === 'EFECTUADA'
         );
 
-        if (btnSubmit) btnSubmit.classList.toggle('hidden', yaRegistradaSolicitante);
+        if (btnSubmit) {
+            btnSubmit.classList.toggle('hidden', yaRegistradaSolicitante);
+            btnSubmit.textContent = esAtendedor ? 'SOLICITUD AGENDADA' : 'SOLICITAR REUNIÓN';
+        }
         if (btnNueva) btnNueva.classList.toggle('hidden', !yaRegistradaSolicitante);
         if (btnRechazar) btnRechazar.classList.toggle('hidden', !esAtendedor);
         if (btnCancelar) {
@@ -761,7 +764,7 @@
 
         form?.addEventListener('submit', async (e) => {
             e.preventDefault();
-            await guardarConEstatus_('PROGRAMADA');
+            await guardarConEstatus_(puedeAtenderSolicitud_() ? 'PROGRAMADA' : 'SOLICITADA');
         });
 
         inputBuscar?.addEventListener('input', () => {
@@ -900,7 +903,7 @@
                             RECHAZAR
                         </button>` : ''}
                         <button id="sisreu-btn-submit" type="submit" class="px-5 py-2 rounded-xl text-xs font-bold uppercase bg-[#249444] text-white hover:bg-[#1e7c38] cursor-pointer">
-                            SOLICITUD AGENDADA
+                            ${escaparHtml_(puedeResponder ? 'SOLICITUD AGENDADA' : 'SOLICITAR REUNIÓN')}
                         </button>
                     </div>
                 </form>
