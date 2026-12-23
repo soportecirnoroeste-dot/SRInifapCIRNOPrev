@@ -653,7 +653,8 @@ async function registrarSalidaChat_(noEmp, regId, metaCierre = {}) {
     if (!window.API || typeof window.API.cerrarSesionChat !== 'function') return;
 
     const fechaInicio = String(metaCierre.fechaSesion || obtenerFechaLocalIsoLogin_()).trim();
-    const horaLimite = obtenerHoraLimiteDiaIso_(fechaInicio);
+    const esExpiracion = Boolean(metaCierre.cierrePorTiempo);
+    const horaLimite = esExpiracion ? null : obtenerHoraLimiteDiaIso_(fechaInicio);
 
     try {
         await Promise.race([
@@ -666,9 +667,9 @@ async function registrarSalidaChat_(noEmp, regId, metaCierre = {}) {
                 usuario: empLimpio,
                 ...(metaCierre.sessionId ? { sessionId: metaCierre.sessionId } : {}),
                 motivoCierre: metaCierre.motivo || 'LOGOUT',
-                cierrePorTiempo: Boolean(metaCierre.cierrePorTiempo),
+                cierrePorTiempo: esExpiracion,
                 fechaSesion: fechaInicio,
-                fechaCierreLimite: horaLimite
+                ...(horaLimite ? { fechaCierreLimite: horaLimite } : {})
             }),
             new Promise((resolve) => setTimeout(resolve, 2500))
         ]);
