@@ -193,10 +193,10 @@
         const reg = (window.SisReuCore?.state?.reuniones || []).find(
             (r) => obtenerFolioDeRegistro_(r) === folioLimpio || String(r.id) === folioLimpio
         ) || (
-            obtenerFolioDeRegistro_(window.SisReuCore?.state?.solicitudActiva) === folioLimpio
-                ? window.SisReuCore.state.solicitudActiva
-                : null
-        );
+                obtenerFolioDeRegistro_(window.SisReuCore?.state?.solicitudActiva) === folioLimpio
+                    ? window.SisReuCore.state.solicitudActiva
+                    : null
+            );
         const contenido = String(reg?.adjunto || reg?.SRISRDtSAdj || '').trim();
         if (!contenido) {
             if (window.SriSoReuPanel && typeof window.SriSoReuPanel.descargarAdjunto === 'function') {
@@ -499,8 +499,8 @@
             return;
         }
 
-        if (resolverEstatusVisual_(res) !== 'SOLICITADA') {
-            mostrarMensaje_('Esta solicitud ya fue atendida y no se puede editar.', true);
+        if (resolverEstatusVisual_(res) === 'PROGRAMADA') {
+            mostrarMensaje_('Esta solicitud ya está PROGRAMADA y no se puede editar.', true);
             return;
         }
 
@@ -606,7 +606,7 @@
             const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
             const estatusVisual = resolverEstatusVisual_(r);
             const esVencida = estatusVisual === 'VENCIDA';
-            const esEditable = puedeEditar && !esVencida && estatusVisual === 'SOLICITADA';
+            const esEditable = puedeEditar && !esVencida && estatusVisual === 'PROGRAMADA';
             const badgeClases = clasesBadgeEstatus_(estatusVisual);
             const tieneAdjunto = Boolean(String(r.adjunto || r.SRISRDtSAdj || '').trim());
 
