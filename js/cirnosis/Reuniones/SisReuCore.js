@@ -409,7 +409,7 @@
         }).catch(() => null);
 
         const arrLista = extraerArregloSolicitudes_(respLista);
-        if (arrLista && arrLista.length > 0) {
+        if (Array.isArray(arrLista)) {
             state.reuniones = arrLista;
             guardarCacheLocal_();
         }
