@@ -2,6 +2,7 @@
     'use strict';
 
     const STORAGE_PREFIX = 'sri_sisreu_cache_';
+    const MAX_INT = 2147483647;
 
     const state = {
         contexto: {
@@ -59,6 +60,25 @@
             return;
         }
         try { sessionStorage.removeItem(clave); } catch (_) { }
+    }
+
+    function normalizarEnteroSeguro_(val) {
+        const n = parseInt(String(val ?? '').trim(), 10);
+        if (!Number.isSafeInteger(n) || n <= 0 || n > MAX_INT) return 0;
+        return n;
+    }
+
+    function sanitizarParticipantes_(lista = []) {
+        const vistos = new Set();
+        const limpios = [];
+        for (const p of (lista || [])) {
+            const raw = typeof p === 'object' ? p?.empNum : p;
+            const num = normalizarEnteroSeguro_(raw);
+            if (!num || vistos.has(num)) continue;
+            vistos.add(num);
+            limpios.push(num);
+        }
+        return limpios;
     }
 
     function getStorageKey_() {
@@ -428,8 +448,8 @@
             state.catalogoParticipantes = [];
         }
 
-        const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
-        const regIdInt = parseInt(state.contexto.regId, 10) || 0;
+        const empNumInt = normalizarEnteroSeguro_(state.contexto.noEmp);
+        const regIdInt = normalizarEnteroSeguro_(state.contexto.regId);
 
         const accionLista = state.contexto.esAtendedor ? 'LISTAR_SISTEMAS' : 'LISTAR_SOLICITANTE';
         const respLista = await llamarApiReuniones_({
@@ -474,9 +494,9 @@
             ? payload.participantes
             : state.participantesSeleccionados.map((p) => ({ empNum: p.empNum, nombre: p.nombre }));
 
-        const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
-        const regIdInt = parseInt(state.contexto.regId || 0, 10) || 0;
-        const cenIdInt = parseInt(state.contexto.cenId || 0, 10) || 0;
+        const empNumInt = normalizarEnteroSeguro_(state.contexto.noEmp);
+        const regIdInt = normalizarEnteroSeguro_(state.contexto.regId);
+        const cenIdInt = normalizarEnteroSeguro_(state.contexto.cenId);
 
         const respApi = await llamarApiReuniones_({
             accion: 'SOLICITAR',
@@ -489,7 +509,7 @@
             horaInicio: String(payload.horaInicio).trim(),
             horaFin: String(payload.horaFin).trim(),
             estatus: 'SOLICITADA',
-            participantes: participantesLista.map((p) => (typeof p === 'object' ? p.empNum : p))
+            participantes: sanitizarParticipantes_(participantesLista)
         }).catch((err) => ({ success: false, message: err?.message || 'Error al guardar en SQL Server.' }));
 
         if (!respApi) {
@@ -548,9 +568,9 @@
 
         const baseActiva = state.solicitudActiva || {};
         const folioActual = state.editandoId || obtenerFolioRegistro_(baseActiva) || 0;
-        const empNumInt = parseInt(state.contexto.noEmp, 10) || 0;
-        const regIdInt = parseInt(baseActiva.regId ?? state.contexto.regId ?? 0, 10) || 0;
-        const cenIdInt = parseInt(baseActiva.cenId ?? state.contexto.cenId ?? 0, 10) || 0;
+        const empNumInt = normalizarEnteroSeguro_(state.contexto.noEmp);
+        const regIdInt = normalizarEnteroSeguro_(baseActiva.regId ?? state.contexto.regId);
+        const cenIdInt = normalizarEnteroSeguro_(baseActiva.cenId ?? state.contexto.cenId);
         const estatusUpper = String(payload.estatus || baseActiva.estatus || 'PROGRAMADA').trim().toUpperCase();
 
         const accionSql = estatusUpper === 'CANCELADA'
@@ -585,7 +605,7 @@
 
         const respApi = await llamarApiReuniones_({
             accion: accionSql,
-            reuId: parseInt(folioActual, 10) || 0,
+            reuId: normalizarEnteroSeguro_(folioActual),
             empAutor: empNumInt,
             regId: regIdInt,
             cenId: cenIdInt,
@@ -598,7 +618,7 @@
             respuesta: respuestaLimpias,
             adjunto: adjuntoLimpio,
             ...(salaUrlFinal ? { salaUrl: salaUrlFinal, urlLifesize: salaUrlFinal } : {}),
-            participantes: participantesLista.map((p) => (typeof p === 'object' ? p.empNum : p))
+            participantes: sanitizarParticipantes_(participantesLista)
         }).catch(() => null);
 
         if (!respApi) {
