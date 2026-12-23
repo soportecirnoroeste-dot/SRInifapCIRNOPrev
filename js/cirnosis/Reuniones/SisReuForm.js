@@ -499,7 +499,17 @@
             return;
         }
 
-        if (resolverEstatusVisual_(res) === 'PROGRAMADA') {
+        const estatusActual = resolverEstatusVisual_(res);
+        if (res.bloqueada || estatusActual === 'VENCIDA') {
+            modoEdicionCampos_ = false;
+            const folio = obtenerFolioDeRegistro_(res.registro || res) || String(id || '').trim();
+            mostrarMensaje_(
+                `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
+                true
+            );
+            return;
+        }
+        if (estatusActual === 'PROGRAMADA') {
             mostrarMensaje_('Esta solicitud ya está PROGRAMADA y no se puede editar.', true);
             return;
         }
@@ -606,8 +616,9 @@
             const fechaHoraTxt = `${fechaTxt || '—'}${hIni ? ` ${hIni}${hFin ? `-${hFin}` : ''}` : ''}`;
             const estatusVisual = resolverEstatusVisual_(r);
             const esVencida = estatusVisual === 'VENCIDA';
-            const esEditable = puedeEditar && !esVencida && estatusVisual === 'PROGRAMADA';
-            const badgeClases = clasesBadgeEstatus_(estatusVisual);
+            const estatusBase = String(r?.estatus || r?.SRISReuSts || 'SOLICITADA').trim().toUpperCase();
+            const esProgramada = estatusVisual === 'PROGRAMADA' || estatusBase === 'PROGRAMADA';
+            const esEditable = puedeEditar && !esVencida && !esProgramada; const badgeClases = clasesBadgeEstatus_(estatusVisual);
             const tieneAdjunto = Boolean(String(r.adjunto || r.SRISRDtSAdj || '').trim());
 
             const btnAdjunto = tieneAdjunto
