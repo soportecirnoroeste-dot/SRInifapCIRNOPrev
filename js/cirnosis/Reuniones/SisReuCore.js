@@ -68,23 +68,45 @@
     }
 
     function guardarCacheLocal_() {
+        const key = getStorageKey_();
         try {
-            localStorage.setItem(getStorageKey_(), JSON.stringify(state.reuniones));
+            localStorage.setItem(key, JSON.stringify(state.reuniones));
         } catch (err) {
             console.warn('SisReuCore: no se pudo guardar caché local:', err);
         }
+        try {
+            if (window.SriAislamiento?.setItem) {
+                window.SriAislamiento.setItem(key, JSON.stringify(state.reuniones));
+            }
+        } catch (_) { }
     }
 
     function cargarCacheLocal_() {
+        const key = getStorageKey_();
         try {
-            const raw = localStorage.getItem(getStorageKey_());
-            if (!raw) return [];
-            const parsed = JSON.parse(raw);
-            return Array.isArray(parsed) ? parsed : [];
+            const raw = localStorage.getItem(key);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) return parsed;
+            }
         } catch (err) {
             console.warn('SisReuCore: no se pudo leer caché local:', err);
+        }
+        try {
+            const rawNs = leerNs_(key);
+            if (!rawNs) return [];
+            const parsedNs = JSON.parse(rawNs);
+            return Array.isArray(parsedNs) ? parsedNs : [];
+        } catch (_) {
             return [];
         }
+    }
+
+    function limpiarCacheLocal_() {
+        const key = getStorageKey_();
+        state.reuniones = [];
+        try { localStorage.removeItem(key); } catch (_) { }
+        borrarNs_(key);
     }
 
     async function llamarApiReuniones_(payload = {}) {
@@ -162,6 +184,13 @@
             return window.SisReuCasc.esRegistroVencido_(reg);
         }
         return String(reg.estatus || '').trim().toUpperCase() === 'VENCIDA';
+    }
+
+    function conciliarEstadoExterno_() {
+        if (!window.SriSoReuPanel) return;
+        if (typeof window.SriSoReuPanel.conciliarPendientesPorEstatus === 'function') {
+            window.SriSoReuPanel.conciliarPendientesPorEstatus(state.reuniones);
+        }
     }
 
     function seleccionarSolicitudPorFolio_(folio) {
@@ -312,7 +341,9 @@
             window.SriSoReuPanel.incorporarAviso(textoAviso, {
                 sonar: true,
                 titulo: 'Norman • Solicitud atendida',
-                accion: 'solicitud'
+                accion: 'solicitud',
+                folio,
+                estatus: est
             });
         } else {
             window.SriNotisPanel?.preparar?.();
@@ -410,9 +441,14 @@
 
         const arrLista = extraerArregloSolicitudes_(respLista);
         if (Array.isArray(arrLista)) {
-            state.reuniones = arrLista;
-            guardarCacheLocal_();
+            if (arrLista.length === 0) limpiarCacheLocal_();
+            else {
+                state.reuniones = arrLista;
+                guardarCacheLocal_();
+            }
         }
+
+        conciliarEstadoExterno_();
 
         state.folioFoco = folioDetectado;
         if (folioDetectado) {
@@ -476,10 +512,15 @@
         }).catch(() => null);
 
         const arrLista = extraerArregloSolicitudes_(respLista);
-        if (arrLista) {
-            state.reuniones = arrLista;
-            guardarCacheLocal_();
+        if (Array.isArray(arrLista)) {
+            if (arrLista.length === 0) limpiarCacheLocal_();
+            else {
+                state.reuniones = arrLista;
+                guardarCacheLocal_();
+            }
         }
+
+        conciliarEstadoExterno_();
 
         return {
             ok: true,
@@ -590,9 +631,12 @@
         }).catch(() => null);
 
         const arrLista = extraerArregloSolicitudes_(respLista);
-        if (arrLista) {
-            state.reuniones = arrLista;
-            guardarCacheLocal_();
+        if (Array.isArray(arrLista)) {
+            if (arrLista.length === 0) limpiarCacheLocal_();
+            else {
+                state.reuniones = arrLista;
+                guardarCacheLocal_();
+            }
             if (folioActual) {
                 const encontrada = seleccionarSolicitudPorFolio_(folioActual);
                 if (encontrada) regActualizado = encontrada;
@@ -614,6 +658,17 @@
             });
             guardarCacheLocal_();
         }
+
+        if (estatusUpper === 'PROGRAMADA' && folioActual) {
+            const folioStr = String(folioActual).trim().replace(/^#/, '');
+            window.SriSoReuPanel?.marcarFolioProgramado?.(folioStr);
+            window.SriComunicacionPanel?.marcarAvisosNormanPorCriterio?.({
+                folio: folioStr,
+                refKey: `reu_${folioStr}`
+            });
+        }
+
+        conciliarEstadoExterno_();
 
         state.editandoId = null;
         anunciarAtencionSolicitante_(regActualizado, estatusUpper);
@@ -691,6 +746,7 @@
         prepararEdicion_,
         cancelarEdicion_,
         eliminarReunion_,
+        limpiarCacheLocal_,
         obtenerReunionesFiltradas_,
         obtenerReunionesOrdenadas_
     };
