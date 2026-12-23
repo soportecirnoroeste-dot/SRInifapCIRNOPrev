@@ -87,7 +87,7 @@
         if (window.SisReuCasc && typeof window.SisReuCasc.resolverEstatusVisual_ === 'function') {
             return window.SisReuCasc.resolverEstatusVisual_(registro);
         }
-        return String(registro?.estatus || 'SOLICITADA').trim().toUpperCase();
+        return String(registro?.estatus || registro?.SRISReuSts || 'SOLICITADA').trim().toUpperCase();
     }
 
     function clasesBadgeEstatus_(estatus) {
@@ -436,17 +436,6 @@
         if (!reg) return;
 
         const folio = obtenerFolioDeRegistro_(reg);
-        if (reg.bloqueada || resolverEstatusVisual_(reg) === 'VENCIDA') {
-            modoEdicionCampos_ = false;
-            window.SisReuCore?.cancelarEdicion_?.();
-            mostrarMensaje_(
-                `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
-                true
-            );
-            actualizarBotonesFormulario_();
-            return;
-        }
-
         const tituloEl = document.getElementById('sisreu-titulo');
         if (!tituloEl) return;
 
@@ -476,7 +465,7 @@
 
         const lblAdj = document.getElementById('sisreu-adjunto-estado');
         if (lblAdj) {
-            const tieneAdj = Boolean(String(reg.adjunto || '').trim());
+            const tieneAdj = Boolean(String(reg.adjunto || reg.SRISRDtSAdj || '').trim());
             lblAdj.textContent = tieneAdj ? 'Adjunto guardado en la solicitud' : '';
         }
     }
@@ -489,24 +478,19 @@
 
         const res = window.SisReuCore.prepararEdicion_(String(id || '').trim());
         if (!res) return;
-        if (res.bloqueada) {
-            modoEdicionCampos_ = false;
-            const folio = obtenerFolioDeRegistro_(res.registro) || String(id || '').trim();
-            mostrarMensaje_(
-                `La solicitud${folio ? ` #${folio}` : ''} está VENCIDA y ya no se puede atender ni editar.`,
-                true
-            );
-            return;
-        }
 
-        const estatusActual = resolverEstatusVisual_(res);
-        if (estatusActual === 'PROGRAMADA') {
+        const regObj = res.registro || res;
+        const estatusBase = String(regObj?.estatus || regObj?.SRISReuSts || 'SOLICITADA').trim().toUpperCase();
+        const estatusActual = resolverEstatusVisual_(regObj);
+
+        if (estatusActual === 'PROGRAMADA' || estatusBase === 'PROGRAMADA') {
+            modoEdicionCampos_ = false;
             mostrarMensaje_('Esta solicitud ya está PROGRAMADA y no se puede editar.', true);
             return;
         }
 
         modoEdicionCampos_ = true;
-        cargarDetalleEnFormulario_(res);
+        cargarDetalleEnFormulario_(regObj);
         document.getElementById('sisreu-titulo')?.focus();
         document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
@@ -534,11 +518,10 @@
         if (registro && document.getElementById('sisreu-titulo')) {
             const idReal = registro.id ?? obtenerFolioDeRegistro_(registro);
             const res = window.SisReuCore.prepararEdicion_(idReal);
-            if (res?.bloqueada) {
-                mostrarMensaje_(`La solicitud #${folio} está VENCIDA y ya no se puede atender.`, true);
-            } else if (res) {
+            const regObj = res?.registro || res;
+            if (regObj) {
                 modoEdicionCampos_ = false;
-                cargarDetalleEnFormulario_(res);
+                cargarDetalleEnFormulario_(regObj);
             }
         }
 
@@ -572,7 +555,7 @@
         const filas = window.SisReuCore.obtenerReunionesOrdenadas_
             ? window.SisReuCore.obtenerReunionesOrdenadas_()
             : (window.SisReuCore.obtenerReunionesFiltradas_() || []);
-        const perms = window.SisReuCore.state.contexto.permisos || {};
+        const perms = window.SisReuCore.state?.contexto?.permisos || {};
         const mostrarColAcciones = puedeAtenderSolicitud_();
         const puedeEditar = puedeEditarSolicitud_();
         const mostrarLifesize = puedeVerLifesize_();
@@ -610,6 +593,7 @@
             const estatusBase = String(r?.estatus || r?.SRISReuSts || 'SOLICITADA').trim().toUpperCase();
             const esProgramada = estatusVisual === 'PROGRAMADA' || estatusBase === 'PROGRAMADA';
             const esEditable = puedeEditar && !esProgramada;
+            const badgeClases = clasesBadgeEstatus_(estatusVisual);
             const tieneAdjunto = Boolean(String(r.adjunto || r.SRISRDtSAdj || '').trim());
 
             const btnAdjunto = tieneAdjunto
@@ -825,19 +809,12 @@
             if (!fila) return;
             const id = fila.getAttribute('data-reu-id');
             if (!id) return;
-            if (fila.getAttribute('data-vencida') === '1') {
-                mostrarMensaje_(`La solicitud #${id} está VENCIDA y ya no se puede atender.`, true);
-                return;
-            }
             const reg = window.SisReuCore.prepararEdicion_(id);
-            if (reg?.bloqueada) {
-                mostrarMensaje_(`La solicitud #${id} está VENCIDA y ya no se puede atender.`, true);
-                return;
-            }
-            if (reg) {
+            const regObj = reg?.registro || reg;
+            if (regObj) {
                 modoEdicionCampos_ = false;
                 limpiarAdjuntoPendiente_();
-                cargarDetalleEnFormulario_(reg);
+                cargarDetalleEnFormulario_(regObj);
                 document.getElementById('sisreu-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
         });
