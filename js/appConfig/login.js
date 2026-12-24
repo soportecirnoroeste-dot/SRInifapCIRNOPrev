@@ -654,7 +654,7 @@ async function registrarSalidaChat_(noEmp, regId, metaCierre = {}) {
 
     const fechaInicio = String(metaCierre.fechaSesion || obtenerFechaLocalIsoLogin_()).trim();
     const esExpiracion = Boolean(metaCierre.cierrePorTiempo);
-    const horaLimite = esExpiracion ? null : obtenerHoraLimiteDiaIso_(fechaInicio);
+    const horaLimite = obtenerHoraLimiteDiaIso_(fechaInicio);
 
     try {
         await Promise.race([
@@ -669,9 +669,9 @@ async function registrarSalidaChat_(noEmp, regId, metaCierre = {}) {
                 motivoCierre: metaCierre.motivo || 'LOGOUT',
                 cierrePorTiempo: esExpiracion,
                 fechaSesion: fechaInicio,
-                ...(horaLimite ? { fechaCierreLimite: horaLimite } : {})
+                fechaCierreLimite: horaLimite
             }),
-            new Promise((resolve) => setTimeout(resolve, 2500))
+            new Promise((resolve) => setTimeout(resolve, 4000))
         ]);
         marcarPresenciaDirtyLogin_();
     } catch (e) {
