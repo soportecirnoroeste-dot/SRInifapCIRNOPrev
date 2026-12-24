@@ -146,6 +146,7 @@
     let faviconImgCache_ = null;
     let ultimoConteoPestana_ = -1;
     let ultimoAvisoConexionFirma_ = '';
+    const avisosReuProcesados_ = new Set();
 
     function notisPanel_() {
         return window.SriNotisPanel || null;
@@ -1982,22 +1983,36 @@
             }
 
             const srp = soReuPanel_();
+            const procesarAvisoReunion_ = (txtRaw, { folio = '', refBase = '', sonar = false, titulo = '' } = {}) => {
+                const txt = String(txtRaw || '').trim();
+                if (!txt || !srp?.esAvisoSolReu?.(txt)) return;
+                const folioNum = String(folio || extraerFolioSubmodulo_(txt) || '').trim();
+                const est = esTextoProgramada_(txt) ? 'PROGRAMADA' : 'SOLICITADA';
+                const clave = refBase || `reu_${est}_${folioNum || txt.slice(0, 60)}`;
+                if (avisosReuProcesados_.has(clave)) return;
+                avisosReuProcesados_.add(clave);
+
+                srp.incorporarAviso(txt, {
+                    sonar,
+                    titulo: titulo || (est === 'PROGRAMADA' ? 'Norman • Reunión programada' : 'Norman • Nueva solicitud'),
+                    folio: folioNum,
+                    refKey: `reu_${folioNum || clave}`,
+                    estatus: est
+                });
+            };
+
             if (Array.isArray(res.notificaciones)) {
                 res.notificaciones.forEach((n) => {
                     const txtNoti = String(n?.texto || n?.SRIChatTxt || '').trim();
                     const leidoNoti = Boolean(n?.leido ?? n?.SRIChatLeido);
-                    if (!leidoNoti && srp && typeof srp.esAvisoSolReu === 'function' && srp.esAvisoSolReu(txtNoti)) {
-                        const folioNoti = String(n?.folio || extraerFolioSubmodulo_(txtNoti) || '').trim();
-                        const refKeyNoti = String(n?.refKey || n?.id || n?.SRIMsgId || (folioNoti ? `reu_${folioNoti}` : '')).trim();
-                        const estNoti = esTextoProgramada_(txtNoti) ? 'PROGRAMADA' : 'SOLICITADA';
-                        srp.incorporarAviso(txtNoti, {
-                            sonar: permitirToastNuevo,
-                            titulo: estNoti === 'PROGRAMADA' ? 'Norman • Reunión programada' : 'Norman • Nueva solicitud',
-                            folio: folioNoti,
-                            refKey: refKeyNoti,
-                            estatus: estNoti
-                        });
-                    }
+                    if (leidoNoti) return;
+                    const folioNoti = String(n?.folio || extraerFolioSubmodulo_(txtNoti) || '').trim();
+                    const refNoti = String(n?.refKey || n?.id || n?.SRIMsgId || '').trim();
+                    procesarAvisoReunion_(txtNoti, {
+                        folio: folioNoti,
+                        refBase: refNoti ? `noti_${refNoti}` : '',
+                        sonar: permitirToastNuevo
+                    });
                 });
             }
 
@@ -2011,6 +2026,19 @@
             listaContactos.forEach(c => { mapaNoLeidosActual[String(c.empNum)] = Number(c.noLeidos) || 0; });
 
             let contactoMensajeNuevo = null;
+            listaContactos.forEach((c) => {
+                const idC = String(c.empNum);
+                const firmaMsg = `${c.ultimoMensaje || ''}::${c.ultimaFecha || ''}`;
+                if (!c.ultimoMio && c.ultimoMensaje && srp?.esAvisoSolReu?.(c.ultimoMensaje)) {
+                    const folioMsg = extraerFolioSubmodulo_(c.ultimoMensaje);
+                    procesarAvisoReunion_(c.ultimoMensaje, {
+                        folio: folioMsg,
+                        refBase: `cnt_${idC}_${folioMsg || firmaMsg}`,
+                        sonar: permitirToastNuevo
+                    });
+                }
+            });
+
             if (estado.noLeidosPorContactoPrev) {
                 for (const c of listaContactos) {
                     const idC = String(c.empNum);
@@ -2018,19 +2046,6 @@
                     const nlPrev = Number(estado.noLeidosPorContactoPrev[idC]) || 0;
                     const firmaMsg = `${c.ultimoMensaje || ''}::${c.ultimaFecha || ''}`;
                     const esNuevo = !c.ultimoMio && c.ultimoMensaje && (nlActual > nlPrev || (nlActual > 0 && firmaMsg !== (estado.ultimoMensajeEntrantePorEmp[idC] || '')));
-
-                    if (esNuevo && srp && typeof srp.esAvisoSolReu === 'function' && srp.esAvisoSolReu(c.ultimoMensaje)) {
-                        const folioMsg = extraerFolioSubmodulo_(c.ultimoMensaje);
-                        const refKeyMsg = `reu_msg_${idC}_${folioMsg || firmaMsg}`;
-                        srp.incorporarAviso(c.ultimoMensaje, {
-                            sonar: permitirToastNuevo,
-                            titulo: 'Norman • Nueva solicitud',
-                            folio: folioMsg,
-                            refKey: refKeyMsg,
-                            estatus: esTextoProgramada_(c.ultimoMensaje) ? 'PROGRAMADA' : 'SOLICITADA'
-                        });
-                    }
-
                     if (permitirToastNuevo && esNuevo && !contactoMensajeNuevo) {
                         contactoMensajeNuevo = c;
                     }
